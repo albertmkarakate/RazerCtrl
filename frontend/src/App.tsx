@@ -1,6 +1,6 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { api, Device, DeviceState } from './api';
+import { api, type Device, type DeviceState, type Health } from './api';
 import { 
   LayoutDashboard, 
   MousePointer2, 
@@ -46,20 +46,28 @@ import {
   Minus,
   Settings2
 } from 'lucide-react';
-import devicesData from './data/devices.json';
+import functionsData from './data/functions.json';
+import { catalog, findCatalogEntry, formatButtonId, svgFor } from './data/catalog';
+import type { MappingConfig } from './components/types';
 import { DeviceViewport } from './components/DeviceViewport';
 import { ConfigPanel } from './components/ConfigPanel';
 
 // --- Types ---
-type ViewType = 'Dashboard' | 'Mouse' | 'Keyboard' | 'Audio' | 'System' | 'Profiles' | 'Studio' | 'Macro';
+type ViewType =
+  | 'Dashboard'
+  | 'Mouse'
+  | 'Keyboard'
+  | 'Keypad'
+  | 'Headset'
+  | 'Audio'
+  | 'System'
+  | 'Profiles'
+  | 'Studio'
+  | 'Macro'
+  | (string & {}); // other OpenRazer device types get a generic device page
 
-// --- Mock Data ---
-const CONNECTED_DEVICES = [
-  { id: 'viper', name: 'VIPER ULTIMATE', type: 'Mouse', battery: 77, image: 'https://picsum.photos/seed/mouse/400/400' },
-  { id: 'blackwidow', name: 'BLACKWIDOW V3 PRO', type: 'Keyboard', battery: 12, image: 'https://picsum.photos/seed/keyboard/400/400' },
-  { id: 'blackshark', name: 'BLACKSHARK V2 PRO', type: 'Headset', battery: 64, image: 'https://picsum.photos/seed/headset/400/400' },
-  { id: 'blade', name: 'BLADE 18', type: 'System', battery: 100, image: 'https://picsum.photos/seed/laptop/400/400' },
-];
+/** OpenRazer device type ("mouse", "keypad", ...) -> view name ("Mouse", "Keypad", ...). */
+const viewForDeviceType = (type: string): ViewType => type.charAt(0).toUpperCase() + type.slice(1);
 
 // --- Components ---
 
@@ -84,59 +92,103 @@ const NeonToggle = ({ active, onClick }: { active: boolean, onClick: () => void 
   </button>
 );
 
-const AcidSlider = ({ value, onChange, label, min = 0, max = 100, displayValue }: any) => (
-  <div className="space-y-2">
-    <div className="flex justify-between items-center">
-      <span className="text-[10px] uppercase tracking-widest text-white/40 font-bold">{label}</span>
-      <span className="text-xs font-mono text-acid">{displayValue ?? `${value}%`}</span>
+const AcidSlider = ({ value, onChange, label, min = 0, max = 100, step = 1, displayValue }: {
+  value: number;
+  onChange: (value: number) => void;
+  label: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  displayValue?: string;
+  key?: React.Key;
+}) => {
+  const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
+  return (
+    <div className="space-y-2">
+      <div className="flex justify-between items-center">
+        <span className="text-[10px] uppercase tracking-widest text-white/40 font-bold">{label}</span>
+        <span className="text-xs font-mono text-acid">{displayValue ?? `${value}%`}</span>
+      </div>
+      <div className="relative h-4 flex items-center">
+        <div className="relative w-full h-1 bg-border rounded-full overflow-hidden">
+          <div
+            className="absolute top-0 left-0 h-full bg-acid shadow-[0_0_10px_rgba(0,255,65,0.5)]"
+            style={{ width: `${Math.max(0, Math.min(pct, 100))}%` }}
+          />
+        </div>
+        <input
+          type="range"
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          onChange={(e) => onChange(Number(e.target.value))}
+          aria-label={label}
+          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+        />
+      </div>
     </div>
-    <div className="relative h-1 bg-border rounded-full overflow-hidden">
-      <motion.div 
-        initial={{ width: 0 }}
-        animate={{ width: `${value}%` }}
-        className="absolute top-0 left-0 h-full bg-acid shadow-[0_0_10px_rgba(0,255,65,0.5)]"
-      />
-      <input 
-        type="range" 
-        min={min} 
-        max={max} 
-        value={value} 
-        onChange={(e) => onChange(parseInt(e.target.value))}
-        className="absolute top-0 left-0 w-full h-full opacity-0 cursor-pointer"
-      />
-    </div>
-  </div>
-);
+  );
+};
 
-const SidebarItem = ({ icon: Icon, label, active, onClick }: any) => (
+const SidebarItem = ({ icon: Icon, label, active, onClick, badge }: any) => (
   <button 
     onClick={onClick}
     className={`w-full flex items-center gap-4 px-4 py-3 rounded-lg transition-all duration-300 group ${active ? 'bg-acid/10 text-acid' : 'text-white/40 hover:text-white/80 hover:bg-white/5'}`}
   >
     <Icon size={20} className={active ? 'drop-shadow-[0_0_5px_rgba(0,255,65,0.5)]' : ''} />
     <span className="font-display font-medium text-sm tracking-wide">{label}</span>
+    {badge > 0 && !active && (
+      <span className="ml-auto text-[9px] font-mono font-bold text-acid/70 bg-acid/10 rounded px-1.5 py-0.5">{badge}</span>
+    )}
     {active && <motion.div layoutId="sidebar-active" className="ml-auto w-1 h-4 bg-acid rounded-full shadow-neon" />}
   </button>
 );
 
 // --- Views ---
 
-const DashboardView = ({ onDeviceClick }: { onDeviceClick: (type: ViewType) => void }) => {
-  const [devices, setDevices] = useState<Device[]>([]);
+const DeviceArt = ({ name, className = '' }: { name: string; className?: string }) => {
+  const svg = svgFor(findCatalogEntry(name)?.asset);
+  if (!svg) {
+    return (
+      <div className={`flex items-center justify-center text-acid/30 font-display font-black text-6xl ${className}`}>
+        {name.replace(/^Razer /, '')[0]}
+      </div>
+    );
+  }
+  return (
+    <div
+      className={`flex items-center justify-center [&>svg]:w-full [&>svg]:h-full ${className}`}
+      style={{ color: 'rgba(0, 255, 65, 0.35)' }}
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  );
+};
+
+const DashboardView = ({
+  devices,
+  error,
+  onDeviceClick,
+}: {
+  devices: Device[] | null;
+  error: string | null;
+  onDeviceClick: (type: ViewType) => void;
+}) => {
   const [deviceStates, setDeviceStates] = useState<Record<string, DeviceState>>({});
-  const [loading, setLoading] = useState(true);
+  const deviceIds = (devices ?? []).map((d) => d.id).join(',');
 
   useEffect(() => {
-    api.getDevices().then(data => {
-      setDevices(data);
-      setLoading(false);
-      data.forEach(d => {
-        api.getDeviceState(d.id).then(state => {
-          setDeviceStates(prev => ({ ...prev, [d.id]: state }));
-        }).catch(() => {});
-      });
-    }).catch(() => setLoading(false));
-  }, []);
+    (devices ?? []).forEach((d) => {
+      api
+        .getDeviceState(d.id)
+        .then((state) => setDeviceStates((prev) => ({ ...prev, [d.id]: state })))
+        .catch(() => {});
+    });
+    // Only refetch when the set of connected devices changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deviceIds]);
+
+  const loading = devices === null && !error;
 
   return (
     <div className="space-y-8 p-8">
@@ -145,123 +197,103 @@ const DashboardView = ({ onDeviceClick }: { onDeviceClick: (type: ViewType) => v
           <h1 className="text-4xl font-display font-bold tracking-tight">DASHBOARD</h1>
           <p className="text-white/40 text-sm mt-1">Manage your connected hardware ecosystem</p>
         </div>
-        <div className="flex gap-4">
-          <button className="px-4 py-2 rounded-lg bg-surface border border-border text-xs font-bold uppercase tracking-widest hover:border-acid/50 transition-colors">Modules</button>
-          <button className="px-4 py-2 rounded-lg bg-surface border border-border text-xs font-bold uppercase tracking-widest hover:border-acid/50 transition-colors">Global Shortcuts</button>
-        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {loading ? (
-          Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="glass-card h-64 animate-pulse bg-white/5" />
-          ))
-        ) : devices.length > 0 ? (
+          Array.from({ length: 2 }).map((_, i) => <div key={i} className="glass-card h-64 animate-pulse bg-white/5" />)
+        ) : devices && devices.length > 0 ? (
           devices.map((device) => {
             const state = deviceStates[device.id];
             return (
-            <GlassCard key={device.id} onClick={() => onDeviceClick(device.type.charAt(0).toUpperCase() + device.type.slice(1) as ViewType)}>
-              <div className="flex justify-between items-start mb-4">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-white/40">{device.type}</div>
-                <div className="flex items-center gap-2 text-[10px] font-mono text-acid">
-                  <Battery size={12} />
-                  {state?.battery != null ? `${state.battery}%` : '--%'}
+              <GlassCard key={device.id} onClick={() => onDeviceClick(viewForDeviceType(device.type))}>
+                <div className="flex justify-between items-start mb-4">
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-white/40">{device.type}</div>
+                  {device.capabilities.has_battery && (
+                    <div className="flex items-center gap-2 text-[10px] font-mono text-acid">
+                      {state?.charging ? <Zap size={12} /> : <Battery size={12} />}
+                      {state?.battery != null ? `${state.battery}%` : '--%'}
+                    </div>
+                  )}
                 </div>
-              </div>
-              <div className="aspect-square relative mb-6 overflow-hidden rounded-lg bg-charcoal/50 border border-white/5">
-                <img 
-                  src={`https://picsum.photos/seed/${device.type}/400/400`} 
-                  alt={device.name} 
-                  className="w-full h-full object-cover opacity-80 group-hover:scale-110 transition-transform duration-700"
-                  referrerPolicy="no-referrer"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-charcoal to-transparent opacity-60" />
-              </div>
-              <h3 className="font-display font-bold text-lg tracking-wide group-hover:text-acid transition-colors">{device.name}</h3>
-              <div className="flex items-center gap-2 mt-2 text-[10px] font-bold text-white/20 uppercase tracking-widest">
-                <Wifi size={10} />
-                {device.id}
-              </div>
-            </GlassCard>
+                <div className="aspect-square relative mb-6 overflow-hidden rounded-lg bg-charcoal/50 border border-white/5 p-4">
+                  <DeviceArt
+                    name={device.name}
+                    className="w-full h-full group-hover:scale-105 transition-transform duration-700"
+                  />
+                </div>
+                <h3 className="font-display font-bold text-lg tracking-wide group-hover:text-acid transition-colors">
+                  {device.name}
+                </h3>
+                <div className="flex items-center gap-2 mt-2 text-[10px] font-bold text-white/20 uppercase tracking-widest">
+                  <Cpu size={10} />
+                  USB {device.vid_pid}
+                  {device.firmware ? ` · FW ${device.firmware}` : ''}
+                </div>
+              </GlassCard>
             );
           })
         ) : (
-          CONNECTED_DEVICES.map((device) => (
-            <GlassCard key={device.id} onClick={() => onDeviceClick(device.type as ViewType)}>
-              <div className="flex justify-between items-start mb-4">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-white/40">{device.type}</div>
-                <div className="flex items-center gap-2 text-[10px] font-mono text-acid">
-                  <Battery size={12} />
-                  {device.battery}%
-                </div>
+          <div className="glass-card p-8 md:col-span-2 lg:col-span-4 flex items-center gap-6">
+            <div className="w-12 h-12 rounded-full border-2 border-current flex items-center justify-center text-white/20 shrink-0">
+              <Plus size={24} />
+            </div>
+            <div className="space-y-1">
+              <div className="text-sm font-bold uppercase tracking-widest">
+                {error ? 'Cannot reach your devices' : 'No Razer devices detected'}
               </div>
-              <div className="aspect-square relative mb-6 overflow-hidden rounded-lg bg-charcoal/50 border border-white/5">
-                <img 
-                  src={device.image} 
-                  alt={device.name} 
-                  className="w-full h-full object-cover opacity-80 group-hover:scale-110 transition-transform duration-700"
-                  referrerPolicy="no-referrer"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-charcoal to-transparent opacity-60" />
+              <div className="text-xs text-white/40">
+                {error ?? 'Plug in a device supported by OpenRazer. It will appear here automatically.'}
               </div>
-              <h3 className="font-display font-bold text-lg tracking-wide group-hover:text-acid transition-colors">{device.name}</h3>
-              <div className="flex items-center gap-2 mt-2 text-[10px] font-bold text-white/20 uppercase tracking-widest">
-                <Wifi size={10} />
-                Wireless Mode Active
-              </div>
-            </GlassCard>
-          ))
-        )}
-        <button className="glass-card border-dashed border-white/10 flex flex-col items-center justify-center gap-4 text-white/20 hover:text-acid hover:border-acid/30 transition-all duration-300">
-          <div className="w-12 h-12 rounded-full border-2 border-current flex items-center justify-center">
-            <Plus size={24} />
+            </div>
           </div>
-          <span className="text-xs font-bold uppercase tracking-widest">Add Device</span>
-        </button>
+        )}
       </div>
 
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <GlassCard className="lg:col-span-2">
-        <div className="flex justify-between items-center mb-6">
-          <h3 className="font-display font-bold uppercase tracking-widest text-sm">System Performance</h3>
-          <Activity size={16} className="text-acid" />
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
-          {[
-            { label: 'CPU Temp', value: '42°C', sub: 'Last 1h avg: 81°' },
-            { label: 'GPU Temp', value: '39°C', sub: 'Last 1h avg: 75°' },
-            { label: 'Fan Speed', value: '3900', sub: 'RPM (Manual)' },
-            { label: 'Power Mode', value: 'Boost', sub: 'Plugged In' },
-          ].map((stat, i) => (
-            <div key={i} className="space-y-1">
-              <div className="text-[10px] font-bold text-white/40 uppercase tracking-widest">{stat.label}</div>
-              <div className="text-2xl font-display font-bold text-acid">{stat.value}</div>
-              <div className="text-[10px] text-white/20 font-medium">{stat.sub}</div>
-            </div>
-          ))}
-        </div>
-      </GlassCard>
-      <GlassCard>
-        <div className="flex justify-between items-center mb-6">
-          <h3 className="font-display font-bold uppercase tracking-widest text-sm">Active Profile</h3>
-          <Layers size={16} className="text-acid" />
-        </div>
-        <div className="space-y-4">
-          <div className="p-4 rounded-lg bg-white/5 border border-white/5 flex items-center gap-4">
-            <div className="w-10 h-10 rounded bg-acid/20 flex items-center justify-center text-acid">
-              <Gamepad2 size={20} />
-            </div>
-            <div>
-              <div className="text-xs font-bold">CYBERPUNK 2077</div>
-              <div className="text-[10px] text-white/40 uppercase tracking-widest">Gaming Preset v2.4</div>
-            </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <GlassCard className="lg:col-span-2">
+          <div className="flex justify-between items-center mb-6">
+            <h3 className="font-display font-bold uppercase tracking-widest text-sm">System Performance</h3>
+            <Activity size={16} className="text-acid" />
           </div>
-          <button className="w-full py-3 rounded-lg bg-acid text-charcoal font-bold text-xs uppercase tracking-widest hover:brightness-110 transition-all">Switch Profile</button>
-        </div>
-      </GlassCard>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
+            {[
+              { label: 'CPU Temp', value: '42°C', sub: 'Last 1h avg: 81°' },
+              { label: 'GPU Temp', value: '39°C', sub: 'Last 1h avg: 75°' },
+              { label: 'Fan Speed', value: '3900', sub: 'RPM (Manual)' },
+              { label: 'Power Mode', value: 'Boost', sub: 'Plugged In' },
+            ].map((stat, i) => (
+              <div key={i} className="space-y-1">
+                <div className="text-[10px] font-bold text-white/40 uppercase tracking-widest">{stat.label}</div>
+                <div className="text-2xl font-display font-bold text-acid">{stat.value}</div>
+                <div className="text-[10px] text-white/20 font-medium">{stat.sub}</div>
+              </div>
+            ))}
+          </div>
+        </GlassCard>
+        <GlassCard>
+          <div className="flex justify-between items-center mb-6">
+            <h3 className="font-display font-bold uppercase tracking-widest text-sm">Active Profile</h3>
+            <Layers size={16} className="text-acid" />
+          </div>
+          <div className="space-y-4">
+            <div className="p-4 rounded-lg bg-white/5 border border-white/5 flex items-center gap-4">
+              <div className="w-10 h-10 rounded bg-acid/20 flex items-center justify-center text-acid">
+                <Gamepad2 size={20} />
+              </div>
+              <div>
+                <div className="text-xs font-bold">CYBERPUNK 2077</div>
+                <div className="text-[10px] text-white/40 uppercase tracking-widest">Gaming Preset v2.4</div>
+              </div>
+            </div>
+            <button className="w-full py-3 rounded-lg bg-acid text-charcoal font-bold text-xs uppercase tracking-widest hover:brightness-110 transition-all">
+              Switch Profile
+            </button>
+          </div>
+        </GlassCard>
+      </div>
     </div>
-  </div>
-);
+  );
 };
 
 const AudioView = () => (
@@ -729,7 +761,7 @@ const StudioView = () => {
     if (!liveSync) return;
 
     const syncLighting = async () => {
-      // In a real app, we'd find the serial of the selected zone
+      try {
       const devices = await api.getDevices();
       const target = devices.find(d => d.type.toLowerCase() === selectedZone.toLowerCase());
       
@@ -748,6 +780,9 @@ const StudioView = () => {
         // For the user's requested pattern: /set_color/green
         const colorName = selectedLayer.colorA === '#18ff6d' ? 'green' : 'white';
         api.setExternalColor(externalIp, colorName);
+      }
+      } catch (e) {
+        console.warn('Studio live sync failed:', e);
       }
     };
 
@@ -1183,82 +1218,221 @@ const StudioView = () => {
   );
 };
 
-const DeviceView = ({ type }: { type: string }) => {
+const EFFECT_LABELS: Record<string, string> = {
+  static: 'Static',
+  spectrum: 'Spectrum',
+  wave: 'Wave',
+  breath: 'Breathing',
+  breath_random: 'Breathing Random',
+  reactive: 'Reactive',
+  starlight: 'Starlight',
+  starlight_random: 'Starlight Random',
+  ripple: 'Ripple',
+  none: 'Off',
+};
+const COLOR_EFFECTS = new Set(['static', 'breath', 'reactive', 'starlight', 'ripple']);
+const ZONE_LABELS: Record<string, string> = {
+  matrix: 'All',
+  logo: 'Logo',
+  scroll: 'Scroll Wheel',
+  backlight: 'Backlight',
+  left: 'Left',
+  right: 'Right',
+};
+
+const FUNCTION_OPTIONS = [
+  ...new Set(['Passthrough', ...functionsData.categories.flatMap((c: { functions: string[] }) => c.functions)]),
+];
+
+/** Debounce a callback (always calls the latest version of fn). */
+function useDebounced<A extends unknown[]>(fn: (...args: A) => void, delay: number) {
+  const fnRef = useRef(fn);
+  fnRef.current = fn;
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return useCallback(
+    (...args: A) => {
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => fnRef.current(...args), delay);
+    },
+    [delay],
+  );
+}
+
+const DeviceView = ({
+  type,
+  devices,
+  devicesError,
+  onOpenStudio,
+}: {
+  type: string;
+  devices: Device[] | null;
+  devicesError: string | null;
+  onOpenStudio: () => void;
+}) => {
+  const connected = useMemo(
+    () => (devices ?? []).filter((d) => d.type.toLowerCase() === type.toLowerCase()),
+    [devices, type],
+  );
+  const previews = useMemo(() => catalog.filter((d) => d.category.toLowerCase() === type.toLowerCase()), [type]);
+
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const live = connected.length ? connected[Math.min(selectedIdx, connected.length - 1)] : null;
+  const catalogEntry = live
+    ? findCatalogEntry(live.name)
+    : previews[Math.min(selectedIdx, Math.max(previews.length - 1, 0))];
+  const caps = live?.capabilities;
+  const hasPerformance = !!caps && (caps.has_dpi || caps.has_poll_rate);
+  const pills = live
+    ? connected.map((d) => ({ key: d.id, label: d.name }))
+    : previews.map((d) => ({ key: d.id, label: d.name }));
+
   const [activeSubTab, setActiveSubTab] = useState('Performance');
-  const [dpi, setDpi] = useState(1800);
-  const [brightness, setBrightness] = useState(50);
-  const [pollingRate, setPollingRate] = useState('1000 Hz');
   const [deviceState, setDeviceState] = useState<DeviceState | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const matchingDevices = (devicesData as any[]).filter(d => d.category.toLowerCase() === type.toLowerCase());
-  const [selectedDeviceIdx, setSelectedDeviceIdx] = useState(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [dpi, setDpi] = useState(1600);
+  const [brightness, setBrightness] = useState(75);
+  const [pollingRate, setPollingRate] = useState<number | null>(null);
+  const [effect, setEffect] = useState<string | null>(null);
+  const [color, setColor] = useState('#00ff41');
+  const [zone, setZone] = useState('matrix');
+  const [direction, setDirection] = useState<'left' | 'right'>('right');
   const [selectedHotspot, setSelectedHotspot] = useState<string | null>(null);
-  const currentDevice = matchingDevices[Math.min(selectedDeviceIdx, matchingDevices.length - 1)] || null;
+  const [remaps, setRemaps] = useState<Record<string, string>>({});
+
+  const liveId = live?.id;
 
   useEffect(() => {
-    const fetchState = async () => {
-      try {
-        const devices = await api.getDevices();
-        const target = devices.find(d => d.type.toLowerCase() === type.toLowerCase());
-        if (target) {
-          const state = await api.getDeviceState(target.id);
-          setDeviceState(state);
-          if (state.dpi) setDpi(state.dpi[0]);
-          if (state.poll_rate) setPollingRate(`${state.poll_rate} Hz`);
-        }
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Failed to load device');
-      }
+    setDeviceState(null);
+    setLoadError(null);
+    setNotice(null);
+    setEffect(null);
+    setZone('matrix');
+    setPollingRate(null);
+    if (!liveId) return;
+    let cancelled = false;
+    api
+      .getDeviceState(liveId)
+      .then((state) => {
+        if (cancelled) return;
+        setDeviceState(state);
+        if (state.dpi) setDpi(state.dpi[0]);
+        if (state.poll_rate) setPollingRate(state.poll_rate);
+        if (state.brightness != null) setBrightness(state.brightness);
+      })
+      .catch((e) => !cancelled && setLoadError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      cancelled = true;
     };
-    fetchState();
-  }, [type]);
+  }, [liveId]);
 
-  const handleDpiChange = async (newDpi: number) => {
-    setDpi(newDpi);
-    if (deviceState) {
-      try {
-        await api.setPerformance({
-          serial: deviceState.serial,
-          dpi_x: newDpi,
-          dpi_y: newDpi
-        });
-      } catch (e) {
-        console.error('Failed to set DPI:', e);
-      }
+  // Devices without DPI/polling (e.g. keypads) open on the Lighting tab.
+  useEffect(() => {
+    if (live && !hasPerformance) setActiveSubTab((tab) => (tab === 'Performance' ? 'Lighting' : tab));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveId, hasPerformance]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), notice.kind === 'error' ? 5000 : 1800);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  const run = async (label: string, fn: () => Promise<unknown>) => {
+    try {
+      await fn();
+      setNotice({ kind: 'ok', text: `${label} applied` });
+    } catch (e) {
+      setNotice({ kind: 'error', text: e instanceof Error ? e.message : String(e) });
     }
   };
 
-  const handlePollRateChange = async (rate: string) => {
+  // --- Performance ---
+  const maxDpi = caps?.max_dpi ?? 20000;
+  const commitDpi = useDebounced((value: number) => {
+    if (live) run(`${value.toLocaleString()} DPI`, () => api.setPerformance({ serial: live.id, dpi_x: value, dpi_y: value }));
+  }, 250);
+  const changeDpi = (value: number) => {
+    const snapped = Math.max(100, Math.round(value / 50) * 50);
+    setDpi(snapped);
+    commitDpi(snapped);
+  };
+  const stages = deviceState?.dpi_stages;
+  const selectStage = (idx: number) => {
+    if (!live || !stages) return;
+    setDpi(stages.stages[idx][0]);
+    setDeviceState((s) => (s && s.dpi_stages ? { ...s, dpi_stages: { ...s.dpi_stages, active: idx + 1 } } : s));
+    run(`DPI stage ${idx + 1}`, () => api.setPerformance({ serial: live.id, dpi_stage: idx + 1 }));
+  };
+  const changePollRate = (rate: number) => {
     setPollingRate(rate);
-    const val = parseInt(rate);
-    if (deviceState) {
-      try {
-        await api.setPerformance({
-          serial: deviceState.serial,
-          poll_rate: val
-        });
-      } catch (e) {
-        console.error('Failed to set poll rate:', e);
-      }
-    }
+    if (live) run(`${rate} Hz polling`, () => api.setPerformance({ serial: live.id, poll_rate: rate }));
   };
+
+  // --- Lighting ---
+  const commitBrightness = useDebounced((value: number) => {
+    if (live) run(`Brightness ${value}%`, () => api.setBrightness({ serial: live.id, brightness: value }));
+  }, 200);
+  const changeBrightness = (value: number) => {
+    setBrightness(value);
+    commitBrightness(value);
+  };
+  const applyEffect = (name: string, overrides: { color?: string; direction?: 'left' | 'right' } = {}) => {
+    if (!live) return;
+    setEffect(name);
+    run(EFFECT_LABELS[name] ?? name, () =>
+      api.setLighting({
+        serial: live.id,
+        zone,
+        effect: name,
+        colour_hex: overrides.color ?? color,
+        direction: overrides.direction ?? direction,
+      }),
+    );
+  };
+  const commitColor = useDebounced((value: string) => {
+    if (effect && COLOR_EFFECTS.has(effect)) applyEffect(effect, { color: value });
+  }, 200);
+  const changeColor = (value: string) => {
+    setColor(value);
+    commitColor(value);
+  };
+
+  const mappingConfig: MappingConfig = {
+    remaps,
+    lighting: {},
+    performance: { pollingRate: pollingRate ?? 1000, debounce: 0, dpiStages: [] },
+    macros: [],
+  };
+
+  const noDeviceMessage = (
+    <div className="glass-card p-6 space-y-3">
+      <div className="text-xs font-bold uppercase tracking-widest">No {type.toLowerCase()} connected</div>
+      <p className="text-[11px] text-white/40 leading-relaxed">
+        {devicesError ??
+          `Connect a Razer ${type.toLowerCase()} supported by OpenRazer to configure it. You're viewing a preview.`}
+      </p>
+    </div>
+  );
+
+  const unsupported = (what: string) => (
+    <p className="text-[11px] text-white/30 leading-relaxed">{live?.name} has no {what} settings.</p>
+  );
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden">
+    <div className="h-full flex flex-col overflow-hidden">
       {/* Sub Tabs */}
       <div className="h-14 border-b border-border bg-surface/50 backdrop-blur-md flex items-center justify-center gap-12 px-8 shrink-0">
-        {['Performance', 'Lighting', 'Calibration', 'Customize'].map(tab => (
-          <button 
+        {['Performance', 'Lighting', 'Customize'].map((tab) => (
+          <button
             key={tab}
             onClick={() => setActiveSubTab(tab)}
             className={`relative h-full flex items-center px-4 font-display font-bold text-xs uppercase tracking-[0.2em] transition-colors ${activeSubTab === tab ? 'text-acid' : 'text-white/40 hover:text-white/80'}`}
           >
             {tab}
             {activeSubTab === tab && (
-              <motion.div 
-                layoutId="subtab-active" 
-                className="absolute bottom-0 left-0 right-0 h-0.5 bg-acid shadow-neon" 
-              />
+              <motion.div layoutId="subtab-active" className="absolute bottom-0 left-0 right-0 h-0.5 bg-acid shadow-neon" />
             )}
           </button>
         ))}
@@ -1267,102 +1441,184 @@ const DeviceView = ({ type }: { type: string }) => {
       <div className="flex-1 flex overflow-hidden">
         {/* Left Settings Panel */}
         <div className="w-80 border-r border-border p-8 overflow-y-auto custom-scrollbar space-y-8 bg-charcoal/30">
+          {loadError && (
+            <div className="p-3 rounded-lg border border-red-500/30 bg-red-500/10 text-[11px] text-red-300">{loadError}</div>
+          )}
           <AnimatePresence mode="wait">
             {activeSubTab === 'Performance' && (
-              <motion.div 
+              <motion.div
+                key="performance"
                 initial={{ opacity: 0, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -20 }}
                 className="space-y-8"
               >
-                <div className="space-y-6">
-                  <div className="flex justify-between items-center">
-                    <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Sensitivity</h3>
-                    <NeonToggle active={true} onClick={() => {}} />
-                  </div>
-                  <div className="grid grid-cols-5 gap-2">
-                    {[1, 2, 3, 4, 5].map(stage => (
-                      <button 
-                        key={stage}
-                        className={`aspect-square rounded border flex flex-col items-center justify-center gap-1 transition-all ${stage === 2 ? 'bg-acid/10 border-acid text-acid' : 'bg-surface border-border text-white/20 hover:border-white/20'}`}
-                      >
-                        <span className="text-[8px] font-bold">S{stage}</span>
-                        <span className="text-[10px] font-mono">{stage === 2 ? dpi : 800 * stage}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <AcidSlider label="Dots Per Inch (DPI)" value={(dpi / 20000) * 100} onChange={(v: number) => handleDpiChange(Math.round((v / 100) * 20000))} displayValue={`${dpi.toLocaleString()} DPI`} />
-                </div>
-
-                <div className="space-y-6 pt-8 border-t border-border">
-                  <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Power Management</h3>
-                  <div className="space-y-4">
-                    <div className="space-y-2">
-                      <label className="text-[10px] uppercase tracking-widest text-white/40 font-bold">Polling Rate</label>
-                      <select 
-                        value={pollingRate}
-                        onChange={(e) => handlePollRateChange(e.target.value)}
-                        className="w-full bg-surface border border-border rounded-lg px-4 py-2 text-xs font-bold outline-none focus:border-acid/50 transition-colors"
-                      >
-                        <option>125 Hz</option>
-                        <option>500 Hz</option>
-                        <option>1000 Hz</option>
-                        <option>4000 Hz</option>
-                        <option>8000 Hz</option>
-                      </select>
-                    </div>
-                    <div className="flex justify-between items-center p-4 rounded-lg bg-surface border border-border">
-                      <div className="flex items-center gap-3">
-                        <Battery size={16} className="text-acid" />
-                        <span className="text-xs font-bold">Low Power Mode</span>
+                {!live ? (
+                  noDeviceMessage
+                ) : !hasPerformance ? (
+                  unsupported('DPI or polling rate')
+                ) : (
+                  <>
+                    {caps?.has_dpi && (
+                      <div className="space-y-6">
+                        <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Sensitivity</h3>
+                        {stages && (
+                          <div className="space-y-2">
+                            <label className="text-[10px] uppercase tracking-widest text-white/40 font-bold">DPI Stages</label>
+                            <div className="grid grid-cols-5 gap-2">
+                              {stages.stages.map(([x], i) => {
+                                const isActive = x === dpi;
+                                return (
+                                  <button
+                                    key={i}
+                                    onClick={() => selectStage(i)}
+                                    title={`Switch to stage ${i + 1}`}
+                                    className={`aspect-square rounded border flex flex-col items-center justify-center gap-1 transition-all ${isActive ? 'bg-acid/10 border-acid text-acid' : 'bg-surface border-border text-white/30 hover:border-white/20 hover:text-white/60'}`}
+                                  >
+                                    <span className="text-[8px] font-bold">S{i + 1}</span>
+                                    <span className="text-[9px] font-mono">{x >= 10000 ? `${(x / 1000).toFixed(1)}k` : x}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                        <AcidSlider
+                          label="Dots Per Inch (DPI)"
+                          value={dpi}
+                          min={100}
+                          max={maxDpi}
+                          step={50}
+                          onChange={changeDpi}
+                          displayValue={`${dpi.toLocaleString()} DPI`}
+                        />
                       </div>
-                      <NeonToggle active={false} onClick={() => {}} />
-                    </div>
-                  </div>
-                </div>
+                    )}
+
+                    {caps?.has_poll_rate && (
+                      <div className="space-y-4 pt-8 border-t border-border">
+                        <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Polling Rate</h3>
+                        <div className="grid grid-cols-3 gap-2">
+                          {caps.poll_rates.map((rate) => (
+                            <button
+                              key={rate}
+                              onClick={() => changePollRate(rate)}
+                              className={`py-2 rounded-lg border text-[10px] font-bold font-mono transition-all ${pollingRate === rate ? 'bg-acid/10 border-acid text-acid' : 'bg-surface border-border text-white/40 hover:border-white/20'}`}
+                            >
+                              {rate} Hz
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
               </motion.div>
             )}
 
             {activeSubTab === 'Lighting' && (
-              <motion.div 
+              <motion.div
+                key="lighting"
                 initial={{ opacity: 0, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -20 }}
                 className="space-y-8"
               >
-                <div className="space-y-6">
-                  <div className="flex justify-between items-center">
-                    <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Brightness</h3>
-                    <Volume2 size={14} className="text-white/20" />
-                  </div>
-                  <AcidSlider label="Intensity" value={brightness} onChange={setBrightness} />
-                </div>
+                {!live ? (
+                  noDeviceMessage
+                ) : !caps?.has_lighting ? (
+                  unsupported('lighting')
+                ) : (
+                  <>
+                    {caps.has_brightness && (
+                      <div className="space-y-6">
+                        <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Brightness</h3>
+                        <AcidSlider label="Intensity" value={brightness} onChange={changeBrightness} />
+                      </div>
+                    )}
 
-                <div className="space-y-6 pt-8 border-t border-border">
-                  <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Quick Effects</h3>
-                  <div className="grid grid-cols-2 gap-3">
-                    {['Static', 'Breathing', 'Spectrum', 'Wave', 'Reactive', 'Starlight'].map((effect, i) => (
-                      <button 
-                        key={i}
-                        className={`p-4 rounded-lg border flex flex-col items-center gap-2 transition-all ${i === 3 ? 'bg-acid/10 border-acid text-acid' : 'bg-surface border-border text-white/40 hover:border-white/20'}`}
+                    {caps.zones.length > 1 && (
+                      <div className="space-y-3 pt-8 border-t border-border">
+                        <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Zone</h3>
+                        <div className="flex flex-wrap gap-2">
+                          {caps.zones.map((z) => (
+                            <button
+                              key={z}
+                              onClick={() => setZone(z)}
+                              className={`px-3 py-1.5 rounded-full border text-[10px] font-bold uppercase tracking-widest transition-all ${zone === z ? 'bg-acid/10 border-acid text-acid' : 'bg-surface border-border text-white/40 hover:text-white'}`}
+                            >
+                              {ZONE_LABELS[z] ?? z}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="space-y-3 pt-8 border-t border-border">
+                      <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Colour</h3>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="color"
+                          value={color}
+                          onChange={(e) => changeColor(e.target.value)}
+                          className="w-12 h-10 rounded-lg bg-surface border border-border cursor-pointer"
+                          aria-label="Lighting colour"
+                        />
+                        <span className="text-xs font-mono text-white/60 uppercase">{color}</span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-6 pt-8 border-t border-border">
+                      <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Effects</h3>
+                      <div className="grid grid-cols-2 gap-3">
+                        {caps.effects.map((name) => (
+                          <button
+                            key={name}
+                            onClick={() => applyEffect(name)}
+                            className={`p-4 rounded-lg border flex flex-col items-center gap-2 transition-all ${effect === name ? 'bg-acid/10 border-acid text-acid' : 'bg-surface border-border text-white/40 hover:border-white/20'}`}
+                          >
+                            <Palette size={16} />
+                            <span className="text-[10px] font-bold uppercase tracking-widest text-center">
+                              {EFFECT_LABELS[name] ?? name}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                      {effect === 'wave' && (
+                        <div className="flex gap-2">
+                          {(['left', 'right'] as const).map((d) => (
+                            <button
+                              key={d}
+                              onClick={() => {
+                                setDirection(d);
+                                applyEffect('wave', { direction: d });
+                              }}
+                              className={`flex-1 py-2 rounded-lg border text-[10px] font-bold uppercase tracking-widest ${direction === d ? 'bg-acid/10 border-acid text-acid' : 'bg-surface border-border text-white/40'}`}
+                            >
+                              {d}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pt-8 border-t border-border">
+                      <button
+                        onClick={onOpenStudio}
+                        className="w-full py-4 rounded-lg bg-acid/10 border border-acid/30 text-acid text-[10px] font-bold uppercase tracking-widest hover:bg-acid/20 transition-all flex items-center justify-center gap-2"
                       >
-                        <Palette size={16} />
-                        <span className="text-[10px] font-bold uppercase tracking-widest">{effect}</span>
+                        <Maximize2 size={14} />
+                        Open Chroma Studio
                       </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="pt-8 border-t border-border">
-                  <button className="w-full py-4 rounded-lg bg-acid/10 border border-acid/30 text-acid text-[10px] font-bold uppercase tracking-widest hover:bg-acid/20 transition-all flex items-center justify-center gap-2">
-                    <Maximize2 size={14} />
-                    Open Chroma Studio
-                  </button>
-                </div>
+                    </div>
+                  </>
+                )}
               </motion.div>
             )}
+
             {activeSubTab === 'Customize' && (
               <motion.div
+                key="customize"
                 initial={{ opacity: 0, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -20 }}
@@ -1370,22 +1626,33 @@ const DeviceView = ({ type }: { type: string }) => {
               >
                 <div className="space-y-4">
                   <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Button Mapping</h3>
-                  <p className="text-[11px] text-white/30 leading-relaxed">Click a hotspot on the device or select a button below.</p>
-                  <div className="space-y-2">
-                    {currentDevice?.hotspots?.map((h: any) => (
-                      <button
-                        key={h.id}
-                        onClick={() => setSelectedHotspot(selectedHotspot === h.id ? null : h.id)}
-                        className={`w-full text-left p-3 rounded-lg border transition-all text-xs font-bold ${
-                          selectedHotspot === h.id
-                            ? 'bg-acid/10 border-acid/30 text-acid'
-                            : 'bg-surface border-border text-white/40 hover:border-white/20 hover:text-white/70'
-                        }`}
-                      >
-                        {h.label}
-                      </button>
-                    ))}
-                  </div>
+                  {catalogEntry ? (
+                    <>
+                      <p className="text-[11px] text-white/30 leading-relaxed">
+                        Click a hotspot on the device or select a button below.
+                      </p>
+                      <div className="space-y-2">
+                        {catalogEntry.hotspots.map((h) => (
+                          <button
+                            key={h.id}
+                            onClick={() => setSelectedHotspot(selectedHotspot === h.id ? null : h.id)}
+                            className={`w-full text-left p-3 rounded-lg border transition-all text-xs font-bold flex justify-between gap-2 ${
+                              selectedHotspot === h.id
+                                ? 'bg-acid/10 border-acid/30 text-acid'
+                                : 'bg-surface border-border text-white/40 hover:border-white/20 hover:text-white/70'
+                            }`}
+                          >
+                            <span>{formatButtonId(h.id)}</span>
+                            {remaps[h.id] && remaps[h.id] !== 'Passthrough' && (
+                              <span className="text-[10px] text-acid/70 truncate">→ {remaps[h.id]}</span>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-[11px] text-white/30 leading-relaxed">No button layout available for this device yet.</p>
+                  )}
                 </div>
               </motion.div>
             )}
@@ -1394,43 +1661,53 @@ const DeviceView = ({ type }: { type: string }) => {
 
         {/* Center Hero Panel */}
         <div className="flex-1 relative flex flex-col bg-[radial-gradient(circle_at_center,_rgba(0,255,65,0.03)_0%,_transparent_70%)] overflow-hidden">
-          {currentDevice ? (
-            <DeviceViewport
-              device={currentDevice}
-              activeTab={activeSubTab}
-              selectedHotspot={selectedHotspot}
-              onSelectHotspot={setSelectedHotspot}
-            />
-          ) : (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              transition={{ duration: 0.8, ease: "easeOut" }}
-              className="flex-1 flex items-center justify-center p-12"
-            >
-              <div className="relative w-full max-w-2xl aspect-video">
-                <img
-                  src={`https://picsum.photos/seed/${type.toLowerCase()}/800/600`}
-                  alt={type}
-                  className="w-full h-full object-contain drop-shadow-[0_20px_50px_rgba(0,0,0,0.5)]"
-                  referrerPolicy="no-referrer"
-                />
-              </div>
-            </motion.div>
+          {!live && (
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 px-3 py-1.5 rounded-full border border-amber-400/30 bg-amber-400/10 text-[10px] font-bold uppercase tracking-widest text-amber-300">
+              Preview · no {type.toLowerCase()} connected
+            </div>
           )}
-          {matchingDevices.length > 1 && (
+          <AnimatePresence>
+            {notice && (
+              <motion.div
+                key={notice.text}
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                className={`absolute top-4 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-lg border text-[11px] font-bold max-w-md text-center ${
+                  notice.kind === 'ok'
+                    ? 'border-acid/30 bg-charcoal/90 text-acid'
+                    : 'border-red-500/40 bg-charcoal/90 text-red-300'
+                }`}
+              >
+                {notice.text}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <DeviceViewport
+            device={catalogEntry}
+            fallbackName={live?.name ?? type}
+            activeTab={activeSubTab}
+            selectedHotspot={selectedHotspot}
+            onSelectHotspot={setSelectedHotspot}
+          />
+
+          {pills.length > 1 && (
             <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-wrap justify-center gap-2 px-4">
-              {matchingDevices.map((d: any, i: number) => (
+              {pills.map((p, i) => (
                 <button
-                  key={d.id}
-                  onClick={() => { setSelectedDeviceIdx(i); setSelectedHotspot(null); }}
+                  key={p.key}
+                  onClick={() => {
+                    setSelectedIdx(i);
+                    setSelectedHotspot(null);
+                  }}
                   className={`px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-widest transition-all border ${
-                    selectedDeviceIdx === i
+                    Math.min(selectedIdx, pills.length - 1) === i
                       ? 'bg-acid/10 border-acid/30 text-acid'
                       : 'bg-surface/80 border-border text-white/40 hover:text-white backdrop-blur-sm'
                   }`}
                 >
-                  {(d.name as string).replace('Razer ', '')}
+                  {p.label.replace(/^Razer /, '')}
                 </button>
               ))}
             </div>
@@ -1438,45 +1715,78 @@ const DeviceView = ({ type }: { type: string }) => {
         </div>
 
         {/* Right Info Panel */}
-        {activeSubTab === 'Customize' && currentDevice ? (
-          <ConfigPanel device={currentDevice} activeTab="Customize" selectedHotspot={selectedHotspot} />
+        {activeSubTab === 'Customize' && catalogEntry ? (
+          <div className="w-80 border-l border-border p-4 overflow-y-auto custom-scrollbar bg-charcoal/30 space-y-3">
+            <ConfigPanel
+              device={catalogEntry}
+              selectedButton={selectedHotspot}
+              activeTab="Customize"
+              config={mappingConfig}
+              functionOptions={FUNCTION_OPTIONS}
+              effectOptions={[]}
+              activeProfile={0}
+              setActiveProfile={() => {}}
+              onSetRemap={(buttonId, action) => setRemaps((prev) => ({ ...prev, [buttonId]: action }))}
+              onSetLighting={() => {}}
+              onSetPerformance={() => {}}
+              onAddMacro={() => {}}
+              onUpdateMacro={() => {}}
+            />
+            <p className="text-[10px] text-white/30 leading-relaxed px-1">
+              Remaps are kept in this session only. Applying them to the device needs input-remapper, which isn't
+              wired up yet.
+            </p>
+          </div>
         ) : (
           <div className="w-80 border-l border-border p-8 overflow-y-auto custom-scrollbar space-y-8 bg-charcoal/30">
             <div className="glass-card p-6 space-y-4">
               <div className="flex items-center gap-4">
-                <div className="w-12 h-12 rounded-lg bg-surface border border-border flex items-center justify-center">
-                  <img src={`https://picsum.photos/seed/${type.toLowerCase()}/48/48`} className="w-8 h-8 object-contain" referrerPolicy="no-referrer" />
+                <div className="w-12 h-12 rounded-lg bg-surface border border-border flex items-center justify-center p-1">
+                  <DeviceArt name={live?.name ?? catalogEntry?.name ?? type} className="w-full h-full text-xl" />
                 </div>
                 <div>
-                  <div className="text-xs font-bold uppercase tracking-wider">{deviceState?.name || currentDevice?.name || type}</div>
-                  <div className="text-[10px] text-white/40 font-mono">FW: v1.04.22</div>
+                  <div className="text-xs font-bold uppercase tracking-wider">
+                    {live?.name ?? catalogEntry?.name ?? type}
+                  </div>
+                  <div className="text-[10px] text-white/40 font-mono">
+                    {live ? `FW: ${deviceState?.firmware ?? live.firmware ?? 'unknown'}` : 'Not connected'}
+                  </div>
                 </div>
               </div>
-              <div className="space-y-2">
-                <div className="flex justify-between text-[10px] font-bold uppercase tracking-widest text-white/40">
-                  <span>Battery</span>
-                  <span className="text-acid">{deviceState?.battery ?? 77}%</span>
+              {caps?.has_battery && deviceState?.battery != null && (
+                <div className="space-y-2">
+                  <div className="flex justify-between text-[10px] font-bold uppercase tracking-widest text-white/40">
+                    <span>Battery{deviceState.charging ? ' · Charging' : ''}</span>
+                    <span className="text-acid">{deviceState.battery}%</span>
+                  </div>
+                  <div className="h-1 bg-border rounded-full overflow-hidden">
+                    <div className="h-full bg-acid" style={{ width: `${deviceState.battery}%` }} />
+                  </div>
                 </div>
-                <div className="h-1 bg-border rounded-full overflow-hidden">
-                  <div className="h-full bg-acid" style={{ width: `${deviceState?.battery ?? 77}%` }} />
-                </div>
-              </div>
+              )}
             </div>
 
-            <div className="space-y-4">
-              <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Active Profile</h3>
-              <div className="p-4 rounded-lg bg-surface border border-border flex items-center justify-between group cursor-pointer hover:border-acid/30 transition-colors">
-                <span className="text-xs font-bold">Default</span>
-                <Settings size={14} className="text-white/20 group-hover:text-acid transition-colors" />
+            {live && (
+              <div className="space-y-3">
+                <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Device Info</h3>
+                <dl className="space-y-2 text-[11px]">
+                  {[
+                    ['Serial', live.id],
+                    ['USB ID', live.vid_pid],
+                    ['DPI', deviceState?.dpi ? `${dpi.toLocaleString()}` : null],
+                    ['Polling', pollingRate ? `${pollingRate} Hz` : null],
+                    ['Brightness', caps?.has_brightness ? `${brightness}%` : null],
+                  ]
+                    .filter(([, v]) => v)
+                    .map(([k, v]) => (
+                      <div key={k} className="flex justify-between gap-4 p-3 rounded-lg bg-surface border border-border">
+                        <dt className="text-white/40 font-bold uppercase tracking-widest text-[10px]">{k}</dt>
+                        <dd className="font-mono text-white/80 truncate">{v}</dd>
+                      </div>
+                    ))}
+                </dl>
               </div>
-            </div>
-
-            <div className="pt-8 border-t border-border">
-              <div className="flex items-center gap-3 p-4 rounded-lg bg-acid/5 border border-acid/20 text-acid">
-                <Zap size={16} />
-                <span className="text-[10px] font-bold uppercase tracking-widest">Firmware Update Available</span>
-              </div>
-            </div>
+            )}
           </div>
         )}
       </div>
@@ -1490,6 +1800,56 @@ const DeviceView = ({ type }: { type: string }) => {
 export default function App() {
   const [activeView, setActiveView] = useState<ViewType>('Dashboard');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [devices, setDevices] = useState<Device[] | null>(null);
+  const [devicesError, setDevicesError] = useState<string | null>(null);
+  const [health, setHealth] = useState<Health | null>(null);
+
+  // Poll the backend so hot-plugged devices and daemon restarts show up.
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      api
+        .health()
+        .then((h) => !cancelled && setHealth(h))
+        .catch(() => !cancelled && setHealth(null));
+      api
+        .getDevices()
+        .then((list) => {
+          if (cancelled) return;
+          setDevices((prev) => (JSON.stringify(prev) === JSON.stringify(list) ? prev : list));
+          setDevicesError(null);
+        })
+        .catch((e) => {
+          if (cancelled) return;
+          setDevices((prev) => prev ?? []);
+          setDevicesError(e instanceof Error ? e.message : String(e));
+        });
+    };
+    load();
+    const timer = setInterval(load, 10000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
+
+  const isDeviceView = !['Dashboard', 'Profiles', 'Studio', 'Macro', 'Audio', 'System'].includes(activeView);
+  const activeDeviceName = (() => {
+    if (activeView === 'Dashboard') return 'Overview';
+    if (!isDeviceView) return activeView;
+    const live = devices?.find((d) => d.type.toLowerCase() === activeView.toLowerCase());
+    const preview = catalog.find((d) => d.category.toLowerCase() === activeView.toLowerCase());
+    return (live?.name ?? preview?.name ?? activeView).replace(/^Razer /, '');
+  })();
+  const countOf = (type: string) => devices?.filter((d) => d.type === type).length ?? 0;
+
+  const status = devicesError
+    ? { label: health ? 'Daemon offline' : 'Backend offline', className: 'text-red-400', title: devicesError }
+    : health?.mode === 'mock'
+      ? { label: 'Mock devices', className: 'text-amber-300', title: 'OpenRazer not available: hardware will not change' }
+      : health
+        ? { label: `OpenRazer · ${devices?.length ?? 0} device${devices?.length === 1 ? '' : 's'}`, className: 'text-acid', title: 'Connected to openrazer-daemon' }
+        : { label: 'Connecting…', className: 'text-white/40', title: '' };
 
   return (
     <div className="h-screen flex flex-col bg-charcoal overflow-hidden select-none">
@@ -1515,13 +1875,13 @@ export default function App() {
 
       <div className="flex-1 flex overflow-hidden">
         {/* Sidebar */}
-        <motion.aside 
+        <motion.aside
           animate={{ width: isSidebarCollapsed ? 80 : 260 }}
           className="bg-surface border-r border-border flex flex-col shrink-0 z-20"
         >
           <div className="p-6 flex items-center justify-between">
             {!isSidebarCollapsed && (
-              <motion.div 
+              <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 className="text-acid font-display font-black text-xl tracking-tighter italic"
@@ -1529,7 +1889,7 @@ export default function App() {
                 NEON<span className="text-white">SUITE</span>
               </motion.div>
             )}
-            <button 
+            <button
               onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
               className="p-2 rounded-lg hover:bg-white/5 text-white/40 hover:text-white transition-colors"
             >
@@ -1540,11 +1900,12 @@ export default function App() {
           <div className="flex-1 px-4 py-2 space-y-1 overflow-y-auto custom-scrollbar">
             <SidebarItem icon={LayoutDashboard} label="Dashboard" active={activeView === 'Dashboard'} onClick={() => setActiveView('Dashboard')} />
             <div className="pt-4 pb-2 px-4 text-[10px] font-bold text-white/20 uppercase tracking-[0.2em]">Hardware</div>
-            <SidebarItem icon={MousePointer2} label="Mouse" active={activeView === 'Mouse'} onClick={() => setActiveView('Mouse')} />
-            <SidebarItem icon={Keyboard} label="Keyboard" active={activeView === 'Keyboard'} onClick={() => setActiveView('Keyboard')} />
+            <SidebarItem icon={MousePointer2} label="Mouse" badge={countOf('mouse')} active={activeView === 'Mouse'} onClick={() => setActiveView('Mouse')} />
+            <SidebarItem icon={Keyboard} label="Keyboard" badge={countOf('keyboard')} active={activeView === 'Keyboard'} onClick={() => setActiveView('Keyboard')} />
+            <SidebarItem icon={Gamepad2} label="Keypad" badge={countOf('keypad')} active={activeView === 'Keypad'} onClick={() => setActiveView('Keypad')} />
             <SidebarItem icon={Headphones} label="Audio" active={activeView === 'Audio'} onClick={() => setActiveView('Audio')} />
             <SidebarItem icon={Monitor} label="System" active={activeView === 'System'} onClick={() => setActiveView('System')} />
-            
+
             <div className="pt-4 pb-2 px-4 text-[10px] font-bold text-white/20 uppercase tracking-[0.2em]">Software</div>
             <SidebarItem icon={Layers} label="Profiles" active={activeView === 'Profiles'} onClick={() => setActiveView('Profiles')} />
             <SidebarItem icon={Palette} label="Studio" active={activeView === 'Studio'} onClick={() => setActiveView('Studio')} />
@@ -1574,27 +1935,16 @@ export default function App() {
             <div className="flex items-center gap-4">
               <div className="text-xs font-bold uppercase tracking-widest text-white/40">{activeView}</div>
               <div className="w-px h-4 bg-border" />
-              <div className="text-sm font-display font-bold tracking-wide">
-                {activeView === 'Dashboard' ? 'Overview' :
-                  (() => {
-                    const d = (devicesData as any[]).find(dev => dev.category.toLowerCase() === activeView.toLowerCase());
-                    return d ? d.name.replace('Razer ', '') : activeView;
-                  })()
-                }
-              </div>
+              <div className="text-sm font-display font-bold tracking-wide">{activeDeviceName}</div>
             </div>
             <div className="flex items-center gap-6">
-              <div className="flex items-center gap-2 text-[10px] font-bold text-white/40 uppercase tracking-widest">
-                <Wifi size={12} className="text-acid" />
-                2.4 GHz
+              <div
+                className={`flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest ${status.className}`}
+                title={status.title}
+              >
+                <Activity size={12} />
+                {status.label}
               </div>
-              <div className="flex items-center gap-2 text-[10px] font-bold text-white/40 uppercase tracking-widest">
-                <Battery size={12} className="text-acid" />
-                77%
-              </div>
-              <button className="p-2 rounded-lg hover:bg-white/5 text-white/40 hover:text-white transition-colors">
-                <Maximize2 size={16} />
-              </button>
             </div>
           </div>
 
@@ -1609,7 +1959,7 @@ export default function App() {
                 className="h-full"
               >
                 {activeView === 'Dashboard' ? (
-                  <DashboardView onDeviceClick={(type) => setActiveView(type)} />
+                  <DashboardView devices={devices} error={devicesError} onDeviceClick={(type) => setActiveView(type)} />
                 ) : activeView === 'Profiles' ? (
                   <ProfilesView />
                 ) : activeView === 'Studio' ? (
@@ -1621,7 +1971,12 @@ export default function App() {
                 ) : activeView === 'System' ? (
                   <SystemView />
                 ) : (
-                  <DeviceView type={activeView} />
+                  <DeviceView
+                    type={activeView}
+                    devices={devices}
+                    devicesError={devicesError}
+                    onOpenStudio={() => setActiveView('Studio')}
+                  />
                 )}
               </motion.div>
             </AnimatePresence>

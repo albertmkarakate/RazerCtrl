@@ -20,16 +20,11 @@ echo "Adding user to plugdev and input groups..."
 sudo gpasswd -a $USER plugdev
 sudo gpasswd -a $USER input
 
-# 3. Install Python dependencies
-echo "Installing RazerCtrl package and dependencies..."
-pip3 install -e backend/razerctrl
-
-# 4. Install Frontend dependencies and build
+# 3-4. Python venv + npm dependencies, then build the frontend
+echo "Installing RazerCtrl dependencies..."
+bash scripts/setup.sh
 echo "Building frontend..."
-cd frontend
-npm install
 npm run build
-cd ..
 
 # 5. Create systemd user service
 echo "Setting up systemd user service..."
@@ -41,8 +36,8 @@ After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=$(pwd)/backend/razerctrl
-ExecStart=$(which razerctrl-api)
+WorkingDirectory=$(pwd)
+ExecStart=$(pwd)/.venv/bin/python $(pwd)/backend/run.py
 Restart=always
 
 [Install]

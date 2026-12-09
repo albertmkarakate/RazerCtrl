@@ -11,7 +11,7 @@ import uvicorn
 if __name__ == "__main__":
     uvicorn.run(
         "src.main:app",
-        host="0.0.0.0",
+        host=os.environ.get("RAZERCTRL_HOST", "127.0.0.1"),
         port=8000,
         reload=True,
         reload_dirs=[backend_dir]

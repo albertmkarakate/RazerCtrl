@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -8,10 +9,16 @@ from typing import List, Optional
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+from .openrazer_stub import OpenRazerService as MockOpenRazerService
+
+FORCE_MOCK = os.environ.get("RAZERCTRL_MOCK", "").lower() in ("1", "true", "yes")
 try:
+    if FORCE_MOCK:
+        raise ImportError("RAZERCTRL_MOCK is set")
     from .openrazer_service import OpenRazerService
-except Exception:
-    from .openrazer_stub import OpenRazerService
+except Exception as e:
+    logger.warning("OpenRazer unavailable (%s) - using MOCK devices. Hardware will NOT be changed.", e)
+    OpenRazerService = MockOpenRazerService
 
 try:
     from .inputremapper_service import InputRemapperService
@@ -39,9 +46,12 @@ app.add_middleware(
 
 try:
     razer_service = OpenRazerService()
-except Exception:
-    from .openrazer_stub import OpenRazerService
-    razer_service = OpenRazerService()
+except Exception as e:
+    logger.warning("Could not start OpenRazer service (%s) - using MOCK devices.", e)
+    razer_service = MockOpenRazerService()
+
+BACKEND_MODE = "mock" if isinstance(razer_service, MockOpenRazerService) else "openrazer"
+logger.info("Device backend: %s", BACKEND_MODE)
 
 remap_service = InputRemapperService()
 profile_store = ProfileStore()
@@ -63,6 +73,12 @@ class PerformanceRequest(BaseModel):
     dpi_x: Optional[int] = None
     dpi_y: Optional[int] = None
     poll_rate: Optional[int] = None
+    dpi_stage: Optional[int] = None
+
+
+class BrightnessRequest(BaseModel):
+    serial: str
+    brightness: int
 
 
 class RemapRequest(BaseModel):
@@ -74,6 +90,12 @@ class RemapRequest(BaseModel):
 class ProfileRequest(BaseModel):
     name: str
     data: dict
+
+
+@app.get("/api/health")
+async def health():
+    daemon = razer_service.check_daemon()
+    return {"status": "ok", "mode": BACKEND_MODE, "daemon": daemon}
 
 
 @app.get("/set_color/{color_name}")
@@ -90,7 +112,11 @@ async def set_color_simple(color_name: str):
     devices = razer_service.get_devices()
     results = []
     for dev in devices:
-        res = razer_service.set_lighting(dev['id'], "matrix", "static", hex_color, 2, "right")
+        try:
+            res = razer_service.set_lighting(dev['id'], "matrix", "static", hex_color, 2, "right")
+        except Exception as e:
+            logger.warning(f"set_color failed for {dev['name']}: {e}")
+            res = False
         results.append({"device": dev['name'], "success": res})
 
     return {"status": "success", "color": color_name, "results": results}
@@ -122,37 +148,45 @@ async def get_device(serial: str):
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
-@app.post("/api/lighting")
-async def set_lighting(request: LightingRequest):
+def _device_call(action: str, fn, *args):
+    """Run a device write and translate service errors into HTTP errors."""
     try:
-        result = razer_service.set_lighting(
-            request.serial, request.zone, request.effect,
-            request.colour_hex, request.speed, request.direction
-        )
-        if not result:
-            raise HTTPException(status_code=400, detail="Failed to set lighting")
+        if not fn(*args):
+            raise HTTPException(status_code=400, detail=f"Device rejected {action} change")
         return {"status": "success"}
     except HTTPException:
         raise
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
-        logger.error(f"Error setting lighting: {e}")
-        raise HTTPException(status_code=500, detail="Internal server error")
+        logger.error(f"Error setting {action}: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to set {action}: {e}")
+
+
+@app.post("/api/lighting")
+async def set_lighting(request: LightingRequest):
+    return _device_call(
+        "lighting", razer_service.set_lighting,
+        request.serial, request.zone, request.effect,
+        request.colour_hex, request.speed, request.direction,
+    )
+
+
+@app.post("/api/brightness")
+async def set_brightness(request: BrightnessRequest):
+    return _device_call("brightness", razer_service.set_brightness, request.serial, request.brightness)
 
 
 @app.post("/api/performance")
 async def set_performance(request: PerformanceRequest):
-    try:
-        result = razer_service.set_performance(
-            request.serial, request.dpi_x, request.dpi_y, request.poll_rate
-        )
-        if not result:
-            raise HTTPException(status_code=400, detail="Failed to set performance")
-        return {"status": "success"}
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error setting performance: {e}")
-        raise HTTPException(status_code=500, detail="Internal server error")
+    return _device_call(
+        "performance", razer_service.set_performance,
+        request.serial, request.dpi_x, request.dpi_y, request.poll_rate, request.dpi_stage,
+    )
 
 
 @app.get("/api/remap/{device_name}")

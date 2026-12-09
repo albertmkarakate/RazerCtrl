@@ -1,5 +1,5 @@
 class OpenRazerService:
-    """Mock service for testing without hardware"""
+    """Mock service for testing without hardware or the OpenRazer daemon."""
 
     def __init__(self):
         self.manager = None
@@ -9,45 +9,93 @@ class OpenRazerService:
                 "name": "Razer Viper Ultimate",
                 "type": "mouse",
                 "vid_pid": "1532:007c",
+                "firmware": "v1.00",
                 "capabilities": {
                     "has_lighting": True,
                     "has_dpi": True,
+                    "has_dpi_stages": True,
                     "has_poll_rate": True,
                     "has_matrix": True,
-                    "max_dpi": 20000
-                }
+                    "has_brightness": True,
+                    "has_battery": True,
+                    "max_dpi": 20000,
+                    "poll_rates": [125, 500, 1000],
+                    "effects": ["static", "spectrum", "breath", "none"],
+                    "zones": ["matrix"],
+                },
             },
             {
                 "id": "blackwidow-mock-001",
                 "name": "Razer BlackWidow V3 Pro",
                 "type": "keyboard",
                 "vid_pid": "1532:0241",
+                "firmware": "v1.00",
                 "capabilities": {
                     "has_lighting": True,
                     "has_dpi": False,
+                    "has_dpi_stages": False,
                     "has_poll_rate": False,
                     "has_matrix": True,
-                    "max_dpi": None
-                }
-            }
+                    "has_brightness": True,
+                    "has_battery": False,
+                    "max_dpi": None,
+                    "poll_rates": [],
+                    "effects": ["static", "spectrum", "wave", "breath", "reactive", "starlight", "ripple", "none"],
+                    "zones": ["matrix"],
+                },
+            },
         ]
+        self._state = {
+            "viper-mock-001": {
+                "battery": 85, "charging": False, "dpi": [1600, 1600], "poll_rate": 1000, "brightness": 75,
+                "dpi_stages": {"active": 2, "stages": [[800, 800], [1600, 1600], [3200, 3200], [6400, 6400], [12000, 12000]]},
+            },
+            "blackwidow-mock-001": {"battery": None, "charging": None, "brightness": 75},
+        }
 
     def check_daemon(self):
+        return True
+
+    def refresh(self):
         return True
 
     def get_devices(self):
         return self._mock_devices
 
-    def get_device_state(self, serial):
+    def _find(self, serial):
         for dev in self._mock_devices:
             if dev["id"] == serial:
-                return {**dev, "battery": 85, "dpi": 16000, "poll_rate": 1000}
-        return None
+                return dev
+        raise LookupError("Device not found")
+
+    def get_device_state(self, serial):
+        try:
+            dev = self._find(serial)
+        except LookupError:
+            return None
+        return {"serial": serial, "name": dev["name"], "type": dev["type"], "firmware": dev["firmware"], **self._state[serial]}
 
     def set_lighting(self, serial, zone, effect, colour_hex, speed, direction):
+        dev = self._find(serial)
+        if effect not in dev["capabilities"]["effects"]:
+            raise ValueError(f"{dev['name']} does not support the '{effect}' effect")
         return True
 
-    def set_performance(self, serial, dpi_x, dpi_y, poll_rate):
+    def set_brightness(self, serial, brightness):
+        self._find(serial)
+        self._state[serial]["brightness"] = max(0, min(int(brightness), 100))
+        return True
+
+    def set_performance(self, serial, dpi_x, dpi_y, poll_rate, dpi_stage=None):
+        self._find(serial)
+        state = self._state[serial]
+        if dpi_x is not None or dpi_y is not None:
+            state["dpi"] = [dpi_x or dpi_y, dpi_y or dpi_x]
+        if dpi_stage is not None and "dpi_stages" in state:
+            state["dpi_stages"]["active"] = dpi_stage
+            state["dpi"] = list(state["dpi_stages"]["stages"][dpi_stage - 1])
+        if poll_rate is not None:
+            state["poll_rate"] = poll_rate
         return True
 
 
@@ -71,6 +119,9 @@ class ProfileStore:
 
     def list_profiles(self):
         return list(self._profiles.keys())
+
+    def get_profile(self, name):
+        return self._profiles.get(name)
 
     def save_profile(self, name, data):
         self._profiles[name] = data

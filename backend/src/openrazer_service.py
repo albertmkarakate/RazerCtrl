@@ -1,109 +1,71 @@
-from openrazer.client import DeviceManager
-from openrazer.client import DaemonNotRunningError
+"""Thin wrapper around the OpenRazer D-Bus client used by the FastAPI app."""
+
+import logging
+
+from openrazer.client import DaemonNotFound, DeviceManager
+from openrazer.client import constants as razer_constants
+
+logger = logging.getLogger(__name__)
+
+# Polling rates to offer when the daemon can't tell us what a device supports.
+DEFAULT_POLL_RATES = [125, 500, 1000]
+
+# UI effect names -> OpenRazer fx method that must exist for the effect to be offered.
+EFFECT_METHODS = {
+    "static": "static",
+    "spectrum": "spectrum",
+    "wave": "wave",
+    "breath": "breath_single",
+    "breath_random": "breath_random",
+    "reactive": "reactive",
+    "starlight": "starlight_single",
+    "starlight_random": "starlight_random",
+    "ripple": "ripple",
+    "none": "none",
+}
+
+EFFECT_ALIASES = {
+    "breathing": "breath",
+    "off": "none",
+    "rainbow": "spectrum",
+}
+
+# Lighting zones beyond the main LED matrix, as exposed under device.fx.misc.
+MISC_ZONES = {
+    "logo": "logo",
+    "scroll": "scroll_wheel",
+    "backlight": "backlight",
+    "left": "left",
+    "right": "right",
+}
+
 
 class OpenRazerService:
     def __init__(self):
+        self.manager = None
+        self._connect()
+
+    # ---- daemon / device lookup -------------------------------------------------
+
+    def _connect(self):
         try:
             self.manager = DeviceManager()
-        except DaemonNotRunningError:
+        except DaemonNotFound:
             self.manager = None
+        return self.manager is not None
 
     def check_daemon(self):
-        if self.manager is None:
-            try:
-                self.manager = DeviceManager()
-            except DaemonNotRunningError:
-                return False
-        return True
+        return self.manager is not None or self._connect()
 
-    def get_devices(self):
+    def refresh(self):
+        """Re-enumerate devices so hot-plugged hardware shows up."""
+        return self._connect()
+
+    def _require_daemon(self):
         if not self.check_daemon():
-            raise RuntimeError("openrazer daemon not running. Run: sudo systemctl start openrazer-daemon")
-        
-        devices = []
-        for device in self.manager.devices:
-            devices.append({
-                "id": device.serial,
-                "name": device.name,
-                "type": self._get_type(device),
-                "vid_pid": f"{device.vendor_id:04x}:{device.product_id:04x}",
-                "capabilities": {
-                    "has_lighting": hasattr(device, 'fx'),
-                    "has_dpi": hasattr(device, 'dpi'),
-                    "has_poll_rate": hasattr(device, 'poll_rate'),
-                    "has_matrix": hasattr(device, 'fx') and hasattr(device.fx, 'advanced'),
-                    "max_dpi": getattr(device, 'max_dpi', None)
-                }
-            })
-        return devices
-
-    def _get_type(self, device):
-        name = device.name.lower()
-        if "mouse" in name: return "mouse"
-        if "keyboard" in name: return "keyboard"
-        if "headset" in name: return "headset"
-        if "keypad" in name: return "keypad"
-        if "controller" in name or "raiju" in name: return "gamepad"
-        return "other"
-
-    def get_device_state(self, serial):
-        device = self._get_device(serial)
-        if not device:
-            return None
-        
-        state = {
-            "serial": device.serial,
-            "name": device.name,
-            "battery": getattr(device, 'battery_level', None)
-        }
-        
-        if hasattr(device, 'dpi'):
-            state['dpi'] = device.dpi
-        if hasattr(device, 'poll_rate'):
-            state['poll_rate'] = device.poll_rate
-            
-        return state
-
-    def set_lighting(self, serial, zone, effect, colour_hex, speed, direction):
-        device = self._get_device(serial)
-        if not device or not hasattr(device, 'fx'):
-            return False
-        
-        r, g, b = self._hex_to_rgb(colour_hex)
-        
-        # Implementation of various effects
-        try:
-            if effect == 'static':
-                device.fx.static(r, g, b)
-            elif effect == 'spectrum':
-                device.fx.spectrum()
-            elif effect == 'wave':
-                dir_val = 1 if direction == 'right' else 2
-                device.fx.wave(dir_val)
-            elif effect == 'reactive':
-                # speed mapping: 1 (fast), 2 (medium), 3 (slow)
-                device.fx.reactive(r, g, b, speed)
-            elif effect == 'breath':
-                device.fx.breath_single(r, g, b)
-            elif effect == 'none':
-                device.fx.none()
-            return True
-        except Exception:
-            return False
-
-    def set_performance(self, serial, dpi_x, dpi_y, poll_rate):
-        device = self._get_device(serial)
-        if not device:
-            return False
-        
-        try:
-            if hasattr(device, 'dpi') and dpi_x and dpi_y:
-                device.dpi = (dpi_x, dpi_y)
-            if hasattr(device, 'poll_rate') and poll_rate:
-                device.poll_rate = poll_rate
-            return True
-        except Exception:
-            return False
+            raise RuntimeError(
+                "openrazer daemon not running. Start it with: systemctl --user start openrazer-daemon"
+            )
 
     def _get_device(self, serial):
         if not self.check_daemon():
@@ -111,8 +73,209 @@ class OpenRazerService:
         for device in self.manager.devices:
             if device.serial == serial:
                 return device
+        # Device may have been plugged in after we enumerated.
+        self.refresh()
+        if self.manager is None:
+            return None
+        for device in self.manager.devices:
+            if device.serial == serial:
+                return device
         return None
 
-    def _hex_to_rgb(self, hex_str):
-        hex_str = hex_str.lstrip('#')
-        return tuple(int(hex_str[i:i+2], 16) for i in (0, 2, 4))
+    # ---- reads ------------------------------------------------------------------
+
+    def get_devices(self):
+        self.refresh()
+        self._require_daemon()
+        return [self._describe(device) for device in self.manager.devices]
+
+    def _describe(self, device):
+        fx = getattr(device, "fx", None)
+        effects = []
+        zones = []
+        if fx is not None:
+            effects = [name for name, method in EFFECT_METHODS.items() if fx.has(method)]
+            if effects:
+                zones.append("matrix")
+            misc = getattr(fx, "misc", None)
+            for zone, attr in MISC_ZONES.items():
+                if misc is not None and getattr(misc, attr, None) is not None:
+                    zones.append(zone)
+
+        has_dpi = device.has("dpi")
+        has_poll = device.has("poll_rate")
+
+        return {
+            "id": device.serial,
+            "name": device.name,
+            "type": device.type,
+            "vid_pid": f"{device._vid:04x}:{device._pid:04x}",
+            "firmware": self._safe(lambda: device.firmware_version),
+            "capabilities": {
+                "has_lighting": bool(effects),
+                "has_dpi": has_dpi,
+                "has_dpi_stages": device.has("dpi_stages"),
+                "has_poll_rate": has_poll,
+                "has_matrix": device.has("lighting_led_matrix"),
+                "has_brightness": device.has("brightness"),
+                "has_battery": device.has("battery"),
+                "max_dpi": self._safe(lambda: device.max_dpi) if has_dpi else None,
+                "poll_rates": self._poll_rates(device) if has_poll else [],
+                "effects": effects,
+                "zones": zones,
+            },
+        }
+
+    def _poll_rates(self, device):
+        rates = self._safe(lambda: list(device.supported_poll_rates))
+        return sorted(rates) if rates else DEFAULT_POLL_RATES
+
+    def get_device_state(self, serial):
+        device = self._get_device(serial)
+        if not device:
+            return None
+
+        state = {
+            "serial": device.serial,
+            "name": device.name,
+            "type": device.type,
+            "firmware": self._safe(lambda: device.firmware_version),
+            "battery": None,
+            "charging": None,
+        }
+
+        if device.has("battery"):
+            state["battery"] = self._safe(lambda: int(device.battery_level))
+            state["charging"] = self._safe(lambda: bool(device.is_charging))
+        if device.has("dpi"):
+            state["dpi"] = self._safe(lambda: list(device.dpi))
+        if device.has("dpi_stages"):
+            stages = self._safe(lambda: device.dpi_stages)
+            if stages:
+                active, values = stages
+                state["dpi_stages"] = {"active": active, "stages": [list(v) for v in values]}
+        if device.has("poll_rate"):
+            state["poll_rate"] = self._safe(lambda: int(device.poll_rate))
+        if device.has("brightness"):
+            state["brightness"] = self._safe(lambda: round(float(device.brightness)))
+
+        return state
+
+    # ---- writes -----------------------------------------------------------------
+
+    def set_lighting(self, serial, zone, effect, colour_hex, speed, direction):
+        """Apply a lighting effect. Raises ValueError with a user-facing message on failure."""
+        device = self._get_device(serial)
+        if not device:
+            raise LookupError("Device not found")
+
+        effect = EFFECT_ALIASES.get(effect.lower(), effect.lower())
+        if effect not in EFFECT_METHODS:
+            raise ValueError(f"Unknown effect '{effect}'")
+
+        target = self._zone_target(device, zone)
+        if not target.has(EFFECT_METHODS[effect]):
+            where = device.name if zone in (None, "", "matrix", "all") else f"{device.name} ({zone})"
+            raise ValueError(f"{where} does not support the '{effect}' effect")
+
+        r, g, b = self._hex_to_rgb(colour_hex)
+        speed = max(1, min(int(speed), 3))
+
+        if effect == "static":
+            ok = target.static(r, g, b)
+        elif effect == "spectrum":
+            ok = target.spectrum()
+        elif effect == "wave":
+            ok = target.wave(
+                razer_constants.WAVE_LEFT if direction in ("left", "up") else razer_constants.WAVE_RIGHT
+            )
+        elif effect == "breath":
+            ok = target.breath_single(r, g, b)
+        elif effect == "breath_random":
+            ok = target.breath_random()
+        elif effect == "reactive":
+            # 1 = 500ms ... 3 = 1500ms afterglow
+            ok = target.reactive(r, g, b, speed)
+        elif effect == "starlight":
+            ok = target.starlight_single(r, g, b, speed)
+        elif effect == "starlight_random":
+            ok = target.starlight_random(speed)
+        elif effect == "ripple":
+            ok = target.ripple(r, g, b, 0.05)
+        else:  # none
+            ok = target.none()
+
+        # Some fx methods return None on success.
+        return ok is not False
+
+    def set_brightness(self, serial, brightness):
+        device = self._get_device(serial)
+        if not device:
+            raise LookupError("Device not found")
+        if not device.has("brightness"):
+            raise ValueError(f"{device.name} does not support brightness control")
+        device.brightness = float(max(0, min(int(brightness), 100)))
+        return True
+
+    def set_performance(self, serial, dpi_x, dpi_y, poll_rate, dpi_stage=None):
+        device = self._get_device(serial)
+        if not device:
+            raise LookupError("Device not found")
+
+        if dpi_x is not None or dpi_y is not None:
+            if not device.has("dpi"):
+                raise ValueError(f"{device.name} does not support DPI changes")
+            max_dpi = self._safe(lambda: device.max_dpi) or 30000
+            dpi_x = int(dpi_x if dpi_x is not None else dpi_y)
+            dpi_y = int(dpi_y if dpi_y is not None else dpi_x)
+            dpi_x = max(100, min(dpi_x, max_dpi))
+            dpi_y = max(100, min(dpi_y, max_dpi))
+            device.dpi = (dpi_x, dpi_y)
+
+        if dpi_stage is not None:
+            if not device.has("dpi_stages"):
+                raise ValueError(f"{device.name} does not support DPI stages")
+            _, stages = device.dpi_stages
+            if not 1 <= dpi_stage <= len(stages):
+                raise ValueError(f"DPI stage must be between 1 and {len(stages)}")
+            device.dpi_stages = (dpi_stage, stages)
+            device.dpi = tuple(stages[dpi_stage - 1])
+
+        if poll_rate is not None:
+            if not device.has("poll_rate"):
+                raise ValueError(f"{device.name} does not support polling rate changes")
+            allowed = self._poll_rates(device)
+            if int(poll_rate) not in allowed:
+                raise ValueError(f"Polling rate must be one of {allowed}")
+            device.poll_rate = int(poll_rate)
+
+        return True
+
+    # ---- helpers ----------------------------------------------------------------
+
+    def _zone_target(self, device, zone):
+        if zone in (None, "", "matrix", "all"):
+            return device.fx
+        attr = MISC_ZONES.get(zone)
+        misc = getattr(device.fx, "misc", None)
+        target = getattr(misc, attr, None) if attr and misc is not None else None
+        if target is None:
+            raise ValueError(f"{device.name} has no '{zone}' lighting zone")
+        return target
+
+    @staticmethod
+    def _safe(getter):
+        try:
+            return getter()
+        except Exception as exc:  # D-Bus errors, NotImplementedError, etc.
+            logger.debug("OpenRazer read failed: %s", exc)
+            return None
+
+    @staticmethod
+    def _hex_to_rgb(hex_str):
+        hex_str = (hex_str or "#000000").lstrip("#")
+        if len(hex_str) == 3:
+            hex_str = "".join(c * 2 for c in hex_str)
+        if len(hex_str) != 6:
+            raise ValueError(f"Invalid colour '{hex_str}'")
+        return tuple(int(hex_str[i:i + 2], 16) for i in (0, 2, 4))

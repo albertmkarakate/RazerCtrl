@@ -85,17 +85,17 @@ sudo gpasswd -a $USER plugdev
 sudo gpasswd -a $USER input
 ```
 
-### 2. Setup Backend & Frontend
+### 2. Set Up & Run
 
 ```bash
-# Install Python backend package
-pip3 install -e backend/razerctrl
-
-# Install frontend dependencies and build
-cd frontend
-npm install
-npm run build
+npm run setup   # creates .venv (with access to system openrazer) + installs npm deps
+npm run dev     # backend on 127.0.0.1:8000, UI on http://localhost:5173
 ```
+
+- The header shows **OpenRazer · N devices** when it is talking to real hardware.
+- `npm run dev:mock` runs against fake devices (no hardware changes).
+- If `python-openrazer` is missing, the backend logs a warning and falls back to mock devices.
+- Both servers listen on localhost only. Set `RAZERCTRL_HOST=0.0.0.0` to expose the API on your network.
 
 ---
 
@@ -118,7 +118,8 @@ NeonDesk supports multi-device synchronization. You can run a lightweight receiv
 
 - **Device not detected**: Ensure `openrazer-daemon` is running and your user is in the `plugdev` group.
 - **Permissions Error**: Run `sudo gpasswd -a $USER plugdev` and reboot.
-- **UI not loading**: Check if the backend is running: `systemctl --user status razerctrl-backend`.
+- **UI says "Backend offline"**: start it with `npm run dev` (or `systemctl --user status razerctrl-backend` if installed as a service).
+- **UI says "Mock devices"**: the backend can't import `openrazer`. Install `python-openrazer` and re-run `npm run setup`.
 
 ---
 
