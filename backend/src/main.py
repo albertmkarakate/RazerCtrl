@@ -6,10 +6,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import List, Optional
 
+from .openrazer_stub import OpenRazerService as MockOpenRazerService
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-
-from .openrazer_stub import OpenRazerService as MockOpenRazerService
 
 FORCE_MOCK = os.environ.get("RAZERCTRL_MOCK", "").lower() in ("1", "true", "yes")
 try:
@@ -17,7 +17,9 @@ try:
         raise ImportError("RAZERCTRL_MOCK is set")
     from .openrazer_service import OpenRazerService
 except Exception as e:
-    logger.warning("OpenRazer unavailable (%s) - using MOCK devices. Hardware will NOT be changed.", e)
+    logger.warning(
+        "OpenRazer unavailable (%s) - using MOCK devices. Hardware will NOT be changed.", e
+    )
     OpenRazerService = MockOpenRazerService
 
 try:
@@ -105,7 +107,7 @@ async def set_color_simple(color_name: str):
         "red": "#ff0000",
         "blue": "#0000ff",
         "white": "#ffffff",
-        "off": "#000000"
+        "off": "#000000",
     }
     hex_color = colors.get(color_name.lower(), "#00ff41")
 
@@ -113,11 +115,11 @@ async def set_color_simple(color_name: str):
     results = []
     for dev in devices:
         try:
-            res = razer_service.set_lighting(dev['id'], "matrix", "static", hex_color, 2, "right")
+            res = razer_service.set_lighting(dev["id"], "matrix", "static", hex_color, 2, "right")
         except Exception as e:
             logger.warning(f"set_color failed for {dev['name']}: {e}")
             res = False
-        results.append({"device": dev['name'], "success": res})
+        results.append({"device": dev["name"], "success": res})
 
     return {"status": "success", "color": color_name, "results": results}
 
@@ -170,22 +172,34 @@ def _device_call(action: str, fn, *args):
 @app.post("/api/lighting")
 async def set_lighting(request: LightingRequest):
     return _device_call(
-        "lighting", razer_service.set_lighting,
-        request.serial, request.zone, request.effect,
-        request.colour_hex, request.speed, request.direction,
+        "lighting",
+        razer_service.set_lighting,
+        request.serial,
+        request.zone,
+        request.effect,
+        request.colour_hex,
+        request.speed,
+        request.direction,
     )
 
 
 @app.post("/api/brightness")
 async def set_brightness(request: BrightnessRequest):
-    return _device_call("brightness", razer_service.set_brightness, request.serial, request.brightness)
+    return _device_call(
+        "brightness", razer_service.set_brightness, request.serial, request.brightness
+    )
 
 
 @app.post("/api/performance")
 async def set_performance(request: PerformanceRequest):
     return _device_call(
-        "performance", razer_service.set_performance,
-        request.serial, request.dpi_x, request.dpi_y, request.poll_rate, request.dpi_stage,
+        "performance",
+        razer_service.set_performance,
+        request.serial,
+        request.dpi_x,
+        request.dpi_y,
+        request.poll_rate,
+        request.dpi_stage,
     )
 
 
@@ -293,10 +307,9 @@ async def websocket_macro_record(websocket: WebSocket):
                     await websocket.send_json({"status": "finished", "events": recorded_events})
                     break
                 elif data.get("command") == "status":
-                    await websocket.send_json({
-                        "status": "recording",
-                        "event_count": len(macro_recorder.events)
-                    })
+                    await websocket.send_json(
+                        {"status": "recording", "event_count": len(macro_recorder.events)}
+                    )
             except asyncio.TimeoutError:
                 continue
             except WebSocketDisconnect:
@@ -330,12 +343,16 @@ async def websocket_macro_record(websocket: WebSocket):
 @app.get("/api/macro/playback")
 async def play_macro(device_path: str = "/dev/input/event0"):
     try:
-        from evdev import InputDevice, ecodes
+        from evdev import InputDevice
+
         device = InputDevice(device_path)
         for event_data in macro_recorder.events if macro_recorder else []:
             device.write(event_data["type"], event_data["code"], event_data["value"])
             device.syn()
-        return {"status": "success", "events_played": len(macro_recorder.events) if macro_recorder else 0}
+        return {
+            "status": "success",
+            "events_played": len(macro_recorder.events) if macro_recorder else 0,
+        }
     except Exception as e:
         logger.error(f"Error playing macro: {e}")
         raise HTTPException(status_code=500, detail=str(e))

@@ -1,6 +1,5 @@
-import asyncio
-import json
-from evdev import InputDevice, categorize, ecodes
+from evdev import InputDevice, ecodes
+
 
 class MacroRecorder:
     def __init__(self, device_path):
@@ -15,12 +14,14 @@ class MacroRecorder:
             if not self.recording:
                 break
             if event.type == ecodes.EV_KEY:
-                self.events.append({
-                    "type": event.type,
-                    "code": event.code,
-                    "value": event.value,
-                    "timestamp": event.timestamp()
-                })
+                self.events.append(
+                    {
+                        "type": event.type,
+                        "code": event.code,
+                        "value": event.value,
+                        "timestamp": event.timestamp(),
+                    }
+                )
         return self.events
 
     def stop(self):

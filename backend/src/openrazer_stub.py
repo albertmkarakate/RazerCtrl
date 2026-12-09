@@ -40,15 +40,37 @@ class OpenRazerService:
                     "has_battery": False,
                     "max_dpi": None,
                     "poll_rates": [],
-                    "effects": ["static", "spectrum", "wave", "breath", "reactive", "starlight", "ripple", "none"],
+                    "effects": [
+                        "static",
+                        "spectrum",
+                        "wave",
+                        "breath",
+                        "reactive",
+                        "starlight",
+                        "ripple",
+                        "none",
+                    ],
                     "zones": ["matrix"],
                 },
             },
         ]
         self._state = {
             "viper-mock-001": {
-                "battery": 85, "charging": False, "dpi": [1600, 1600], "poll_rate": 1000, "brightness": 75,
-                "dpi_stages": {"active": 2, "stages": [[800, 800], [1600, 1600], [3200, 3200], [6400, 6400], [12000, 12000]]},
+                "battery": 85,
+                "charging": False,
+                "dpi": [1600, 1600],
+                "poll_rate": 1000,
+                "brightness": 75,
+                "dpi_stages": {
+                    "active": 2,
+                    "stages": [
+                        [800, 800],
+                        [1600, 1600],
+                        [3200, 3200],
+                        [6400, 6400],
+                        [12000, 12000],
+                    ],
+                },
             },
             "blackwidow-mock-001": {"battery": None, "charging": None, "brightness": 75},
         }
@@ -73,7 +95,13 @@ class OpenRazerService:
             dev = self._find(serial)
         except LookupError:
             return None
-        return {"serial": serial, "name": dev["name"], "type": dev["type"], "firmware": dev["firmware"], **self._state[serial]}
+        return {
+            "serial": serial,
+            "name": dev["name"],
+            "type": dev["type"],
+            "firmware": dev["firmware"],
+            **self._state[serial],
+        }
 
     def set_lighting(self, serial, zone, effect, colour_hex, speed, direction):
         dev = self._find(serial)

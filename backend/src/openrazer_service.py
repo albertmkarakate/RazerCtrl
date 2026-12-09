@@ -64,7 +64,8 @@ class OpenRazerService:
     def _require_daemon(self):
         if not self.check_daemon():
             raise RuntimeError(
-                "openrazer daemon not running. Start it with: systemctl --user start openrazer-daemon"
+                "openrazer daemon not running. "
+                "Start it with: systemctl --user start openrazer-daemon"
             )
 
     def _get_device(self, serial):
@@ -175,7 +176,9 @@ class OpenRazerService:
 
         target = self._zone_target(device, zone)
         if not target.has(EFFECT_METHODS[effect]):
-            where = device.name if zone in (None, "", "matrix", "all") else f"{device.name} ({zone})"
+            where = (
+                device.name if zone in (None, "", "matrix", "all") else f"{device.name} ({zone})"
+            )
             raise ValueError(f"{where} does not support the '{effect}' effect")
 
         r, g, b = self._hex_to_rgb(colour_hex)
@@ -187,7 +190,9 @@ class OpenRazerService:
             ok = target.spectrum()
         elif effect == "wave":
             ok = target.wave(
-                razer_constants.WAVE_LEFT if direction in ("left", "up") else razer_constants.WAVE_RIGHT
+                razer_constants.WAVE_LEFT
+                if direction in ("left", "up")
+                else razer_constants.WAVE_RIGHT
             )
         elif effect == "breath":
             ok = target.breath_single(r, g, b)
@@ -278,4 +283,4 @@ class OpenRazerService:
             hex_str = "".join(c * 2 for c in hex_str)
         if len(hex_str) != 6:
             raise ValueError(f"Invalid colour '{hex_str}'")
-        return tuple(int(hex_str[i:i + 2], 16) for i in (0, 2, 4))
+        return tuple(int(hex_str[i : i + 2], 16) for i in (0, 2, 4))
