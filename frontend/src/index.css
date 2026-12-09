@@ -67,10 +67,31 @@
 .tab.active { color: var(--accent); border-color: var(--accent); }
 .svg-stage { position: relative; height: 100%; min-height: 520px; display: grid; place-items: center; }
 .device-svg { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 0 12px rgba(0,255,65,.2)); }
-.hotspot-layer { position: absolute; inset: 0; }
-.hotspot { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 1px solid rgba(0,255,65,.7); background: transparent; cursor: pointer; }
-.hotspot:hover { background: rgba(0,255,65,.9); }
-.hotspot.active { background: rgba(0,255,65,1); box-shadow: 0 0 12px rgba(0,255,65,.9); transform: scale(1.3); animation: pulse 1.2s infinite; }
+.hotspot-layer { position: absolute; inset: 0; container-type: inline-size; pointer-events: none; }
+/* Marker sizes are in cqw of the layer, times --s (the zoom factor), so they scale with the artwork. */
+.hotspot {
+  --s: 1;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  position: absolute; transform: translate(-50%, -50%); pointer-events: auto;
+  display: flex; align-items: center; justify-content: center; gap: 0.15em;
+  height: calc(var(--s) * 2.4cqw); min-width: calc(var(--s) * 2.4cqw); padding: 0 calc(var(--s) * 0.45cqw);
+  border-radius: 9999px; border: 1px solid rgba(0,255,65,.55);
+  background: rgba(13,13,13,.75); color: rgba(255,255,255,.8);
+  font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 600; line-height: 1;
+  font-size: calc(var(--s) * 1.1cqw); white-space: nowrap; cursor: pointer;
+  transition: left .5s var(--ease), top .5s var(--ease), height .5s var(--ease), min-width .5s var(--ease),
+    padding .5s var(--ease), font-size .5s var(--ease), border-radius .5s var(--ease),
+    background-color .15s, border-color .15s, color .15s, box-shadow .15s;
+}
+.hotspot-lg {
+  height: calc(var(--s) * 4.6cqw); min-width: calc(var(--s) * 4.6cqw);
+  border-radius: calc(var(--s) * 0.8cqw); font-size: calc(var(--s) * 1.45cqw);
+}
+.hotspot-num { position: absolute; top: 9%; left: 11%; font-size: .6em; opacity: .75; }
+.hotspot-glyph { font-size: 1.2em; }
+.hotspot:hover { border-color: #00ff41; color: #fff; background: rgba(0,255,65,.18); }
+.hotspot.is-bound { border-color: rgba(0,255,65,.95); background: rgba(0,60,20,.82); color: #eaffef; box-shadow: 0 0 10px rgba(0,255,65,.35); }
+.hotspot.is-selected { border-color: #00ff41; background: #00ff41; color: #0d0d0d; animation: pulse 1.2s infinite; }
 @keyframes pulse { 0% { box-shadow: 0 0 2px rgba(0,255,65,.4);} 50% { box-shadow: 0 0 14px rgba(0,255,65,1);} 100% { box-shadow: 0 0 2px rgba(0,255,65,.4);} }
 
 .config { padding: 12px; overflow: auto; }

@@ -10,10 +10,22 @@ const svgModules = import.meta.glob('../assets/devices/**/*.svg', {
   eager: true,
 }) as Record<string, string>;
 
+// Product renders (generated with Ideogram), named after the catalog id: photos/<id>.webp.
+const photoModules = import.meta.glob('../assets/devices/photos/*.webp', {
+  query: '?url',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
 export const catalog = devicesData.devices as CatalogDevice[];
 
 export function svgFor(asset: string | undefined): string | undefined {
   return asset ? svgModules[`../assets/devices/${asset}`] : undefined;
+}
+
+/** URL of the device's product render, if there is one. */
+export function photoFor(id: string | undefined): string | undefined {
+  return id ? photoModules[`../assets/devices/photos/${id}.webp`] : undefined;
 }
 
 const normalize = (name: string) =>
@@ -36,4 +48,7 @@ export function findCatalogEntry(name: string): CatalogDevice | undefined {
 }
 
 export const formatButtonId = (id: string) =>
-  id.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  id
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .replace(/\bDpi\b/g, 'DPI');

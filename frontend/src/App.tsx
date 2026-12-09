@@ -46,11 +46,12 @@ import {
   Minus,
   Settings2
 } from 'lucide-react';
-import functionsData from './data/functions.json';
-import { catalog, findCatalogEntry, formatButtonId, svgFor } from './data/catalog';
-import type { MappingConfig } from './components/types';
+import { catalog, findCatalogEntry, formatButtonId, photoFor, svgFor } from './data/catalog';
+import { bindingGlyph, bindingLabel, hotspotLabel, isBound } from './data/bindings';
 import { DeviceViewport } from './components/DeviceViewport';
-import { ConfigPanel } from './components/ConfigPanel';
+import { DevicePhoto } from './components/DevicePhoto';
+import { BindingPicker } from './components/BindingPicker';
+import { Glyph } from './components/Glyph';
 
 // --- Types ---
 type ViewType =
@@ -148,7 +149,10 @@ const SidebarItem = ({ icon: Icon, label, active, onClick, badge }: any) => (
 // --- Views ---
 
 const DeviceArt = ({ name, className = '' }: { name: string; className?: string }) => {
-  const svg = svgFor(findCatalogEntry(name)?.asset);
+  const entry = findCatalogEntry(name);
+  const photo = photoFor(entry?.id);
+  if (photo) return <DevicePhoto src={photo} alt={name} className={className} />;
+  const svg = svgFor(entry?.asset);
   if (!svg) {
     return (
       <div className={`flex items-center justify-center text-acid/30 font-display font-black text-6xl ${className}`}>
@@ -1240,9 +1244,52 @@ const ZONE_LABELS: Record<string, string> = {
   right: 'Right',
 };
 
-const FUNCTION_OPTIONS = [
-  ...new Set(['Passthrough', ...functionsData.categories.flatMap((c: { functions: string[] }) => c.functions)]),
-];
+const BINDINGS_PREFIX = 'razerctrl.bindings.';
+
+function loadBindings(key: string | null): Record<string, string> {
+  if (!key) return {};
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(key) ?? '{}');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    return Object.fromEntries(
+      Object.entries(raw).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+    );
+  } catch {
+    return {};
+  }
+}
+
+function saveBindings(key: string | null, map: Record<string, string>) {
+  if (!key) return;
+  try {
+    if (Object.keys(map).length) localStorage.setItem(key, JSON.stringify(map));
+    else localStorage.removeItem(key);
+  } catch {
+    // Storage full or disabled: bindings still work for this session.
+  }
+}
+
+/** Button bindings for one catalog device, kept in localStorage so they survive reloads. */
+function useDeviceBindings(deviceId: string | undefined) {
+  const storageKey = deviceId ? BINDINGS_PREFIX + deviceId : null;
+  const [state, setState] = useState(() => ({ key: storageKey, map: loadBindings(storageKey) }));
+  let current = state;
+  if (state.key !== storageKey) {
+    // Another device was selected: load its bindings (setState during render, React's derived-state pattern).
+    current = { key: storageKey, map: loadBindings(storageKey) };
+    setState(current);
+  }
+  useEffect(() => saveBindings(state.key, state.map), [state]);
+  const setBinding = useCallback((id: string, binding: string) => {
+    setState((prev) => {
+      const map = { ...prev.map };
+      if (isBound(binding)) map[id] = binding;
+      else delete map[id];
+      return { key: prev.key, map };
+    });
+  }, []);
+  return [current.map, setBinding] as const;
+}
 
 /** Debounce a callback (always calls the latest version of fn). */
 function useDebounced<A extends unknown[]>(fn: (...args: A) => void, delay: number) {
@@ -1299,7 +1346,7 @@ const DeviceView = ({
   const [zone, setZone] = useState('matrix');
   const [direction, setDirection] = useState<'left' | 'right'>('right');
   const [selectedHotspot, setSelectedHotspot] = useState<string | null>(null);
-  const [remaps, setRemaps] = useState<Record<string, string>>({});
+  const [remaps, setBinding] = useDeviceBindings(catalogEntry?.id);
 
   const liveId = live?.id;
 
@@ -1397,13 +1444,6 @@ const DeviceView = ({
   const changeColor = (value: string) => {
     setColor(value);
     commitColor(value);
-  };
-
-  const mappingConfig: MappingConfig = {
-    remaps,
-    lighting: {},
-    performance: { pollingRate: pollingRate ?? 1000, debounce: 0, dpiStages: [] },
-    macros: [],
   };
 
   const noDeviceMessage = (
@@ -1632,22 +1672,36 @@ const DeviceView = ({
                         Click a hotspot on the device or select a button below.
                       </p>
                       <div className="space-y-2">
-                        {catalogEntry.hotspots.map((h) => (
-                          <button
-                            key={h.id}
-                            onClick={() => setSelectedHotspot(selectedHotspot === h.id ? null : h.id)}
-                            className={`w-full text-left p-3 rounded-lg border transition-all text-xs font-bold flex justify-between gap-2 ${
-                              selectedHotspot === h.id
-                                ? 'bg-acid/10 border-acid/30 text-acid'
-                                : 'bg-surface border-border text-white/40 hover:border-white/20 hover:text-white/70'
-                            }`}
-                          >
-                            <span>{formatButtonId(h.id)}</span>
-                            {remaps[h.id] && remaps[h.id] !== 'Passthrough' && (
-                              <span className="text-[10px] text-acid/70 truncate">→ {remaps[h.id]}</span>
-                            )}
-                          </button>
-                        ))}
+                        {catalogEntry.hotspots.map((h) => {
+                          const bound = isBound(remaps[h.id]);
+                          const glyph = bindingGlyph(remaps[h.id]);
+                          return (
+                            <button
+                              key={h.id}
+                              onClick={() => setSelectedHotspot(selectedHotspot === h.id ? null : h.id)}
+                              className={`w-full text-left px-3 py-2.5 rounded-lg border transition-all text-xs font-bold flex items-center gap-3 ${
+                                selectedHotspot === h.id
+                                  ? 'bg-acid/10 border-acid/30 text-acid'
+                                  : 'bg-surface border-border text-white/40 hover:border-white/20 hover:text-white/70'
+                              }`}
+                            >
+                              <span
+                                className={`min-w-7 h-6 px-1 shrink-0 rounded border font-mono text-[10px] flex items-center justify-center ${
+                                  bound ? 'border-acid/60 bg-acid/10 text-acid' : 'border-white/15 text-white/50'
+                                }`}
+                              >
+                                {hotspotLabel(h.id)}
+                              </span>
+                              <span className="truncate">{formatButtonId(h.id)}</span>
+                              {bound && (
+                                <span className="ml-auto flex items-center gap-1.5 min-w-0 text-[10px] text-acid/80">
+                                  {glyph && 'icon' in glyph && <Glyph glyph={glyph} />}
+                                  <span className="truncate max-w-28">{bindingLabel(remaps[h.id])}</span>
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
                       </div>
                     </>
                   ) : (
@@ -1690,6 +1744,7 @@ const DeviceView = ({
             activeTab={activeSubTab}
             selectedHotspot={selectedHotspot}
             onSelectHotspot={setSelectedHotspot}
+            bindings={remaps}
           />
 
           {pills.length > 1 && (
@@ -1717,24 +1772,17 @@ const DeviceView = ({
         {/* Right Info Panel */}
         {activeSubTab === 'Customize' && catalogEntry ? (
           <div className="w-80 border-l border-border p-4 overflow-y-auto custom-scrollbar bg-charcoal/30 space-y-3">
-            <ConfigPanel
-              device={catalogEntry}
-              selectedButton={selectedHotspot}
-              activeTab="Customize"
-              config={mappingConfig}
-              functionOptions={FUNCTION_OPTIONS}
-              effectOptions={[]}
-              activeProfile={0}
-              setActiveProfile={() => {}}
-              onSetRemap={(buttonId, action) => setRemaps((prev) => ({ ...prev, [buttonId]: action }))}
-              onSetLighting={() => {}}
-              onSetPerformance={() => {}}
-              onAddMacro={() => {}}
-              onUpdateMacro={() => {}}
+            <div className="text-[10px] font-bold uppercase tracking-widest text-white/40 px-1">
+              {catalogEntry.name}
+            </div>
+            <BindingPicker
+              buttonId={selectedHotspot}
+              binding={selectedHotspot ? remaps[selectedHotspot] : undefined}
+              onChange={(binding) => selectedHotspot && setBinding(selectedHotspot, binding)}
             />
             <p className="text-[10px] text-white/30 leading-relaxed px-1">
-              Remaps are kept in this session only. Applying them to the device needs input-remapper, which isn't
-              wired up yet.
+              Bindings are saved in this browser. Sending them to the device needs a remapper (input-remapper),
+              which isn't wired up yet.
             </p>
           </div>
         ) : (

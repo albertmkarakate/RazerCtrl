@@ -1,0 +1,261 @@
+import type { LucideIcon } from 'lucide-react';
+import {
+  AppWindow,
+  Ban,
+  Camera,
+  ChevronsDown,
+  ChevronsLeft,
+  ChevronsRight,
+  ChevronsUp,
+  CircleDot,
+  ClipboardPaste,
+  Copy,
+  Disc,
+  ExternalLink,
+  Gamepad2,
+  Gauge,
+  Layers,
+  LayoutGrid,
+  Lightbulb,
+  ListVideo,
+  Palette,
+  PanelsTopLeft,
+  Play,
+  Repeat,
+  SkipBack,
+  SkipForward,
+  Square,
+  Sun,
+  SunDim,
+  Timer,
+  Type,
+  Volume1,
+  Volume2,
+  VolumeX,
+  Zap,
+} from 'lucide-react';
+import functionsData from './functions.json';
+import { keyByEvdev } from './keys';
+
+/**
+ * A binding is stored as a string so `MappingConfig.remaps` stays `Record<string, string>`:
+ * - `Passthrough` (or missing): the control keeps its default
+ * - `key:KEY_LEFTCTRL+KEY_S`: one key or a combo, as Linux evdev key names
+ * - anything else: an action name from functions.json, e.g. `Volume Up (+1)`
+ */
+export const PASSTHROUGH = 'Passthrough';
+const KEY_PREFIX = 'key:';
+
+export type ParsedBinding =
+  | { kind: 'none' }
+  | { kind: 'keys'; keys: string[] }
+  | { kind: 'action'; name: string };
+
+export type Glyph = { text: string } | { icon: LucideIcon };
+
+// --- Keys -------------------------------------------------------------------------------------
+
+/** Modifier families, in the order a combo is written. */
+const MODIFIER_FAMILIES = [
+  { keys: ['KEY_LEFTCTRL', 'KEY_RIGHTCTRL'], short: 'Ctrl', symbol: '⌃' },
+  { keys: ['KEY_LEFTSHIFT', 'KEY_RIGHTSHIFT'], short: 'Shift', symbol: '⇧' },
+  { keys: ['KEY_LEFTALT', 'KEY_RIGHTALT'], short: 'Alt', symbol: '⌥' },
+  { keys: ['KEY_LEFTMETA', 'KEY_RIGHTMETA'], short: 'Super', symbol: '◆' },
+];
+const modifierRank = (evdev: string) => MODIFIER_FAMILIES.findIndex((f) => f.keys.includes(evdev));
+const isModifier = (evdev: string) => modifierRank(evdev) >= 0;
+
+/** Build a key binding: modifiers first (Ctrl, Shift, Alt, Super), duplicates dropped. */
+export function keysBinding(keys: string[]): string {
+  const unique = [...new Set(keys)];
+  const mods = unique.filter(isModifier).sort((a, b) => modifierRank(a) - modifierRank(b));
+  const rest = unique.filter((k) => !isModifier(k));
+  return KEY_PREFIX + [...mods, ...rest].join('+');
+}
+
+export function parseBinding(binding: string | null | undefined): ParsedBinding {
+  if (!binding || binding === PASSTHROUGH) return { kind: 'none' };
+  if (binding.startsWith(KEY_PREFIX)) {
+    const keys = binding.slice(KEY_PREFIX.length).split('+').filter(Boolean);
+    return keys.length ? { kind: 'keys', keys } : { kind: 'none' };
+  }
+  return { kind: 'action', name: binding };
+}
+
+export const isBound = (binding: string | null | undefined) => parseBinding(binding).kind !== 'none';
+
+/** Human-readable binding: "Ctrl + S", "Numpad 1", "Volume Up (+1)", "Default". */
+export function bindingLabel(binding: string | null | undefined): string {
+  const parsed = parseBinding(binding);
+  if (parsed.kind === 'none') return 'Default';
+  if (parsed.kind === 'action') return parsed.name;
+  const combo = parsed.keys.length > 1;
+  return parsed.keys
+    .map((k) => {
+      const family = MODIFIER_FAMILIES[modifierRank(k)];
+      if (combo && family) return family.short;
+      return keyByEvdev(k)?.label ?? k.replace(/^KEY_/, '');
+    })
+    .join(' + ');
+}
+
+// --- Actions ----------------------------------------------------------------------------------
+
+const ACTION_ICONS: Record<string, LucideIcon> = {
+  'Scroll Up': ChevronsUp,
+  'Scroll Down': ChevronsDown,
+  'Scroll Left': ChevronsLeft,
+  'Scroll Right': ChevronsRight,
+  'DPI Cycle': Gauge,
+  'Profile Cycle': Layers,
+  'Smart Reel Toggle': Disc,
+  'Run Macro': ListVideo,
+  'Record New Macro': CircleDot,
+  'Delay Entry (ms)': Timer,
+  'Play / Pause': Play,
+  Stop: Square,
+  'Next Track': SkipForward,
+  'Previous Track': SkipBack,
+  'Mute / Unmute': VolumeX,
+  'Brightness Up': Sun,
+  'Brightness Down': SunDim,
+  Screenshot: Camera,
+  'Open File / URL': ExternalLink,
+  'Launch Application': AppWindow,
+  'Switch Window': PanelsTopLeft,
+  'Task View / Mission Control': LayoutGrid,
+  'Lighting Profile Cycle': Palette,
+  'Toggle Lighting On/Off': Lightbulb,
+  'Brightness Up (Device)': Sun,
+  'Brightness Down (Device)': SunDim,
+  'Type Text': Type,
+  'Paste Clipboard': ClipboardPaste,
+  'Copy Selection': Copy,
+  'Game Mode Toggle': Gamepad2,
+  'Hyper-Shift': Zap,
+  'No Action': Ban,
+};
+
+const ACTION_TEXT: Record<string, string> = {
+  'Left Click': 'LMB',
+  'Right Click': 'RMB',
+  'Middle Click': 'MMB',
+  'Mouse Button 4': 'M4',
+  'Mouse Button 5': 'M5',
+  'DPI Up': 'DPI+',
+  'DPI Down': 'DPI−',
+  'Virtual Desktop Left': '◂VD',
+  'Virtual Desktop Right': 'VD▸',
+  'Caps Lock Toggle': 'Caps',
+  'Num Lock Toggle': 'NumLk',
+  'Scroll Lock Toggle': 'ScrLk',
+  'Gamepad Button Start': 'Start',
+  'Gamepad Button Select': 'Sel',
+  'Left Stick X Axis': 'LSX',
+  'Left Stick Y Axis': 'LSY',
+  'Right Stick X Axis': 'RSX',
+  'Right Stick Y Axis': 'RSY',
+  'D-Pad Up': 'D↑',
+  'D-Pad Down': 'D↓',
+  'D-Pad Left': 'D←',
+  'D-Pad Right': 'D→',
+  'Analog Trigger Axis': 'Trig',
+};
+
+function actionGlyph(name: string): Glyph {
+  if (ACTION_ICONS[name]) return { icon: ACTION_ICONS[name] };
+  if (ACTION_TEXT[name]) return { text: ACTION_TEXT[name] };
+  if (name.startsWith('Volume Up')) return { icon: Volume2 };
+  if (name.startsWith('Volume Down')) return { icon: Volume1 };
+  if (name.startsWith('Repeat')) return { icon: Repeat };
+  let m = name.match(/^Sensitivity Stage (\d+)$/);
+  if (m) return { text: `D${m[1]}` };
+  m = name.match(/^Profile (\d+)$/);
+  if (m) return { text: `P${m[1]}` };
+  m = name.match(/^Gamepad Button (\w+)$/);
+  if (m) return { text: m[1] };
+  return { text: initials(name) };
+}
+
+/** What to draw on a marker for its binding, or null when it is unbound. */
+export function bindingGlyph(binding: string | null | undefined): Glyph | null {
+  const parsed = parseBinding(binding);
+  if (parsed.kind === 'none') return null;
+  if (parsed.kind === 'action') return actionGlyph(parsed.name);
+  const mods = parsed.keys.filter(isModifier);
+  const main = parsed.keys.filter((k) => !isModifier(k));
+  const cap = (k: string) => keyByEvdev(k)?.cap ?? k.replace(/^KEY_/, '');
+  const symbols = mods.map((k) => MODIFIER_FAMILIES[modifierRank(k)].symbol).join('');
+  // A lone modifier shows its keycap text; several modifiers show their symbols.
+  if (!main.length) return { text: mods.length === 1 ? cap(mods[0]) : symbols };
+  return { text: symbols + main.map(cap).join('') };
+}
+
+// --- Picker categories ------------------------------------------------------------------------
+
+const CATEGORY_SHORT: Record<string, string> = {
+  'Mouse Functions': 'Mouse',
+  Macros: 'Macros',
+  'Media & System': 'Media',
+  'Lighting Controls': 'Lighting',
+  'Text & Clipboard': 'Text',
+  'Gamepad / Controller': 'Gamepad',
+  'Accessibility & Toggles': 'Other',
+};
+
+/** Action categories for the picker (keyboard keys come from keys.ts instead). */
+export const ACTION_CATEGORIES = functionsData.categories.map((c: { name: string; functions: string[] }) => ({
+  name: CATEGORY_SHORT[c.name] ?? c.name,
+  actions: c.functions.filter((f) => f !== PASSTHROUGH),
+}));
+
+// --- Marker labels ----------------------------------------------------------------------------
+
+const HOTSPOT_LABELS: Record<string, string> = {
+  'scroll-up': '▲',
+  'scroll-down': '▼',
+  'scroll-click': '●',
+  'scroll-tilt-left': '◂',
+  'scroll-tilt-right': '▸',
+  'scroll-mode': 'SM',
+  'd-pad-up': '↑',
+  'd-pad-down': '↓',
+  'd-pad-left': '←',
+  'd-pad-right': '→',
+  'dpad-up': '↑',
+  'dpad-down': '↓',
+  'dpad-left': '←',
+  'dpad-right': '→',
+  'shift-key': '⇧',
+  'left-click': 'L',
+  'right-click': 'R',
+  'dpi-up': 'D+',
+  'dpi-down': 'D−',
+  'dpi-cycle': 'DC',
+  'profile-cycle': 'PC',
+};
+
+function initials(text: string): string {
+  const words = text.split(/[\s\-_/]+/).filter(Boolean);
+  if (words.length === 1) return words[0].slice(0, 3).toUpperCase();
+  return words
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 3)
+    .toUpperCase();
+}
+
+/** Short label drawn on a control's marker: `key-07` → `07`, `profile-2` → `P2`, `d-pad-up` → `↑`. */
+export function hotspotLabel(id: string): string {
+  if (HOTSPOT_LABELS[id]) return HOTSPOT_LABELS[id];
+  let m = id.match(/^key-(\d+)$/);
+  if (m) return m[1].padStart(2, '0');
+  m = id.match(/^profile-(\d+)$/);
+  if (m) return `P${m[1]}`;
+  m = id.match(/^(side|thumb|top)-(?:btn-|grid-)?(\d+)$/);
+  if (m) return `${m[1] === 'top' ? 'T' : 'S'}${m[2]}`;
+  m = id.match(/^btn-(\w+)$/);
+  if (m) return m[1].toUpperCase();
+  if (id.length <= 3) return id.toUpperCase();
+  return initials(id);
+}
