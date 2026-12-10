@@ -1,0 +1,447 @@
+"""Checks that this Linux machine is set up for RazerCtrl.
+
+Each check says what it found and, when something is wrong, how to fix it, usually with a
+command to paste into a terminal. Nothing here changes the system.
+
+Statuses: "ok", "info" (worth knowing, nothing to fix), "warn" (works partly or needs a
+re-login) and "fail" (a feature can't work until it is fixed).
+"""
+
+import grp
+import logging
+import os
+import pwd
+import re
+from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
+RAZER_VENDOR = "1532"
+RAZER_MODULES = ("razerkbd", "razermouse", "razeraccessory", "razerkraken")
+# Installed with OpenRazer's drivers; it sets the group that may use Razer devices.
+RAZER_RULES = (
+    Path("/etc/udev/rules.d/99-razer.rules"),
+    Path("/usr/lib/udev/rules.d/99-razer.rules"),
+    Path("/lib/udev/rules.d/99-razer.rules"),
+)
+SECURE_BOOT = Path("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c")
+OPENRAZER_DOWNLOAD = "https://openrazer.github.io/#download"
+UINPUT_RULE_COMMAND = (
+    'echo \'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"\''
+    " | sudo tee /etc/udev/rules.d/99-razerctrl-uinput.rules"
+    " && sudo udevadm control --reload"
+    " && sudo udevadm trigger --action=change --sysname-match=uinput"
+)
+# Steam Input's virtual "Microsoft X-Box 360 pad".
+STEAM_PAD = "Vendor=28de Product=11ff"
+
+
+def _check(id_, label, status, detail, fix=None, command=None):
+    return {
+        "id": id_,
+        "label": label,
+        "status": status,
+        "detail": detail,
+        "fix": fix,
+        "command": command,
+    }
+
+
+def _read(path):
+    try:
+        return Path(path).read_text(errors="replace")
+    except OSError:
+        return ""
+
+
+def _os_ids():
+    """ID and ID_LIKE from /etc/os-release, e.g. {"cachyos", "arch"}."""
+    ids = set()
+    for line in _read("/etc/os-release").splitlines():
+        key, _, value = line.partition("=")
+        if key in ("ID", "ID_LIKE"):
+            ids.update(value.strip().strip('"').lower().split())
+    return ids
+
+
+def _join(names):
+    names = list(names)
+    if len(names) <= 1:
+        return "".join(names)
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _group_state(name):
+    """ "active" (this process has it), "pending" (added since login), "absent" or "missing"."""
+    try:
+        group = grp.getgrnam(name)
+    except KeyError:
+        return "missing"
+    if group.gr_gid == os.getgid() or group.gr_gid in os.getgroups():
+        return "active"
+    user = pwd.getpwuid(os.getuid())
+    if user.pw_name in group.gr_mem or user.pw_gid == group.gr_gid:
+        return "pending"
+    return "absent"
+
+
+RELOGIN = "Log out and back in (or reboot) so it applies."
+
+
+# --- OpenRazer ---------------------------------------------------------------------------------
+
+
+def _openrazer_install_command():
+    ids = _os_ids()
+    if "arch" in ids:
+        return (
+            "sudo pacman -S --needed openrazer-daemon openrazer-driver-dkms python-openrazer"
+            " && systemctl --user enable --now openrazer-daemon"
+        )
+    if "ubuntu" in ids:
+        return (
+            "sudo add-apt-repository ppa:openrazer/stable && sudo apt install openrazer-meta"
+            " && systemctl --user enable --now openrazer-daemon"
+        )
+    if "debian" in ids:
+        return "sudo apt install openrazer-meta && systemctl --user enable --now openrazer-daemon"
+    return None
+
+
+def daemon_check(mode, forced_mock, running, version):
+    label = "OpenRazer daemon"
+    if forced_mock:
+        return _check(
+            "openrazer",
+            label,
+            "warn",
+            "RAZERCTRL_MOCK is set, so the app shows sample devices and changes no hardware.",
+            "Start RazerCtrl without RAZERCTRL_MOCK to use your devices.",
+        )
+    if mode != "openrazer":
+        return _check(
+            "openrazer",
+            label,
+            "fail",
+            "The OpenRazer library couldn't be loaded, so the app shows sample devices"
+            " instead of yours.",
+            "Install OpenRazer, then restart RazerCtrl. If it is installed, run `npm run setup`"
+            f" to rebuild the app's Python environment. Other distributions: {OPENRAZER_DOWNLOAD}",
+            _openrazer_install_command(),
+        )
+    if not running:
+        return _check(
+            "openrazer",
+            label,
+            "fail",
+            "The OpenRazer daemon isn't running, so Razer devices can't be found or changed.",
+            "Start it, and have it start when you log in.",
+            "systemctl --user enable --now openrazer-daemon",
+        )
+    return _check(
+        "openrazer", label, "ok", f"Running (version {version})." if version else "Running."
+    )
+
+
+# --- Kernel drivers ----------------------------------------------------------------------------
+
+
+def _razer_rules():
+    for path in RAZER_RULES:
+        text = _read(path)
+        if text:
+            return text
+    return ""
+
+
+def _secure_boot():
+    """True when Secure Boot is on (unsigned drivers then can't load)."""
+    try:
+        data = SECURE_BOOT.read_bytes()
+    except OSError:
+        return False
+    # 4 bytes of attributes, then the value.
+    return len(data) >= 5 and data[4] == 1
+
+
+def _supported_products(release):
+    """Razer product IDs that the installed drivers claim, from modules.alias."""
+    text = _read(f"/lib/modules/{release}/modules.alias")
+    pattern = re.compile(r"^alias hid:\S*v0000" + RAZER_VENDOR + r"p0000([0-9A-Fa-f]{4})\s+razer")
+    return {m.group(1).lower() for m in map(pattern.match, text.splitlines()) if m}
+
+
+def _razer_hid_devices():
+    """{product_id: {"name", "drivers"}} for the Razer HID interfaces the kernel sees."""
+    found = {}
+    try:
+        entries = list(Path("/sys/bus/hid/devices").iterdir())
+    except OSError:
+        return found
+    for entry in entries:
+        parts = entry.name.split(":")  # "0003:1532:022B.0001"
+        if len(parts) != 3 or parts[1].upper() != RAZER_VENDOR:
+            continue
+        product = parts[2].split(".")[0].lower()
+        driver_link = entry / "driver"
+        driver = os.path.basename(os.path.realpath(driver_link)) if driver_link.exists() else ""
+        info = found.setdefault(product, {"name": "", "drivers": set()})
+        info["drivers"].add(driver)
+        if not info["name"]:
+            for line in _read(entry / "uevent").splitlines():
+                if line.startswith("HID_NAME="):
+                    info["name"] = line.split("=", 1)[1].strip()
+    return found
+
+
+def _device_label(product, info):
+    name = info["name"] or "Razer device"
+    # HID names often repeat the vendor: "Razer Razer Tartarus V2".
+    name = re.sub(r"^Razer Razer ", "Razer ", name)
+    return f"{name} ({RAZER_VENDOR}:{product})"
+
+
+def _headers_command(release):
+    ids = _os_ids()
+    pkgbase = _read(f"/usr/lib/modules/{release}/pkgbase").strip()
+    if "arch" in ids and pkgbase:
+        return f"sudo pacman -S --needed {pkgbase}-headers && sudo dkms autoinstall"
+    if "ubuntu" in ids or "debian" in ids:
+        return f"sudo apt install linux-headers-{release} && sudo dkms autoinstall"
+    if "fedora" in ids:
+        return f"sudo dnf install kernel-devel-{release} && sudo dkms autoinstall"
+    return "sudo dkms autoinstall"
+
+
+def driver_check():
+    label = "Razer drivers"
+    release = os.uname().release
+    if not _razer_rules():
+        return _check(
+            "drivers",
+            label,
+            "fail",
+            "OpenRazer's kernel drivers aren't installed, so Razer devices only work as plain"
+            " keyboards and mice.",
+            f"Install OpenRazer's drivers: {OPENRAZER_DOWNLOAD}",
+            _openrazer_install_command(),
+        )
+
+    supported = _supported_products(release)
+    if not supported:
+        return _check(
+            "drivers",
+            label,
+            "fail",
+            f"The Razer drivers aren't built for the running kernel ({release}). This usually"
+            " happens after a kernel update when that kernel's headers aren't installed.",
+            "Install this kernel's headers and rebuild the drivers, then reboot.",
+            _headers_command(release),
+        )
+
+    loaded = {line.split()[0] for line in _read("/proc/modules").splitlines() if line.strip()}
+    devices = _razer_hid_devices()
+    driven = {p: i for p, i in devices.items() if any(d.startswith("razer") for d in i["drivers"])}
+    stuck = {p: i for p, i in devices.items() if p not in driven and p in supported}
+    unsupported = {p: i for p, i in devices.items() if p not in driven and p not in supported}
+
+    if stuck:
+        names = _join(_device_label(p, i) for p, i in stuck.items())
+        if not any(m in loaded for m in RAZER_MODULES):
+            secure = (
+                " Secure Boot is on, so the drivers only load if they are signed with a key"
+                " your firmware trusts."
+                if _secure_boot()
+                else ""
+            )
+            return _check(
+                "drivers",
+                label,
+                "fail",
+                f"The Razer drivers are installed but not loaded, so {names} can't be"
+                f" controlled.{secure}",
+                "Load them now. They normally load by themselves when a device is plugged in.",
+                "sudo modprobe -a " + " ".join(RAZER_MODULES),
+            )
+        return _check(
+            "drivers",
+            label,
+            "warn",
+            f"The Razer drivers are loaded but aren't handling {names}.",
+            "Unplug the device and plug it back in.",
+        )
+
+    if driven:
+        detail = f"Handling {_join(_device_label(p, i) for p, i in driven.items())}."
+    else:
+        detail = f"Built for the running kernel ({release}). No Razer devices are plugged in."
+    if unsupported:
+        names = _join(_device_label(p, i) for p, i in unsupported.items())
+        verb = "isn't" if len(unsupported) == 1 else "aren't"
+        return _check(
+            "drivers",
+            label,
+            "info",
+            f"{detail} {names} {verb} supported by OpenRazer, so the app can't change"
+            " its settings.",
+        )
+    return _check("drivers", label, "ok", detail)
+
+
+def group_check():
+    match = re.search(r'GROUP:?="([^"]+)"', _razer_rules())
+    if not match:
+        return None  # OpenRazer isn't installed; the driver check says so.
+    name = match.group(1)
+    label = f"OpenRazer access ({name} group)"
+    state = _group_state(name)
+    if state == "active":
+        return _check("razer-group", label, "ok", f"You're in the {name} group.")
+    if state == "pending":
+        return _check(
+            "razer-group",
+            label,
+            "warn",
+            f"You were added to the {name} group after this session started.",
+            RELOGIN,
+        )
+    command = f"sudo gpasswd -a $USER {name}"
+    if state == "missing":
+        command = f"sudo groupadd --system {name} && {command}"
+    return _check(
+        "razer-group",
+        label,
+        "fail",
+        f"You aren't in the {name} group, so the OpenRazer daemon can't use your devices.",
+        "Add yourself to it, then log out and back in.",
+        command,
+    )
+
+
+# --- Remapping ---------------------------------------------------------------------------------
+
+
+def input_check():
+    label = "Reading keyboards and controllers"
+    nodes = sorted(Path("/dev/input").glob("event*"))
+    readable = [p for p in nodes if os.access(p, os.R_OK | os.W_OK)]
+    if nodes and len(readable) == len(nodes):
+        return _check(
+            "input",
+            label,
+            "ok",
+            f"Remapping can read all {len(nodes)} input devices.",
+        )
+    state = _group_state("input")
+    if state == "pending":
+        return _check(
+            "input",
+            label,
+            "warn",
+            "You were added to the input group after this session started.",
+            RELOGIN,
+        )
+    if state in ("absent", "missing"):
+        return _check(
+            "input",
+            label,
+            "fail",
+            "You aren't in the input group, so remapping can't read your keyboards, mice and"
+            " controllers.",
+            "Add yourself to it, then log out and back in. The input group can read every"
+            " keyboard, so only add accounts you trust.",
+            "sudo gpasswd -a $USER input",
+        )
+    return _check(
+        "input",
+        label,
+        "warn",
+        f"Remapping can read {len(readable)} of {len(nodes)} input devices.",
+        "Check that /dev/input/event* belong to the input group.",
+    )
+
+
+def uinput_check():
+    label = "Sending remapped input (/dev/uinput)"
+    path = Path("/dev/uinput")
+    if not path.exists():
+        return _check(
+            "uinput",
+            label,
+            "fail",
+            "The uinput module isn't loaded, so remapping can't send keys or controller input.",
+            "Load it now and at every boot.",
+            "echo uinput | sudo tee /etc/modules-load.d/razerctrl-uinput.conf"
+            " && sudo modprobe uinput",
+        )
+    if os.access(path, os.R_OK | os.W_OK):
+        return _check("uinput", label, "ok", "Remapping can send keys, mouse and controller input.")
+    try:
+        input_gid = grp.getgrnam("input").gr_gid
+    except KeyError:
+        input_gid = None
+    st = path.stat()
+    if st.st_gid != input_gid or st.st_mode & 0o060 != 0o060:
+        return _check(
+            "uinput",
+            label,
+            "fail",
+            "/dev/uinput isn't open to the input group, so remapping can't send keys or"
+            " controller input.",
+            "Let the input group use it. You also need to be in that group.",
+            UINPUT_RULE_COMMAND,
+        )
+    if _group_state("input") == "pending":
+        return _check(
+            "uinput",
+            label,
+            "warn",
+            "You were added to the input group after this session started.",
+            RELOGIN,
+        )
+    return _check(
+        "uinput",
+        label,
+        "fail",
+        "You aren't in the input group, so remapping can't send keys or controller input.",
+        "Add yourself to it, then log out and back in.",
+        "sudo gpasswd -a $USER input",
+    )
+
+
+def steam_check():
+    label = "Steam Input"
+    if STEAM_PAD in _read("/proc/bus/input/devices"):
+        return _check(
+            "steam",
+            label,
+            "info",
+            "Steam is presenting a controller to games (Steam Input). If a remapped controller"
+            " acts twice in a game, turn Steam Input off for that game: Properties → Controller.",
+        )
+    return _check("steam", label, "ok", "Steam isn't adding a virtual controller.")
+
+
+def run_checks(mode, forced_mock, daemon_running, daemon_version):
+    checks = (
+        (
+            "openrazer",
+            "OpenRazer daemon",
+            lambda: daemon_check(mode, forced_mock, daemon_running, daemon_version),
+        ),
+        ("drivers", "Razer drivers", driver_check),
+        ("razer-group", "OpenRazer access", group_check),
+        ("input", "Reading keyboards and controllers", input_check),
+        ("uinput", "Sending remapped input (/dev/uinput)", uinput_check),
+        ("steam", "Steam Input", steam_check),
+    )
+    results = []
+    for id_, label, run in checks:
+        try:
+            result = run()
+        except Exception as e:  # one broken check shouldn't hide the others
+            logger.exception("Setup check %s failed", id_)
+            result = _check(id_, label, "warn", f"Couldn't check this: {e}")
+        if result:
+            results.append(result)
+    return results

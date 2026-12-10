@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import Dict, Optional
 
-from . import input_devices
+from . import input_devices, system_check
 from .openrazer_stub import OpenRazerService as MockOpenRazerService
 from .remapper import RemapManager
 
@@ -111,6 +111,19 @@ class ProfileRequest(BaseModel):
 async def health():
     daemon = razer_service.check_daemon()
     return {"status": "ok", "mode": BACKEND_MODE, "daemon": daemon}
+
+
+@app.get("/api/system/checks")
+def system_checks():
+    """Is this machine set up for RazerCtrl? Each check comes with a fix. (Runs in a thread.)"""
+    running = BACKEND_MODE == "openrazer" and bool(razer_service.check_daemon())
+    version = None
+    if running:
+        try:
+            version = razer_service.manager.daemon_version
+        except Exception:
+            pass
+    return {"checks": system_check.run_checks(BACKEND_MODE, FORCE_MOCK, running, version)}
 
 
 @app.get("/set_color/{color_name}")

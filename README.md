@@ -53,7 +53,14 @@ chmod +x install.sh
 ./install.sh
 ```
 
-> **Note**: A system reboot is required after the first installation to apply user group changes (`plugdev` and `input`).
+The installer:
+
+- installs OpenRazer, python-evdev, Node.js and npm (Arch/CachyOS, Debian/Ubuntu; on Fedora it points you to OpenRazer's repository), plus your kernel's headers on Arch so the Razer drivers can build;
+- adds you to OpenRazer's group (`openrazer`, or `plugdev` on older releases) and to `input`;
+- lets the `input` group use `/dev/uinput`, which remapping needs, and loads it at boot;
+- sets up a `razerctrl-backend` user service that runs the app at http://localhost:8000 when you log in.
+
+> **Note**: Log out and back in (or reboot) after the first installation so the group changes apply. Then open the **System** page: it checks the drivers, groups and permissions and tells you how to fix anything that's missing.
 
 ---
 
@@ -65,25 +72,36 @@ If you prefer to set up the environment manually, follow the steps for your dist
 
 #### **Arch Linux / CachyOS**
 ```bash
-sudo pacman -S openrazer-meta python-evdev python-pip nodejs npm
-sudo gpasswd -a $USER plugdev
-sudo gpasswd -a $USER input
+sudo pacman -S --needed openrazer-daemon openrazer-driver-dkms python-openrazer python-evdev python-pip nodejs npm
+sudo pacman -S --needed "$(cat /usr/lib/modules/$(uname -r)/pkgbase)-headers"   # for the drivers
 ```
 
 #### **Fedora**
+Add [OpenRazer's Fedora repository](https://openrazer.github.io/#fedora), then:
 ```bash
 sudo dnf install openrazer-meta python3-evdev python3-pip nodejs npm
-sudo gpasswd -a $USER plugdev
-sudo gpasswd -a $USER input
 ```
 
 #### **Debian / Ubuntu**
 ```bash
+sudo add-apt-repository ppa:openrazer/stable   # Ubuntu only: current OpenRazer packages
 sudo apt update
-sudo apt install openrazer-meta python3-evdev python3-pip nodejs npm
-sudo gpasswd -a $USER plugdev
-sudo gpasswd -a $USER input
+sudo apt install openrazer-meta python3-evdev python3-venv python3-pip nodejs npm
 ```
+
+Building the app needs Node.js 18 or newer.
+
+#### **Groups and device access (all distributions)**
+```bash
+# OpenRazer 3.9+ uses the "openrazer" group; older releases use "plugdev"
+sudo gpasswd -a $USER openrazer
+sudo gpasswd -a $USER input
+# Remapping sends input through /dev/uinput
+echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/99-razerctrl-uinput.rules
+echo uinput | sudo tee /etc/modules-load.d/razerctrl-uinput.conf
+systemctl --user enable openrazer-daemon
+```
+Then log out and back in.
 
 ### 2. Set Up & Run
 
@@ -144,8 +162,10 @@ NeonDesk supports multi-device synchronization. You can run a lightweight receiv
 
 ## ❓ Troubleshooting
 
-- **Device not detected**: Ensure `openrazer-daemon` is running and your user is in the `plugdev` group.
-- **Permissions Error**: Run `sudo gpasswd -a $USER plugdev` and reboot.
+- **Start with the System page**: it checks the OpenRazer daemon, the Razer drivers, your groups, `/dev/uinput` and Steam Input, and gives a command to fix each problem.
+- **Razer devices vanished after a kernel update**: the drivers weren't rebuilt for the new kernel. Install that kernel's headers and run `sudo dkms autoinstall`, then reboot.
+- **Device not detected**: Ensure `openrazer-daemon` is running (`systemctl --user enable --now openrazer-daemon`) and you are in OpenRazer's group (`openrazer`, or `plugdev` on older releases).
+- **Remapping says it has no permission**: join the `input` group and give it `/dev/uinput` (see *Groups and device access* above), then log out and back in.
 - **UI says "Backend offline"**: start it with `npm run dev` (or `systemctl --user status razerctrl-backend` if installed as a service).
 - **UI says "Mock devices"**: the backend can't import `openrazer`. Install `python-openrazer` and re-run `npm run setup`.
 

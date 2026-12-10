@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { api, type Device, type DeviceState, type Health, type RemapState } from './api';
+import { api, type Device, type DeviceState, type Health, type RemapState, type SystemCheck } from './api';
 import { 
   LayoutDashboard, 
   MousePointer2, 
@@ -45,7 +45,14 @@ import {
   Bolt,
   Waves,
   Minus,
-  Settings2
+  Settings2,
+  Check,
+  CircleCheck,
+  CircleX,
+  Info,
+  RefreshCw,
+  Terminal,
+  TriangleAlert
 } from 'lucide-react';
 import { catalog, findCatalogEntry, formatButtonId, photoFor, svgFor } from './data/catalog';
 import { bindingGlyph, bindingLabel, hotspotLabel, isBound } from './data/bindings';
@@ -135,7 +142,7 @@ const AcidSlider = ({ value, onChange, label, min = 0, max = 100, step = 1, disp
   );
 };
 
-const SidebarItem = ({ icon: Icon, label, active, onClick, badge }: any) => (
+const SidebarItem = ({ icon: Icon, label, active, onClick, badge, alert }: any) => (
   <button 
     onClick={onClick}
     className={`w-full flex items-center gap-4 px-4 py-3 rounded-lg transition-all duration-300 group ${active ? 'bg-acid/10 text-acid' : 'text-white/40 hover:text-white/80 hover:bg-white/5'}`}
@@ -143,7 +150,7 @@ const SidebarItem = ({ icon: Icon, label, active, onClick, badge }: any) => (
     <Icon size={20} className={active ? 'drop-shadow-[0_0_5px_rgba(0,255,65,0.5)]' : ''} />
     <span className="font-display font-medium text-sm tracking-wide">{label}</span>
     {badge > 0 && !active && (
-      <span className="ml-auto text-[9px] font-mono font-bold text-acid/70 bg-acid/10 rounded px-1.5 py-0.5">{badge}</span>
+      <span className={`ml-auto text-[9px] font-mono font-bold rounded px-1.5 py-0.5 ${alert ? 'text-amber-300 bg-amber-400/10' : 'text-acid/70 bg-acid/10'}`}>{badge}</span>
     )}
     {active && <motion.div layoutId="sidebar-active" className="ml-auto w-1 h-4 bg-acid rounded-full shadow-neon" />}
   </button>
@@ -176,10 +183,14 @@ const DashboardView = ({
   devices,
   error,
   onDeviceClick,
+  setupProblems,
+  onOpenSystem,
 }: {
   devices: Device[] | null;
   error: string | null;
   onDeviceClick: (type: ViewType) => void;
+  setupProblems: number;
+  onOpenSystem: () => void;
 }) => {
   const [deviceStates, setDeviceStates] = useState<Record<string, DeviceState>>({});
   const deviceIds = (devices ?? []).map((d) => d.id).join(',');
@@ -205,6 +216,24 @@ const DashboardView = ({
           <p className="text-white/40 text-sm mt-1">Manage your connected hardware ecosystem</p>
         </div>
       </div>
+
+      {setupProblems > 0 && (
+        <button
+          onClick={onOpenSystem}
+          className="w-full flex items-center gap-4 rounded-xl border border-amber-400/30 bg-amber-400/5 px-5 py-4 text-left hover:border-amber-400/60 transition-all"
+        >
+          <TriangleAlert size={18} className="text-amber-300 shrink-0" />
+          <span className="flex-1 text-xs">
+            <span className="font-bold">
+              {setupProblems} setup {setupProblems === 1 ? 'problem' : 'problems'}
+            </span>{' '}
+            <span className="text-white/50">may stop your devices or remapping from working.</span>
+          </span>
+          <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-amber-300">
+            See System <ChevronRight size={12} />
+          </span>
+        </button>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {loading ? (
@@ -353,74 +382,150 @@ const AudioView = () => (
   </div>
 );
 
-const SystemView = () => (
-  <div className="p-8 space-y-8">
-    <div className="flex justify-between items-end">
-      <div>
-        <h1 className="text-4xl font-display font-bold tracking-tight">SYSTEM</h1>
-        <p className="text-white/40 text-sm mt-1">Laptop performance and display settings</p>
-      </div>
-    </div>
+const CHECK_STYLES: Record<
+  SystemCheck['status'],
+  { icon: React.ElementType; tone: string; border: string; word: string }
+> = {
+  ok: { icon: CircleCheck, tone: 'text-acid', border: 'border-white/5', word: 'OK' },
+  info: { icon: Info, tone: 'text-sky-300', border: 'border-white/5', word: 'Note' },
+  warn: { icon: TriangleAlert, tone: 'text-amber-300', border: 'border-amber-400/30', word: 'Attention' },
+  fail: { icon: CircleX, tone: 'text-red-400', border: 'border-red-500/40', word: 'Problem' },
+};
 
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <GlassCard className="space-y-8">
-        <div className="flex justify-between items-center">
-          <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Power Mode</h3>
-          <Cpu size={16} className="text-acid" />
+/** Text with `code` spans, as the backend writes commands inside sentences. */
+const WithCode = ({ text }: { text: string }) => (
+  <>
+    {text.split('`').map((part, i) =>
+      i % 2 ? (
+        <code key={i} className="font-mono text-[11px] text-white bg-white/10 rounded px-1 py-0.5">
+          {part}
+        </code>
+      ) : (
+        <React.Fragment key={i}>{part}</React.Fragment>
+      ),
+    )}
+  </>
+);
+
+const CommandLine = ({ command }: { command: string }) => {
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    navigator.clipboard
+      ?.writeText(command)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      })
+      .catch(() => {});
+  };
+  return (
+    <div className="flex items-start gap-3 rounded-lg bg-black/40 border border-white/10 px-4 py-3">
+      <Terminal size={14} className="text-white/30 mt-0.5 shrink-0" />
+      <code className="flex-1 font-mono text-[11px] leading-relaxed text-white/80 break-words select-all">{command}</code>
+      <button
+        onClick={copy}
+        title="Copy the command"
+        className="shrink-0 flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-white/40 hover:text-acid transition-colors"
+      >
+        {copied ? <Check size={12} /> : <Copy size={12} />}
+        {copied ? 'Copied' : 'Copy'}
+      </button>
+    </div>
+  );
+};
+
+const SystemView = ({
+  checks,
+  error,
+  loading,
+  onRefresh,
+}: {
+  checks: SystemCheck[] | null;
+  error: string | null;
+  loading: boolean;
+  onRefresh: () => void;
+}) => {
+  const problems = (checks ?? []).filter((c) => c.status === 'warn' || c.status === 'fail').length;
+  return (
+    <div className="p-8 space-y-8 max-w-4xl">
+      <div className="flex justify-between items-end gap-6">
+        <div>
+          <h1 className="text-4xl font-display font-bold tracking-tight">SYSTEM</h1>
+          <p className="text-white/40 text-sm mt-1">Checks that this computer is set up for RazerCtrl</p>
         </div>
-        <div className="grid grid-cols-3 gap-4">
-          {['Silent', 'Balanced', 'Boost'].map((mode, i) => (
-            <button 
-              key={i}
-              className={`p-6 rounded-xl border flex flex-col items-center gap-4 transition-all ${mode === 'Boost' ? 'bg-acid/10 border-acid text-acid shadow-neon' : 'bg-surface border-border text-white/20 hover:border-white/20'}`}
-            >
-              <Zap size={24} />
-              <span className="text-xs font-bold uppercase tracking-widest">{mode}</span>
-            </button>
+        <button
+          onClick={onRefresh}
+          disabled={loading}
+          className="px-4 py-2 rounded-lg border border-white/10 text-xs font-bold uppercase tracking-widest text-white/60 hover:text-acid hover:border-acid/40 transition-all flex items-center gap-2 disabled:opacity-50"
+        >
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+          Check again
+        </button>
+      </div>
+
+      {error && !checks ? (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-6 text-sm text-red-300">{error}</div>
+      ) : !checks ? (
+        <div className="space-y-4">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="glass-card h-24 animate-pulse bg-white/5" />
           ))}
         </div>
-        <div className="pt-8 border-t border-border space-y-6">
-          <h4 className="text-[10px] font-bold uppercase tracking-widest text-white/40">Manual Overclocking</h4>
-          <AcidSlider label="Core Voltage Offset" value={20} onChange={() => {}} />
-          <AcidSlider label="Power Limit" value={85} onChange={() => {}} />
-        </div>
-      </GlassCard>
+      ) : (
+        <>
+          <div
+            className={`flex items-center gap-4 rounded-xl border bg-glass backdrop-blur-xl p-6 ${problems ? 'border-amber-400/30' : 'border-acid/20'}`}
+          >
+            {problems ? (
+              <TriangleAlert size={24} className="text-amber-300 shrink-0" />
+            ) : (
+              <CircleCheck size={24} className="text-acid shrink-0" />
+            )}
+            <div>
+              <div className="text-sm font-bold uppercase tracking-widest">
+                {problems === 0
+                  ? 'All set'
+                  : `${problems} ${problems === 1 ? 'thing needs' : 'things need'} attention`}
+              </div>
+              <div className="text-xs text-white/40 mt-1">
+                {problems === 0
+                  ? 'The drivers, the OpenRazer daemon and the permissions for remapping are ready.'
+                  : 'Each one says what is wrong and how to fix it. Run the command in a terminal, then check again.'}
+              </div>
+            </div>
+          </div>
 
-      <GlassCard className="space-y-8">
-        <div className="flex justify-between items-center">
-          <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Display Settings</h3>
-          <Monitor size={16} className="text-acid" />
-        </div>
-        <div className="space-y-6">
-          <div className="space-y-3">
-            <label className="text-[10px] uppercase tracking-widest text-white/40 font-bold">Refresh Rate</label>
-            <div className="flex gap-2">
-              {['60 Hz', '120 Hz', '240 Hz'].map((rate, i) => (
-                <button key={i} className={`flex-1 py-3 rounded-lg border text-xs font-bold transition-all ${rate === '240 Hz' ? 'bg-acid/10 border-acid text-acid' : 'bg-surface border-border text-white/20'}`}>
-                  {rate}
-                </button>
-              ))}
-            </div>
+          <div className="space-y-4">
+            {checks.map((c) => {
+              const style = CHECK_STYLES[c.status];
+              const Icon = style.icon;
+              return (
+                <div key={c.id} className={`flex gap-4 rounded-xl border bg-glass backdrop-blur-xl p-6 ${style.border}`}>
+                  <Icon size={20} className={`${style.tone} shrink-0 mt-0.5`} />
+                  <div className="flex-1 min-w-0 space-y-3">
+                    <div className="flex items-baseline justify-between gap-4">
+                      <h3 className="text-sm font-bold">{c.label}</h3>
+                      <span className={`text-[10px] font-bold uppercase tracking-widest ${style.tone}`}>{style.word}</span>
+                    </div>
+                    <p className="text-xs text-white/60 leading-relaxed">
+                      <WithCode text={c.detail} />
+                    </p>
+                    {c.fix && (
+                      <p className="text-xs text-white/85 leading-relaxed">
+                        <WithCode text={c.fix} />
+                      </p>
+                    )}
+                    {c.command && <CommandLine command={c.command} />}
+                  </div>
+                </div>
+              );
+            })}
           </div>
-          <div className="flex justify-between items-center p-4 rounded-lg bg-surface border border-border">
-            <div className="space-y-1">
-              <span className="text-xs font-bold">NVIDIA Advanced Optimus</span>
-              <p className="text-[10px] text-white/40">Automatic GPU switching</p>
-            </div>
-            <NeonToggle active={true} onClick={() => {}} />
-          </div>
-          <div className="pt-8 border-t border-border space-y-4">
-            <h4 className="text-[10px] font-bold uppercase tracking-widest text-white/40">Battery Health</h4>
-            <div className="flex justify-between items-center">
-              <span className="text-xs font-bold">Limit Charge to 80%</span>
-              <NeonToggle active={true} onClick={() => {}} />
-            </div>
-          </div>
-        </div>
-      </GlassCard>
+        </>
+      )}
     </div>
-  </div>
-);
+  );
+};
 
 const ProfilesView = () => (
   <div className="p-8 space-y-8">
@@ -2072,6 +2177,30 @@ export default function App() {
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [devicesError, setDevicesError] = useState<string | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
+  const [checks, setChecks] = useState<SystemCheck[] | null>(null);
+  const [checksError, setChecksError] = useState<string | null>(null);
+  const [checksLoading, setChecksLoading] = useState(false);
+
+  const loadChecks = useCallback(() => {
+    setChecksLoading(true);
+    api
+      .getSystemChecks()
+      .then((list) => {
+        setChecks(list);
+        setChecksError(null);
+      })
+      .catch((e) => setChecksError(e instanceof Error ? e.message : String(e)))
+      .finally(() => setChecksLoading(false));
+  }, []);
+
+  // Check the setup on start, when the daemon comes or goes, and when the System page opens.
+  useEffect(() => {
+    loadChecks();
+  }, [loadChecks, health?.mode, health?.daemon]);
+  useEffect(() => {
+    if (activeView === 'System') loadChecks();
+  }, [activeView, loadChecks]);
+  const setupProblems = (checks ?? []).filter((c) => c.status === 'warn' || c.status === 'fail').length;
 
   // Poll the backend so hot-plugged devices and daemon restarts show up.
   useEffect(() => {
@@ -2174,7 +2303,7 @@ export default function App() {
             <SidebarItem icon={Gamepad2} label="Keypad" badge={countOf('keypad')} active={activeView === 'Keypad'} onClick={() => setActiveView('Keypad')} />
             <SidebarItem icon={Gamepad} label="Controller" badge={countOf('controller')} active={activeView === 'Controller'} onClick={() => setActiveView('Controller')} />
             <SidebarItem icon={Headphones} label="Audio" active={activeView === 'Audio'} onClick={() => setActiveView('Audio')} />
-            <SidebarItem icon={Monitor} label="System" active={activeView === 'System'} onClick={() => setActiveView('System')} />
+            <SidebarItem icon={Monitor} label="System" badge={setupProblems} alert active={activeView === 'System'} onClick={() => setActiveView('System')} />
 
             <div className="pt-4 pb-2 px-4 text-[10px] font-bold text-white/20 uppercase tracking-[0.2em]">Software</div>
             <SidebarItem icon={Layers} label="Profiles" active={activeView === 'Profiles'} onClick={() => setActiveView('Profiles')} />
@@ -2229,7 +2358,13 @@ export default function App() {
                 className="h-full"
               >
                 {activeView === 'Dashboard' ? (
-                  <DashboardView devices={devices} error={devicesError} onDeviceClick={(type) => setActiveView(type)} />
+                  <DashboardView
+                    devices={devices}
+                    error={devicesError}
+                    onDeviceClick={(type) => setActiveView(type)}
+                    setupProblems={setupProblems}
+                    onOpenSystem={() => setActiveView('System')}
+                  />
                 ) : activeView === 'Profiles' ? (
                   <ProfilesView />
                 ) : activeView === 'Studio' ? (
@@ -2239,7 +2374,7 @@ export default function App() {
                 ) : activeView === 'Audio' ? (
                   <AudioView />
                 ) : activeView === 'System' ? (
-                  <SystemView />
+                  <SystemView checks={checks} error={checksError} loading={checksLoading} onRefresh={loadChecks} />
                 ) : (
                   <DeviceView
                     type={activeView}

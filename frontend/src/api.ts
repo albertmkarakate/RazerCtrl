@@ -62,6 +62,18 @@ export interface Health {
   daemon: boolean;
 }
 
+/** One setup check from GET /api/system/checks. */
+export interface SystemCheck {
+  id: string;
+  label: string;
+  /** ok; info: worth knowing; warn: partly working or needs a re-login; fail: needs fixing. */
+  status: 'ok' | 'info' | 'warn' | 'fail';
+  detail: string;
+  fix: string | null;
+  /** A command that fixes it, to paste into a terminal. */
+  command: string | null;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
@@ -88,6 +100,9 @@ const post = <T>(path: string, data: unknown) =>
 
 export const api = {
   health: () => request<Health>('/health'),
+
+  getSystemChecks: () =>
+    request<{ checks: SystemCheck[] }>('/system/checks').then((r) => r.checks),
 
   getDevices: () => request<Device[]>('/devices'),
 
