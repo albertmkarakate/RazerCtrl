@@ -418,32 +418,38 @@
         {
           "id": "right-click",
           "x": 61.3,
-          "y": 28.3
+          "y": 28.3,
+          "code": "BTN_RIGHT"
         },
         {
           "id": "scroll-click",
           "x": 52.8,
-          "y": 32.3
+          "y": 32.3,
+          "code": "BTN_MIDDLE"
         },
         {
           "id": "scroll-up",
           "x": 52.8,
-          "y": 27.8
+          "y": 27.8,
+          "code": "REL_WHEEL+"
         },
         {
           "id": "scroll-down",
           "x": 52.8,
-          "y": 36.9
+          "y": 36.9,
+          "code": "REL_WHEEL-"
         },
         {
           "id": "scroll-tilt-left",
           "x": 48.8,
-          "y": 30.9
+          "y": 30.9,
+          "code": "REL_HWHEEL-"
         },
         {
           "id": "scroll-tilt-right",
           "x": 56.9,
-          "y": 30.9
+          "y": 30.9,
+          "code": "REL_HWHEEL+"
         },
         {
           "id": "scroll-mode",
@@ -458,12 +464,14 @@
         {
           "id": "side-btn-1",
           "x": 37.4,
-          "y": 37.1
+          "y": 37.1,
+          "code": "BTN_EXTRA"
         },
         {
           "id": "side-btn-2",
           "x": 38.1,
-          "y": 53.2
+          "y": 53.2,
+          "code": "BTN_SIDE"
         },
         {
           "id": "sensitivity-clutch",
@@ -3287,6 +3295,730 @@
       ]
     },
     {
+      "id": "redragon-k587-pro",
+      "name": "Redragon K587 PRO",
+      "category": "Keyboard",
+      "asset": "keyboards/huntsman-v3-pro-tkl.svg",
+      "lightingZones": [],
+      "photoAspect": 2.5605,
+      "photoCutout": true,
+      "markerScale": 1.45,
+      "buttons": [
+        "g1",
+        "g2",
+        "g3",
+        "g4",
+        "g5",
+        "g6",
+        "g7",
+        "g8",
+        "g9",
+        "macro-record",
+        "media-mute",
+        "media-prev",
+        "media-play-pause",
+        "media-next",
+        "volume-up",
+        "volume-down",
+        "esc",
+        "f1",
+        "f2",
+        "f3",
+        "f4",
+        "f5",
+        "f6",
+        "f7",
+        "f8",
+        "f9",
+        "f10",
+        "f11",
+        "f12",
+        "print-screen",
+        "scroll-lock",
+        "pause",
+        "backtick",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "0",
+        "minus",
+        "equals",
+        "backspace",
+        "insert",
+        "home",
+        "page-up",
+        "tab",
+        "q",
+        "w",
+        "e",
+        "r",
+        "t",
+        "y",
+        "u",
+        "i",
+        "o",
+        "p",
+        "left-bracket",
+        "right-bracket",
+        "backslash",
+        "delete",
+        "end",
+        "page-down",
+        "caps-lock",
+        "a",
+        "s",
+        "d",
+        "f",
+        "g",
+        "h",
+        "j",
+        "k",
+        "l",
+        "semicolon",
+        "quote",
+        "enter",
+        "left-shift",
+        "z",
+        "x",
+        "c",
+        "v",
+        "b",
+        "n",
+        "m",
+        "comma",
+        "period",
+        "slash",
+        "right-shift",
+        "arrow-up",
+        "left-ctrl",
+        "left-win",
+        "left-alt",
+        "space",
+        "right-alt",
+        "fn",
+        "menu",
+        "right-ctrl",
+        "arrow-left",
+        "arrow-down",
+        "arrow-right"
+      ],
+      "hotspots": [
+        {
+          "id": "g1",
+          "x": 5.23,
+          "y": 37.27
+        },
+        {
+          "id": "g2",
+          "x": 5.23,
+          "y": 49.54
+        },
+        {
+          "id": "g3",
+          "x": 5.23,
+          "y": 61.53
+        },
+        {
+          "id": "g4",
+          "x": 5.23,
+          "y": 73.34
+        },
+        {
+          "id": "g5",
+          "x": 5.23,
+          "y": 85.98
+        },
+        {
+          "id": "g6",
+          "x": 15.93,
+          "y": 9.04
+        },
+        {
+          "id": "g7",
+          "x": 20.55,
+          "y": 9.04
+        },
+        {
+          "id": "g8",
+          "x": 25.13,
+          "y": 9.04
+        },
+        {
+          "id": "g9",
+          "x": 29.74,
+          "y": 9.04
+        },
+        {
+          "id": "macro-record",
+          "x": 34.28,
+          "y": 9.04
+        },
+        {
+          "id": "media-mute",
+          "x": 61.32,
+          "y": 9.04,
+          "code": "KEY_MUTE"
+        },
+        {
+          "id": "media-prev",
+          "x": 65.9,
+          "y": 9.04,
+          "code": "KEY_PREVIOUSSONG"
+        },
+        {
+          "id": "media-play-pause",
+          "x": 70.48,
+          "y": 9.04,
+          "code": "KEY_PLAYPAUSE"
+        },
+        {
+          "id": "media-next",
+          "x": 75.13,
+          "y": 9.04,
+          "code": "KEY_NEXTSONG"
+        },
+        {
+          "id": "volume-up",
+          "x": 90.12,
+          "y": 9.23,
+          "code": "KEY_VOLUMEUP"
+        },
+        {
+          "id": "volume-down",
+          "x": 93.55,
+          "y": 9.23,
+          "code": "KEY_VOLUMEDOWN"
+        },
+        {
+          "id": "esc",
+          "x": 11.32,
+          "y": 23.52,
+          "code": "KEY_ESC"
+        },
+        {
+          "id": "f1",
+          "x": 21.01,
+          "y": 23.52,
+          "code": "KEY_F1"
+        },
+        {
+          "id": "f2",
+          "x": 25.85,
+          "y": 23.52,
+          "code": "KEY_F2"
+        },
+        {
+          "id": "f3",
+          "x": 30.7,
+          "y": 23.52,
+          "code": "KEY_F3"
+        },
+        {
+          "id": "f4",
+          "x": 35.54,
+          "y": 23.52,
+          "code": "KEY_F4"
+        },
+        {
+          "id": "f5",
+          "x": 42.81,
+          "y": 23.52,
+          "code": "KEY_F5"
+        },
+        {
+          "id": "f6",
+          "x": 47.65,
+          "y": 23.52,
+          "code": "KEY_F6"
+        },
+        {
+          "id": "f7",
+          "x": 52.5,
+          "y": 23.52,
+          "code": "KEY_F7"
+        },
+        {
+          "id": "f8",
+          "x": 57.34,
+          "y": 23.52,
+          "code": "KEY_F8"
+        },
+        {
+          "id": "f9",
+          "x": 64.61,
+          "y": 23.52,
+          "code": "KEY_F9"
+        },
+        {
+          "id": "f10",
+          "x": 69.45,
+          "y": 23.52,
+          "code": "KEY_F10"
+        },
+        {
+          "id": "f11",
+          "x": 74.3,
+          "y": 23.52,
+          "code": "KEY_F11"
+        },
+        {
+          "id": "f12",
+          "x": 79.14,
+          "y": 23.52,
+          "code": "KEY_F12"
+        },
+        {
+          "id": "print-screen",
+          "x": 85.2,
+          "y": 23.52,
+          "code": "KEY_SYSRQ"
+        },
+        {
+          "id": "scroll-lock",
+          "x": 90.04,
+          "y": 23.52,
+          "code": "KEY_SCROLLLOCK"
+        },
+        {
+          "id": "pause",
+          "x": 94.88,
+          "y": 23.52,
+          "code": "KEY_PAUSE"
+        },
+        {
+          "id": "backtick",
+          "x": 11.32,
+          "y": 37.27,
+          "code": "KEY_GRAVE"
+        },
+        {
+          "id": "1",
+          "x": 16.16,
+          "y": 37.27,
+          "code": "KEY_1"
+        },
+        {
+          "id": "2",
+          "x": 21.01,
+          "y": 37.27,
+          "code": "KEY_2"
+        },
+        {
+          "id": "3",
+          "x": 25.85,
+          "y": 37.27,
+          "code": "KEY_3"
+        },
+        {
+          "id": "4",
+          "x": 30.7,
+          "y": 37.27,
+          "code": "KEY_4"
+        },
+        {
+          "id": "5",
+          "x": 35.54,
+          "y": 37.27,
+          "code": "KEY_5"
+        },
+        {
+          "id": "6",
+          "x": 40.39,
+          "y": 37.27,
+          "code": "KEY_6"
+        },
+        {
+          "id": "7",
+          "x": 45.23,
+          "y": 37.27,
+          "code": "KEY_7"
+        },
+        {
+          "id": "8",
+          "x": 50.07,
+          "y": 37.27,
+          "code": "KEY_8"
+        },
+        {
+          "id": "9",
+          "x": 54.92,
+          "y": 37.27,
+          "code": "KEY_9"
+        },
+        {
+          "id": "0",
+          "x": 59.76,
+          "y": 37.27,
+          "code": "KEY_0"
+        },
+        {
+          "id": "minus",
+          "x": 64.61,
+          "y": 37.27,
+          "code": "KEY_MINUS"
+        },
+        {
+          "id": "equals",
+          "x": 69.45,
+          "y": 37.27,
+          "code": "KEY_EQUAL"
+        },
+        {
+          "id": "backspace",
+          "x": 76.72,
+          "y": 37.27,
+          "code": "KEY_BACKSPACE"
+        },
+        {
+          "id": "insert",
+          "x": 85.2,
+          "y": 37.27,
+          "code": "KEY_INSERT"
+        },
+        {
+          "id": "home",
+          "x": 90.04,
+          "y": 37.27,
+          "code": "KEY_HOME"
+        },
+        {
+          "id": "page-up",
+          "x": 94.88,
+          "y": 37.27,
+          "code": "KEY_PAGEUP"
+        },
+        {
+          "id": "tab",
+          "x": 12.53,
+          "y": 49.54,
+          "code": "KEY_TAB"
+        },
+        {
+          "id": "q",
+          "x": 18.59,
+          "y": 49.54,
+          "code": "KEY_Q"
+        },
+        {
+          "id": "w",
+          "x": 23.43,
+          "y": 49.54,
+          "code": "KEY_W"
+        },
+        {
+          "id": "e",
+          "x": 28.28,
+          "y": 49.54,
+          "code": "KEY_E"
+        },
+        {
+          "id": "r",
+          "x": 33.12,
+          "y": 49.54,
+          "code": "KEY_R"
+        },
+        {
+          "id": "t",
+          "x": 37.96,
+          "y": 49.54,
+          "code": "KEY_T"
+        },
+        {
+          "id": "y",
+          "x": 42.81,
+          "y": 49.54,
+          "code": "KEY_Y"
+        },
+        {
+          "id": "u",
+          "x": 47.65,
+          "y": 49.54,
+          "code": "KEY_U"
+        },
+        {
+          "id": "i",
+          "x": 52.5,
+          "y": 49.54,
+          "code": "KEY_I"
+        },
+        {
+          "id": "o",
+          "x": 57.34,
+          "y": 49.54,
+          "code": "KEY_O"
+        },
+        {
+          "id": "p",
+          "x": 62.19,
+          "y": 49.54,
+          "code": "KEY_P"
+        },
+        {
+          "id": "left-bracket",
+          "x": 67.03,
+          "y": 49.54,
+          "code": "KEY_LEFTBRACE"
+        },
+        {
+          "id": "right-bracket",
+          "x": 71.87,
+          "y": 49.54,
+          "code": "KEY_RIGHTBRACE"
+        },
+        {
+          "id": "backslash",
+          "x": 77.93,
+          "y": 49.54,
+          "code": "KEY_BACKSLASH"
+        },
+        {
+          "id": "delete",
+          "x": 85.2,
+          "y": 49.54,
+          "code": "KEY_DELETE"
+        },
+        {
+          "id": "end",
+          "x": 90.04,
+          "y": 49.54,
+          "code": "KEY_END"
+        },
+        {
+          "id": "page-down",
+          "x": 94.88,
+          "y": 49.54,
+          "code": "KEY_PAGEDOWN"
+        },
+        {
+          "id": "caps-lock",
+          "x": 13.14,
+          "y": 61.53,
+          "code": "KEY_CAPSLOCK"
+        },
+        {
+          "id": "a",
+          "x": 19.8,
+          "y": 61.53,
+          "code": "KEY_A"
+        },
+        {
+          "id": "s",
+          "x": 24.64,
+          "y": 61.53,
+          "code": "KEY_S"
+        },
+        {
+          "id": "d",
+          "x": 29.49,
+          "y": 61.53,
+          "code": "KEY_D"
+        },
+        {
+          "id": "f",
+          "x": 34.33,
+          "y": 61.53,
+          "code": "KEY_F"
+        },
+        {
+          "id": "g",
+          "x": 39.17,
+          "y": 61.53,
+          "code": "KEY_G"
+        },
+        {
+          "id": "h",
+          "x": 44.02,
+          "y": 61.53,
+          "code": "KEY_H"
+        },
+        {
+          "id": "j",
+          "x": 48.86,
+          "y": 61.53,
+          "code": "KEY_J"
+        },
+        {
+          "id": "k",
+          "x": 53.71,
+          "y": 61.53,
+          "code": "KEY_K"
+        },
+        {
+          "id": "l",
+          "x": 58.55,
+          "y": 61.53,
+          "code": "KEY_L"
+        },
+        {
+          "id": "semicolon",
+          "x": 63.4,
+          "y": 61.53,
+          "code": "KEY_SEMICOLON"
+        },
+        {
+          "id": "quote",
+          "x": 68.24,
+          "y": 61.53,
+          "code": "KEY_APOSTROPHE"
+        },
+        {
+          "id": "enter",
+          "x": 76.11,
+          "y": 61.53,
+          "code": "KEY_ENTER"
+        },
+        {
+          "id": "left-shift",
+          "x": 14.35,
+          "y": 73.34,
+          "code": "KEY_LEFTSHIFT"
+        },
+        {
+          "id": "z",
+          "x": 22.22,
+          "y": 73.34,
+          "code": "KEY_Z"
+        },
+        {
+          "id": "x",
+          "x": 27.06,
+          "y": 73.34,
+          "code": "KEY_X"
+        },
+        {
+          "id": "c",
+          "x": 31.91,
+          "y": 73.34,
+          "code": "KEY_C"
+        },
+        {
+          "id": "v",
+          "x": 36.75,
+          "y": 73.34,
+          "code": "KEY_V"
+        },
+        {
+          "id": "b",
+          "x": 41.6,
+          "y": 73.34,
+          "code": "KEY_B"
+        },
+        {
+          "id": "n",
+          "x": 46.44,
+          "y": 73.34,
+          "code": "KEY_N"
+        },
+        {
+          "id": "m",
+          "x": 51.29,
+          "y": 73.34,
+          "code": "KEY_M"
+        },
+        {
+          "id": "comma",
+          "x": 56.13,
+          "y": 73.34,
+          "code": "KEY_COMMA"
+        },
+        {
+          "id": "period",
+          "x": 60.97,
+          "y": 73.34,
+          "code": "KEY_DOT"
+        },
+        {
+          "id": "slash",
+          "x": 65.82,
+          "y": 73.34,
+          "code": "KEY_SLASH"
+        },
+        {
+          "id": "right-shift",
+          "x": 74.9,
+          "y": 73.34,
+          "code": "KEY_RIGHTSHIFT"
+        },
+        {
+          "id": "arrow-up",
+          "x": 90.04,
+          "y": 73.34,
+          "code": "KEY_UP"
+        },
+        {
+          "id": "left-ctrl",
+          "x": 11.93,
+          "y": 85.98,
+          "code": "KEY_LEFTCTRL"
+        },
+        {
+          "id": "left-win",
+          "x": 17.98,
+          "y": 85.98,
+          "code": "KEY_LEFTMETA"
+        },
+        {
+          "id": "left-alt",
+          "x": 24.04,
+          "y": 85.98,
+          "code": "KEY_LEFTALT"
+        },
+        {
+          "id": "space",
+          "x": 42.2,
+          "y": 85.98,
+          "code": "KEY_SPACE"
+        },
+        {
+          "id": "right-alt",
+          "x": 60.37,
+          "y": 85.98,
+          "code": "KEY_RIGHTALT"
+        },
+        {
+          "id": "fn",
+          "x": 66.42,
+          "y": 85.98
+        },
+        {
+          "id": "menu",
+          "x": 72.48,
+          "y": 85.98,
+          "code": "KEY_COMPOSE"
+        },
+        {
+          "id": "right-ctrl",
+          "x": 78.53,
+          "y": 85.98,
+          "code": "KEY_RIGHTCTRL"
+        },
+        {
+          "id": "arrow-left",
+          "x": 85.2,
+          "y": 85.98,
+          "code": "KEY_LEFT"
+        },
+        {
+          "id": "arrow-down",
+          "x": 90.04,
+          "y": 85.98,
+          "code": "KEY_DOWN"
+        },
+        {
+          "id": "arrow-right",
+          "x": 94.88,
+          "y": 85.98,
+          "code": "KEY_RIGHT"
+        }
+      ]
+    },
+    {
       "id": "tartarus-v2",
       "name": "Razer Tartarus V2",
       "category": "Keypad",
@@ -3322,186 +4054,196 @@
         "d-pad-down",
         "d-pad-left",
         "d-pad-right",
-        "shift-key",
-        "profile-1",
-        "profile-2",
-        "profile-3"
+        "shift-key"
       ],
       "hotspots": [
         {
           "id": "key-01",
           "x": 27.1,
           "y": 19.9,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_1"
         },
         {
           "id": "key-02",
           "x": 35.1,
           "y": 18.0,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_2"
         },
         {
           "id": "key-03",
           "x": 42.7,
           "y": 16.7,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_3"
         },
         {
           "id": "key-04",
           "x": 50.7,
           "y": 15.8,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_4"
         },
         {
           "id": "key-05",
           "x": 58.9,
           "y": 15.4,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_5"
         },
         {
           "id": "key-06",
           "x": 28.0,
           "y": 27.4,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_TAB"
         },
         {
           "id": "key-07",
           "x": 35.7,
           "y": 25.4,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_Q"
         },
         {
           "id": "key-08",
           "x": 43.3,
           "y": 24.4,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_W"
         },
         {
           "id": "key-09",
           "x": 51.2,
           "y": 23.4,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_E"
         },
         {
           "id": "key-10",
           "x": 59.4,
           "y": 23.2,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_R"
         },
         {
           "id": "key-11",
           "x": 28.7,
           "y": 35.0,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_CAPSLOCK"
         },
         {
           "id": "key-12",
           "x": 36.5,
           "y": 33.1,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_A"
         },
         {
           "id": "key-13",
           "x": 44.1,
           "y": 32.2,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_S"
         },
         {
           "id": "key-14",
           "x": 52.0,
           "y": 31.3,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_D"
         },
         {
           "id": "key-15",
           "x": 59.7,
           "y": 31.1,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_F"
         },
         {
           "id": "key-16",
           "x": 29.8,
           "y": 42.5,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_LEFTSHIFT"
         },
         {
           "id": "key-17",
           "x": 37.4,
           "y": 40.4,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_Z"
         },
         {
           "id": "key-18",
           "x": 45.0,
           "y": 39.6,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_X"
         },
         {
           "id": "key-19",
           "x": 52.3,
           "y": 39.0,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_C"
         },
         {
           "id": "key-20",
           "x": 75.7,
           "y": 65.2,
-          "size": "lg"
+          "size": "lg",
+          "code": "KEY_SPACE"
         },
         {
           "id": "scroll-click",
           "x": 60.9,
-          "y": 42.5
+          "y": 42.5,
+          "code": "BTN_MIDDLE"
         },
         {
           "id": "scroll-up",
           "x": 60.9,
-          "y": 39.6
+          "y": 39.6,
+          "code": "REL_WHEEL+"
         },
         {
           "id": "scroll-down",
           "x": 60.9,
-          "y": 45.4
+          "y": 45.4,
+          "code": "REL_WHEEL-"
         },
         {
           "id": "d-pad-up",
           "x": 77.1,
-          "y": 48.6
+          "y": 48.6,
+          "code": "KEY_UP"
         },
         {
           "id": "d-pad-down",
           "x": 77.1,
-          "y": 56.8
+          "y": 56.8,
+          "code": "KEY_DOWN"
         },
         {
           "id": "d-pad-left",
           "x": 73.0,
-          "y": 52.7
+          "y": 52.7,
+          "code": "KEY_LEFT"
         },
         {
           "id": "d-pad-right",
           "x": 80.7,
-          "y": 52.7
+          "y": 52.7,
+          "code": "KEY_RIGHT"
         },
         {
           "id": "shift-key",
           "x": 72.0,
-          "y": 46.1
-        },
-        {
-          "id": "profile-1",
-          "x": 73.9,
-          "y": 32.3
-        },
-        {
-          "id": "profile-2",
-          "x": 73.9,
-          "y": 35.1
-        },
-        {
-          "id": "profile-3",
-          "x": 73.9,
-          "y": 37.8
+          "y": 46.1,
+          "code": "KEY_LEFTALT"
         }
       ],
       "focus": {
@@ -3999,6 +4741,184 @@
           "id": "surround-toggle",
           "x": 52,
           "y": 15
+        }
+      ]
+    },
+    {
+      "id": "xbox-controller",
+      "name": "Xbox Controller",
+      "category": "Controller",
+      "asset": "controllers/raiju-ultimate.svg",
+      "lightingZones": [],
+      "photoAspect": 1.5,
+      "focus": {
+        "x": 19,
+        "y": 20,
+        "size": 63
+      },
+      "markerScale": 0.75,
+      "buttons": [
+        "btn-a",
+        "btn-b",
+        "btn-x",
+        "btn-y",
+        "btn-lb",
+        "btn-rb",
+        "btn-lt",
+        "btn-rt",
+        "dpad-up",
+        "dpad-down",
+        "dpad-left",
+        "dpad-right",
+        "stick-left",
+        "stick-left-click",
+        "stick-right",
+        "stick-right-click",
+        "btn-view",
+        "btn-menu",
+        "btn-home",
+        "btn-share"
+      ],
+      "hotspots": [
+        {
+          "id": "btn-a",
+          "x": 65.4,
+          "y": 42.2,
+          "size": "lg",
+          "code": "BTN_A"
+        },
+        {
+          "id": "btn-b",
+          "x": 69.4,
+          "y": 37.3,
+          "size": "lg",
+          "code": "BTN_B"
+        },
+        {
+          "id": "btn-x",
+          "x": 61.5,
+          "y": 37.1,
+          "size": "lg",
+          "code": "BTN_X"
+        },
+        {
+          "id": "btn-y",
+          "x": 65.4,
+          "y": 32.0,
+          "size": "lg",
+          "code": "BTN_Y"
+        },
+        {
+          "id": "btn-lb",
+          "x": 38.0,
+          "y": 25.5,
+          "size": "lg",
+          "code": "BTN_TL"
+        },
+        {
+          "id": "btn-rb",
+          "x": 62.0,
+          "y": 25.5,
+          "size": "lg",
+          "code": "BTN_TR"
+        },
+        {
+          "id": "btn-lt",
+          "x": 32.3,
+          "y": 26.4,
+          "size": "lg",
+          "code": "ABS_Z+"
+        },
+        {
+          "id": "btn-rt",
+          "x": 67.7,
+          "y": 26.4,
+          "size": "lg",
+          "code": "ABS_RZ+"
+        },
+        {
+          "id": "dpad-up",
+          "x": 42.1,
+          "y": 45.9,
+          "size": "lg",
+          "code": "ABS_HAT0Y-"
+        },
+        {
+          "id": "dpad-down",
+          "x": 42.1,
+          "y": 54.5,
+          "size": "lg",
+          "code": "ABS_HAT0Y+"
+        },
+        {
+          "id": "dpad-left",
+          "x": 39.2,
+          "y": 50.2,
+          "size": "lg",
+          "code": "ABS_HAT0X-"
+        },
+        {
+          "id": "dpad-right",
+          "x": 45.0,
+          "y": 50.2,
+          "size": "lg",
+          "code": "ABS_HAT0X+"
+        },
+        {
+          "id": "stick-left",
+          "x": 34.7,
+          "y": 36.5,
+          "size": "lg",
+          "code": "STICK_LEFT"
+        },
+        {
+          "id": "stick-left-click",
+          "x": 34.7,
+          "y": 42.2,
+          "size": "lg",
+          "code": "BTN_THUMBL"
+        },
+        {
+          "id": "stick-right",
+          "x": 58.2,
+          "y": 46.7,
+          "size": "lg",
+          "code": "STICK_RIGHT"
+        },
+        {
+          "id": "stick-right-click",
+          "x": 58.2,
+          "y": 52.5,
+          "size": "lg",
+          "code": "BTN_THUMBR"
+        },
+        {
+          "id": "btn-view",
+          "x": 42.1,
+          "y": 30.5,
+          "size": "lg",
+          "code": "BTN_SELECT"
+        },
+        {
+          "id": "btn-menu",
+          "x": 58.2,
+          "y": 30.5,
+          "size": "lg",
+          "code": "BTN_START"
+        },
+        {
+          "id": "btn-home",
+          "x": 49.7,
+          "y": 29.5,
+          "size": "lg",
+          "code": "BTN_MODE"
+        },
+        {
+          "id": "btn-share",
+          "x": 50.0,
+          "y": 36.5,
+          "size": "lg",
+          "code": "KEY_RECORD"
         }
       ]
     },

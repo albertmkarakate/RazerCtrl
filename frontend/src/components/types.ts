@@ -7,6 +7,9 @@ export interface Hotspot {
   y: number;
   /** 'lg' draws a keycap-sized marker (room for the number and the binding); default 'sm'. */
   size?: 'lg' | 'sm';
+  /** Linux evdev code the control sends (KEY_*, BTN_*, REL_WHEEL+/-...); absent when the
+   *  device handles the control itself, so it can't be remapped. */
+  code?: string;
 }
 
 /** A square region of the artwork, in %: left, top and side length. */
@@ -26,6 +29,12 @@ export interface Device {
   hotspots: Hotspot[];
   /** Region the Customize tab zooms to (photo artwork only). */
   focus?: ViewBox;
+  /** Width / height of the photo when it isn't square (e.g. keyboards). */
+  photoAspect?: number;
+  /** The photo has a transparent background, so its edges aren't faded into the page. */
+  photoCutout?: boolean;
+  /** Marker size multiplier, for artwork with many small controls. Default 1. */
+  markerScale?: number;
 }
 
 export interface MappingConfig {

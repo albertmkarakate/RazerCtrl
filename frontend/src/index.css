@@ -87,10 +87,12 @@
   height: calc(var(--s) * 4.6cqw); min-width: calc(var(--s) * 4.6cqw);
   border-radius: calc(var(--s) * 0.8cqw); font-size: calc(var(--s) * 1.45cqw);
 }
+.hotspot-long { font-size: calc(var(--s) * 0.78cqw); padding: 0 calc(var(--s) * 0.3cqw); }
 .hotspot-num { position: absolute; top: 9%; left: 11%; font-size: .6em; opacity: .75; }
 .hotspot-glyph { font-size: 1.2em; }
 .hotspot:hover { border-color: #00ff41; color: #fff; background: rgba(0,255,65,.18); }
 .hotspot.is-bound { border-color: rgba(0,255,65,.95); background: rgba(0,60,20,.82); color: #eaffef; box-shadow: 0 0 10px rgba(0,255,65,.35); }
+.hotspot.is-fixed { border-style: dashed; border-color: rgba(255,255,255,.25); color: rgba(255,255,255,.45); }
 .hotspot.is-selected { border-color: #00ff41; background: #00ff41; color: #0d0d0d; animation: pulse 1.2s infinite; }
 @keyframes pulse { 0% { box-shadow: 0 0 2px rgba(0,255,65,.4);} 50% { box-shadow: 0 0 14px rgba(0,255,65,1);} 100% { box-shadow: 0 0 2px rgba(0,255,65,.4);} }
 

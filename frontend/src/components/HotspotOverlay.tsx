@@ -14,25 +14,40 @@ interface Props {
   bindings?: Record<string, string>;
   /** Region of the artwork the layer shows (zoom); markers are placed and sized relative to it. */
   view?: ViewBox;
+  /** Draw controls without an evdev code (handled by the device itself) as fixed. */
+  markFixed?: boolean;
+  /** Marker size multiplier (see Device.markerScale). */
+  markerScale?: number;
 }
 
-export function HotspotOverlay({ hotspots, selectedButton, onSelect, bindings = {}, view = FULL_VIEW }: Props) {
+export function HotspotOverlay({
+  hotspots,
+  selectedButton,
+  onSelect,
+  bindings = {},
+  view = FULL_VIEW,
+  markFixed = false,
+  markerScale = 1,
+}: Props) {
   const scale = 100 / view.size;
   return (
     <div className="hotspot-layer">
       {hotspots.map((spot) => {
-        const label = hotspotLabel(spot.id);
+        const label = hotspotLabel(spot.id, spot.code);
+        const fixed = markFixed && !spot.code;
         const glyph = bindingGlyph(bindings[spot.id]);
         const lg = spot.size === 'lg';
         const style = {
           left: `${(spot.x - view.x) * scale}%`,
           top: `${(spot.y - view.y) * scale}%`,
-          '--s': scale,
+          '--s': scale * markerScale,
         } as CSSProperties;
         const classes = [
           'hotspot',
           lg ? 'hotspot-lg' : '',
+          !lg && !glyph && [...label].length > 3 ? 'hotspot-long' : '',
           glyph ? 'is-bound' : '',
+          fixed ? 'is-fixed' : '',
           selectedButton === spot.id ? 'is-selected' : '',
         ].join(' ');
         return (
@@ -41,7 +56,11 @@ export function HotspotOverlay({ hotspots, selectedButton, onSelect, bindings = 
             className={classes}
             style={style}
             onClick={() => onSelect(spot.id)}
-            title={`${formatButtonId(spot.id)} → ${bindingLabel(bindings[spot.id])}`}
+            title={
+              fixed
+                ? `${formatButtonId(spot.id)} (handled by the device)`
+                : `${formatButtonId(spot.id)} → ${bindingLabel(bindings[spot.id])}`
+            }
           >
             {glyph ? (
               <>

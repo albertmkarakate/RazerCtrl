@@ -1,12 +1,18 @@
 import asyncio
 import logging
 import os
+from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from typing import List, Optional
+from typing import Dict, Optional
 
+from . import input_devices
 from .openrazer_stub import OpenRazerService as MockOpenRazerService
+from .remapper import RemapManager
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -23,11 +29,6 @@ except Exception as e:
     OpenRazerService = MockOpenRazerService
 
 try:
-    from .inputremapper_service import InputRemapperService
-except Exception:
-    from .openrazer_stub import InputRemapperService
-
-try:
     from .profile_store import ProfileStore
 except Exception:
     from .openrazer_stub import ProfileStore
@@ -37,11 +38,25 @@ try:
 except Exception:
     from .openrazer_stub import MacroRecorder
 
-app = FastAPI(title="RazerCtrl API")
+# Remapping changes what real keyboards and mice send, so it is off in forced mock mode.
+REMAP_ENABLED = not FORCE_MOCK and input_devices.available()
+remap_manager = RemapManager()
 
+
+@asynccontextmanager
+async def lifespan(_app):
+    if REMAP_ENABLED:
+        remap_manager.start()
+    yield
+    remap_manager.shutdown()
+
+
+app = FastAPI(title="RazerCtrl API", lifespan=lifespan)
+
+# Only pages served from this machine may call the API: it can remap the keyboard.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?",
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -55,7 +70,6 @@ except Exception as e:
 BACKEND_MODE = "mock" if isinstance(razer_service, MockOpenRazerService) else "openrazer"
 logger.info("Device backend: %s", BACKEND_MODE)
 
-remap_service = InputRemapperService()
 profile_store = ProfileStore()
 macro_recorder: Optional[MacroRecorder] = None
 macro_recording_task: Optional[asyncio.Task] = None
@@ -83,10 +97,9 @@ class BrightnessRequest(BaseModel):
     brightness: int
 
 
-class RemapRequest(BaseModel):
-    device_name: str
-    preset_name: str
-    mappings: List[dict]
+class RemapUpdate(BaseModel):
+    enabled: bool
+    bindings: Dict[str, str]
 
 
 class ProfileRequest(BaseModel):
@@ -124,10 +137,21 @@ async def set_color_simple(color_name: str):
     return {"status": "success", "color": color_name, "results": results}
 
 
+def _input_devices():
+    """Connected non-Razer devices the app knows (none in forced mock mode)."""
+    if FORCE_MOCK:
+        return []
+    try:
+        return input_devices.list_devices()
+    except Exception as e:
+        logger.warning(f"Input device scan failed: {e}")
+        return []
+
+
 @app.get("/api/devices")
 async def get_devices():
     try:
-        return razer_service.get_devices()
+        devices = razer_service.get_devices()
     except RuntimeError as e:
         logger.warning(f"Device fetch failed: {e}")
         raise HTTPException(status_code=503, detail=str(e))
@@ -135,11 +159,27 @@ async def get_devices():
         logger.error(f"Unexpected error fetching devices: {e}")
         raise HTTPException(status_code=500, detail="Internal server error")
 
+    present = input_devices.present_ids() if REMAP_ENABLED and BACKEND_MODE != "mock" else {}
+    for dev in devices:
+        try:
+            ids = input_devices.parse_vid_pid(dev.get("vid_pid") or "")
+        except ValueError:
+            ids = None
+        dev["capabilities"]["has_remap"] = ids in present
+        dev["remap_id"] = dev.get("vid_pid")
+    extra = _input_devices()
+    for dev in extra:
+        dev["capabilities"]["has_remap"] = REMAP_ENABLED
+    return devices + extra
+
 
 @app.get("/api/device/{serial}")
 async def get_device(serial: str):
     try:
-        state = razer_service.get_device_state(serial)
+        if serial.startswith("input:"):
+            state = None if FORCE_MOCK else input_devices.get_device_state(serial)
+        else:
+            state = razer_service.get_device_state(serial)
         if not state:
             raise HTTPException(status_code=404, detail="Device not found")
         return state
@@ -203,37 +243,35 @@ async def set_performance(request: PerformanceRequest):
     )
 
 
-@app.get("/api/remap/{device_name}")
-async def list_presets(device_name: str):
+def _remap_key(remap_id: str) -> str:
+    if not REMAP_ENABLED:
+        raise HTTPException(
+            status_code=503,
+            detail="Remapping is unavailable (mock mode, or python-evdev is not installed)",
+        )
+    remap_id = remap_id.lower()
     try:
-        return remap_service.list_presets(device_name)
-    except Exception as e:
-        logger.error(f"Error listing presets for {device_name}: {e}")
-        raise HTTPException(status_code=500, detail="Failed to list presets")
+        input_devices.check_key(remap_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Unknown device: expected a remap_id")
+    return remap_id
 
 
-@app.post("/api/remap")
-async def save_preset(request: RemapRequest):
+# Plain (non-async) handlers: FastAPI runs them in a worker thread, so starting a
+# remap (which waits for held keys to be released) never blocks other requests.
+@app.get("/api/remap/{remap_id}")
+def get_remap(remap_id: str):
+    return remap_manager.state(_remap_key(remap_id))
+
+
+@app.put("/api/remap/{remap_id}")
+def put_remap(remap_id: str, request: RemapUpdate):
+    key = _remap_key(remap_id)
     try:
-        if remap_service.save_preset(request.device_name, request.preset_name, request.mappings):
-            remap_service.start_injection(request.device_name, request.preset_name)
-            return {"status": "success"}
-        raise HTTPException(status_code=500, detail="Failed to save preset")
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error saving preset: {e}")
-        raise HTTPException(status_code=500, detail="Internal server error")
-
-
-@app.post("/api/remap/stop")
-async def stop_remap(device_name: str):
-    try:
-        remap_service.stop_injection(device_name)
-        return {"status": "success"}
-    except Exception as e:
-        logger.error(f"Error stopping remap: {e}")
-        raise HTTPException(status_code=500, detail="Internal server error")
+        return remap_manager.update(key, request.enabled, request.bindings)
+    except OSError as e:
+        logger.error(f"Saving remap for {key} failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Could not save the remap: {e}")
 
 
 @app.get("/api/profiles")
@@ -356,3 +394,30 @@ async def play_macro(device_path: str = "/dev/input/event0"):
     except Exception as e:
         logger.error(f"Error playing macro: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# The built UI (`npm run build`), served from the same address as the API so one process runs
+# the whole app. Registered last: every /api and /ws route above takes precedence.
+FRONTEND_DIST = Path(
+    os.environ.get(
+        "RAZERCTRL_FRONTEND_DIST", Path(__file__).resolve().parents[2] / "frontend" / "dist"
+    )
+).resolve()
+
+if (FRONTEND_DIST / "index.html").is_file():
+    if (FRONTEND_DIST / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    async def frontend(path: str):
+        if path.startswith(("api/", "ws/")):
+            raise HTTPException(status_code=404, detail="Not found")
+        file = (FRONTEND_DIST / path).resolve()
+        if path and file.is_file() and file.is_relative_to(FRONTEND_DIST):
+            return FileResponse(file)
+        # Any other path is a page of the single-page app.
+        return FileResponse(FRONTEND_DIST / "index.html", headers={"Cache-Control": "no-cache"})
+
+    logger.info("Serving the UI from %s", FRONTEND_DIST)
+else:
+    logger.info("No built UI at %s - run `npm run build` to serve it from here", FRONTEND_DIST)

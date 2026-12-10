@@ -31,6 +31,8 @@ export function DeviceViewport({ device, fallbackName, activeTab, selectedHotspo
   const focus = customizing && photo ? device?.focus : undefined;
   const view = focus && zoomed ? focus : FULL_VIEW;
   const scale = 100 / view.size;
+  const aspect = device?.photoAspect ?? 1;
+  const wide = !!photo && aspect > 1.5;
 
   const hotspots = customizing && device && (
     <HotspotOverlay
@@ -39,11 +41,13 @@ export function DeviceViewport({ device, fallbackName, activeTab, selectedHotspo
       onSelect={(id) => onSelectHotspot(selectedHotspot === id ? null : id)}
       bindings={bindings}
       view={view}
+      markFixed={device.hotspots.some((h) => h.code)}
+      markerScale={device.markerScale}
     />
   );
 
   return (
-    <div className="flex-1 flex items-center justify-center p-12 relative">
+    <div className={`flex-1 flex items-center justify-center relative ${wide ? 'p-6' : 'p-12'}`}>
       {focus && (
         <button
           onClick={() => setZoomed((z) => !z)}
@@ -55,14 +59,14 @@ export function DeviceViewport({ device, fallbackName, activeTab, selectedHotspo
         </button>
       )}
       <div
-        className={`relative w-full max-w-3xl flex items-center justify-center ${photo ? 'h-full' : 'aspect-video'}`}
+        className={`relative w-full flex items-center justify-center ${wide ? '' : 'max-w-3xl'} ${photo ? 'h-full' : 'aspect-video'}`}
       >
         {photo ? (
           // Size container: the render takes the largest square that fits. The square shows `view`
           // (the whole photo, or the zoomed region), and the hotspots are placed in the same square.
           <div className="absolute inset-0 flex items-center justify-center [container-type:size]">
-            <div className="relative" style={{ width: 'min(100cqw, 100cqh)', aspectRatio: '1 / 1' }}>
-              <div className="absolute inset-0 overflow-hidden" style={featherStyle}>
+            <div className="relative" style={{ width: `min(100cqw, ${100 * aspect}cqh)`, aspectRatio: `${aspect} / 1` }}>
+              <div className="absolute inset-0 overflow-hidden" style={device?.photoCutout ? undefined : featherStyle}>
                 <img
                   src={photo}
                   alt={name}

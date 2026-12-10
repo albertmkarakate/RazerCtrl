@@ -22,7 +22,7 @@
     },
     {
       "name": "Gamepad / Controller",
-      "functions": ["Gamepad Button A", "Gamepad Button B", "Gamepad Button X", "Gamepad Button Y", "Gamepad Button LB", "Gamepad Button RB", "Gamepad Button LT", "Gamepad Button RT", "Gamepad Button LS", "Gamepad Button RS", "Gamepad Button Start", "Gamepad Button Select", "Left Stick X Axis", "Left Stick Y Axis", "Right Stick X Axis", "Right Stick Y Axis", "D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right", "Analog Trigger Axis"]
+      "functions": ["Gamepad Button A", "Gamepad Button B", "Gamepad Button X", "Gamepad Button Y", "Gamepad Button LB", "Gamepad Button RB", "Gamepad Button LT", "Gamepad Button RT", "Gamepad Button LS", "Gamepad Button RS", "Gamepad Button Start", "Gamepad Button Select", "Gamepad Button Guide", "D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right"]
     },
     {
       "name": "Accessibility & Toggles",

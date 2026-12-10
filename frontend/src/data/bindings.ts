@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   AppWindow,
+  ArrowDownUp,
   Ban,
   Camera,
   ChevronsDown,
@@ -18,6 +19,7 @@ import {
   LayoutGrid,
   Lightbulb,
   ListVideo,
+  MousePointer2,
   Palette,
   PanelsTopLeft,
   Play,
@@ -134,6 +136,8 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   'Game Mode Toggle': Gamepad2,
   'Hyper-Shift': Zap,
   'No Action': Ban,
+  'Stick: Mouse Pointer': MousePointer2,
+  'Stick: Scroll': ArrowDownUp,
 };
 
 const ACTION_TEXT: Record<string, string> = {
@@ -150,16 +154,14 @@ const ACTION_TEXT: Record<string, string> = {
   'Num Lock Toggle': 'NumLk',
   'Scroll Lock Toggle': 'ScrLk',
   'Gamepad Button Start': 'Start',
-  'Gamepad Button Select': 'Sel',
-  'Left Stick X Axis': 'LSX',
-  'Left Stick Y Axis': 'LSY',
-  'Right Stick X Axis': 'RSX',
-  'Right Stick Y Axis': 'RSY',
+  'Gamepad Button Select': 'View',
+  'Gamepad Button Guide': 'Home',
   'D-Pad Up': 'D↑',
   'D-Pad Down': 'D↓',
   'D-Pad Left': 'D←',
   'D-Pad Right': 'D→',
-  'Analog Trigger Axis': 'Trig',
+  'Stick: WASD Keys': 'WASD',
+  'Stick: Arrow Keys': '←↑→',
 };
 
 function actionGlyph(name: string): Glyph {
@@ -203,6 +205,12 @@ const CATEGORY_SHORT: Record<string, string> = {
   'Accessibility & Toggles': 'Other',
 };
 
+/** What a controller stick can do instead of moving the game's stick (see remapper.STICK_MODES). */
+export const STICK_MODES = ['Stick: Mouse Pointer', 'Stick: Scroll', 'Stick: WASD Keys', 'Stick: Arrow Keys'];
+
+/** Sticks are bound to a stick mode, not to keys or actions. */
+export const isStickCode = (code: string | undefined) => !!code?.startsWith('STICK_');
+
 /** Action categories for the picker (keyboard keys come from keys.ts instead). */
 export const ACTION_CATEGORIES = functionsData.categories.map((c: { name: string; functions: string[] }) => ({
   name: CATEGORY_SHORT[c.name] ?? c.name,
@@ -233,6 +241,22 @@ const HOTSPOT_LABELS: Record<string, string> = {
   'dpi-down': 'D−',
   'dpi-cycle': 'DC',
   'profile-cycle': 'PC',
+  'macro-record': 'Rec',
+  'media-mute': 'Mute',
+  'media-prev': '⏮',
+  'media-play-pause': '⏯',
+  'media-next': '⏭',
+  'volume-up': 'V+',
+  'volume-down': 'V−',
+  // Controller
+  'stick-left': 'LS',
+  'stick-right': 'RS',
+  'stick-left-click': 'L3',
+  'stick-right-click': 'R3',
+  'btn-view': '⧉',
+  'btn-menu': '☰',
+  'btn-home': '⌂',
+  'btn-share': '⇪',
 };
 
 function initials(text: string): string {
@@ -245,8 +269,11 @@ function initials(text: string): string {
     .toUpperCase();
 }
 
-/** Short label drawn on a control's marker: `key-07` → `07`, `profile-2` → `P2`, `d-pad-up` → `↑`. */
-export function hotspotLabel(id: string): string {
+/**
+ * Short label drawn on a control's marker: `key-07` → `07`, `profile-2` → `P2`, `d-pad-up` → `↑`;
+ * keyboard keys show their keycap (`KEY_BACKSPACE` → `⌫`).
+ */
+export function hotspotLabel(id: string, code?: string): string {
   if (HOTSPOT_LABELS[id]) return HOTSPOT_LABELS[id];
   let m = id.match(/^key-(\d+)$/);
   if (m) return m[1].padStart(2, '0');
@@ -256,6 +283,8 @@ export function hotspotLabel(id: string): string {
   if (m) return `${m[1] === 'top' ? 'T' : 'S'}${m[2]}`;
   m = id.match(/^btn-(\w+)$/);
   if (m) return m[1].toUpperCase();
+  const key = code ? keyByEvdev(code) : undefined;
+  if (key) return key.cap;
   if (id.length <= 3) return id.toUpperCase();
   return initials(id);
 }

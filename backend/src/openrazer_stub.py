@@ -127,20 +127,6 @@ class OpenRazerService:
         return True
 
 
-class InputRemapperService:
-    def list_presets(self, device_name):
-        return []
-
-    def save_preset(self, device_name, preset_name, mappings):
-        return True
-
-    def start_injection(self, device_name, preset_name):
-        pass
-
-    def stop_injection(self, device_name):
-        pass
-
-
 class ProfileStore:
     def __init__(self):
         self._profiles = {}

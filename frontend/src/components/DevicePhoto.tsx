@@ -16,17 +16,19 @@ interface Props {
   src: string;
   alt: string;
   className?: string;
+  /** Transparent-background render: show it as is instead of feathering its edges. */
+  cutout?: boolean;
 }
 
-/** A square device render with feathered edges. Give it a square box (e.g. w-full h-full in one). */
-export function DevicePhoto({ src, alt, className = '' }: Props) {
+/** A device render, feathered unless it is a cutout. Give it a box (e.g. w-full h-full in one). */
+export function DevicePhoto({ src, alt, className = '', cutout = false }: Props) {
   return (
     <img
       src={src}
       alt={alt}
       draggable={false}
       className={`object-contain select-none ${className}`}
-      style={featherStyle}
+      style={cutout ? undefined : featherStyle}
     />
   );
 }

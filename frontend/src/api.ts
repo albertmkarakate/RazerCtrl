@@ -12,6 +12,8 @@ export interface DeviceCapabilities {
   poll_rates: number[];
   effects: string[];
   zones: string[];
+  /** The backend can remap this device's keys and buttons. */
+  has_remap?: boolean;
 }
 
 export interface Device {
@@ -21,6 +23,24 @@ export interface Device {
   vid_pid: string;
   firmware: string | null;
   capabilities: DeviceCapabilities;
+  /** "USB" / "Bluetooth" for non-Razer input devices. */
+  connection?: string;
+  /** Catalog entry for non-Razer devices (their names don't match the catalog). */
+  catalog_id?: string;
+  /** Key for /api/remap: the USB ID, or the catalog id for devices with several IDs. */
+  remap_id?: string;
+}
+
+export interface RemapState {
+  remap_id: string;
+  available: boolean;
+  enabled: boolean;
+  /** evdev source code -> binding ("key:KEY_A+KEY_B" or an action name). */
+  bindings: Record<string, string>;
+  active: boolean;
+  error: string | null;
+  /** Bound controls that won't change, with the reason. */
+  not_applied: Record<string, string>;
 }
 
 export interface DeviceState {
@@ -70,6 +90,15 @@ export const api = {
   health: () => request<Health>('/health'),
 
   getDevices: () => request<Device[]>('/devices'),
+
+  getRemap: (remapId: string) => request<RemapState>(`/remap/${encodeURIComponent(remapId)}`),
+
+  putRemap: (remapId: string, data: { enabled: boolean; bindings: Record<string, string> }) =>
+    request<RemapState>(`/remap/${encodeURIComponent(remapId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }),
 
   getDeviceState: (serial: string) => request<DeviceState>(`/device/${encodeURIComponent(serial)}`),
 

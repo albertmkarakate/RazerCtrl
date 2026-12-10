@@ -5,10 +5,12 @@ import { COMBO_MODIFIERS, KEYS, KEY_GROUPS, keyByCode, type KeyDef } from '../da
 import {
   ACTION_CATEGORIES,
   PASSTHROUGH,
+  STICK_MODES,
   bindingGlyph,
   bindingLabel,
   hotspotLabel,
   isBound,
+  isStickCode,
   keysBinding,
 } from '../data/bindings';
 import { formatButtonId } from '../data/catalog';
@@ -27,10 +29,17 @@ interface Props {
   buttonId: string | null;
   binding: string | undefined;
   onChange: (binding: string) => void;
+  /** evdev code of the selected control, for its keycap label. */
+  code?: string;
+  /** Shown under the control, e.g. why its binding won't reach the device. */
+  note?: string;
 }
 
-/** Choose what a control does: a captured key press, any keyboard key or combo, or an action. */
-export function BindingPicker({ buttonId, binding, onChange }: Props) {
+/**
+ * Choose what a control does: a captured key press, any keyboard key or combo, or an action.
+ * A controller stick instead gets a stick mode (mouse pointer, scroll, WASD, arrow keys).
+ */
+export function BindingPicker({ buttonId, binding, onChange, code, note }: Props) {
   const [category, setCategory] = useState(KEYBOARD);
   const [query, setQuery] = useState('');
   const [mods, setMods] = useState<string[]>([]);
@@ -153,13 +162,66 @@ export function BindingPicker({ buttonId, binding, onChange }: Props) {
     </div>
   );
 
+  const stick = isStickCode(code);
+
+  if (stick) {
+    const options = [PASSTHROUGH, ...STICK_MODES];
+    return (
+      <div className="space-y-4">
+        <div className="glass-card p-4 space-y-3">
+          <div className="flex items-center gap-3">
+            <span className="min-w-8 h-8 px-1.5 rounded-md border border-acid/50 bg-charcoal flex items-center justify-center font-mono text-xs font-bold text-white/80">
+              {hotspotLabel(buttonId, code)}
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-bold uppercase tracking-wider truncate">{formatButtonId(buttonId)}</div>
+              <div className="text-[11px] text-white/40 truncate">
+                {isBound(binding) ? bindingLabel(binding).replace(/^Stick: /, '') : 'Default (moves the stick in games)'}
+              </div>
+            </div>
+          </div>
+          <p className="text-[10px] leading-relaxed text-white/40">
+            With a mode on, the stick drives the mouse or keys instead, and games stop seeing it move.
+          </p>
+          {note && (
+            <p className="text-[10px] leading-relaxed text-amber-200/80 bg-amber-500/10 border border-amber-500/20 rounded-md px-2.5 py-2">
+              {note}
+            </p>
+          )}
+        </div>
+        <div className="space-y-1">
+          {options.map((o) => {
+            const selected = o === PASSTHROUGH ? !isBound(binding) : binding === o;
+            const g = o === PASSTHROUGH ? null : bindingGlyph(o);
+            return (
+              <button
+                key={o}
+                onClick={() => onChange(o)}
+                className={`w-full flex items-center gap-3 px-3 py-2 rounded-md border text-left text-[11px] font-bold transition-colors ${
+                  selected
+                    ? 'bg-acid/10 border-acid/40 text-acid'
+                    : 'bg-surface border-border text-white/60 hover:border-white/20 hover:text-white'
+                }`}
+              >
+                <span className="w-8 shrink-0 flex justify-center font-mono text-[10px] text-acid/80">
+                  {g && <Glyph glyph={g} />}
+                </span>
+                <span className="truncate">{o === PASSTHROUGH ? 'Default (game stick)' : o.replace(/^Stick: /, '')}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       {/* Selected control */}
       <div className="glass-card p-4 space-y-3">
         <div className="flex items-center gap-3">
           <span className="min-w-8 h-8 px-1.5 rounded-md border border-acid/50 bg-charcoal flex items-center justify-center font-mono text-xs font-bold text-white/80">
-            {hotspotLabel(buttonId)}
+            {hotspotLabel(buttonId, code)}
           </span>
           <div className="min-w-0">
             <div className="text-xs font-bold uppercase tracking-wider truncate">{formatButtonId(buttonId)}</div>
@@ -193,6 +255,11 @@ export function BindingPicker({ buttonId, binding, onChange }: Props) {
           <Keyboard className="w-3.5 h-3.5" />
           {capturing ? 'Press a key or combo… (Esc cancels)' : 'Press a key…'}
         </button>
+        {note && (
+          <p className="text-[10px] leading-relaxed text-amber-200/80 bg-amber-500/10 border border-amber-500/20 rounded-md px-2.5 py-2">
+            {note}
+          </p>
+        )}
       </div>
 
       {/* Search */}

@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { api, type Device, type DeviceState, type Health } from './api';
+import { api, type Device, type DeviceState, type Health, type RemapState } from './api';
 import { 
   LayoutDashboard, 
   MousePointer2, 
@@ -23,6 +23,7 @@ import {
   Volume2,
   Mic2,
   Activity,
+  Gamepad,
   Gamepad2,
   Plus,
   ChevronDown,
@@ -52,6 +53,7 @@ import { DeviceViewport } from './components/DeviceViewport';
 import { DevicePhoto } from './components/DevicePhoto';
 import { BindingPicker } from './components/BindingPicker';
 import { Glyph } from './components/Glyph';
+import type { Hotspot } from './components/types';
 
 // --- Types ---
 type ViewType =
@@ -59,6 +61,7 @@ type ViewType =
   | 'Mouse'
   | 'Keyboard'
   | 'Keypad'
+  | 'Controller'
   | 'Headset'
   | 'Audio'
   | 'System'
@@ -148,10 +151,10 @@ const SidebarItem = ({ icon: Icon, label, active, onClick, badge }: any) => (
 
 // --- Views ---
 
-const DeviceArt = ({ name, className = '' }: { name: string; className?: string }) => {
-  const entry = findCatalogEntry(name);
+const DeviceArt = ({ name, catalogId, className = '' }: { name: string; catalogId?: string | null; className?: string }) => {
+  const entry = (catalogId && catalog.find((d) => d.id === catalogId)) || findCatalogEntry(name);
   const photo = photoFor(entry?.id);
-  if (photo) return <DevicePhoto src={photo} alt={name} className={className} />;
+  if (photo) return <DevicePhoto src={photo} alt={name} className={className} cutout={entry?.photoCutout} />;
   const svg = svgFor(entry?.asset);
   if (!svg) {
     return (
@@ -223,6 +226,7 @@ const DashboardView = ({
                 <div className="aspect-square relative mb-6 overflow-hidden rounded-lg bg-charcoal/50 border border-white/5 p-4">
                   <DeviceArt
                     name={device.name}
+                    catalogId={device.catalog_id}
                     className="w-full h-full group-hover:scale-105 transition-transform duration-700"
                   />
                 </div>
@@ -231,7 +235,7 @@ const DashboardView = ({
                 </h3>
                 <div className="flex items-center gap-2 mt-2 text-[10px] font-bold text-white/20 uppercase tracking-widest">
                   <Cpu size={10} />
-                  USB {device.vid_pid}
+                  {device.connection ?? 'USB'} {device.vid_pid}
                   {device.firmware ? ` · FW ${device.firmware}` : ''}
                 </div>
               </GlassCard>
@@ -1288,7 +1292,95 @@ function useDeviceBindings(deviceId: string | undefined) {
       return { key: prev.key, map };
     });
   }, []);
-  return [current.map, setBinding] as const;
+  const replaceBindings = useCallback((fn: (map: Record<string, string>) => Record<string, string>) => {
+    setState((prev) => ({ key: prev.key, map: fn(prev.map) }));
+  }, []);
+  return [current.map, setBinding, replaceBindings] as const;
+}
+
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/**
+ * Keep a device's bindings in step with the backend remapper. Bindings are keyed by hotspot id
+ * here and by the evdev code the control sends on the backend; controls without a code stay local.
+ */
+function useDeviceRemap(
+  remapId: string | null,
+  hotspots: Hotspot[] | undefined,
+  replaceBindings: (fn: (map: Record<string, string>) => Record<string, string>) => void,
+  poll: boolean,
+) {
+  const [state, setState] = useState<RemapState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const codes = useMemo<Record<string, string>>(
+    () => Object.fromEntries((hotspots ?? []).filter((h) => h.code).map((h) => [h.id, h.code as string])),
+    [hotspots],
+  );
+  const toCodes = (map: Record<string, string>) =>
+    Object.fromEntries(
+      Object.entries(map)
+        .filter(([id, b]) => codes[id] && isBound(b))
+        .map(([id, b]) => [codes[id], b]),
+    );
+
+  // Load the saved remap; when the backend has bindings they replace this browser's copy.
+  useEffect(() => {
+    setState(null);
+    setError(null);
+    if (!remapId) return;
+    let cancelled = false;
+    api
+      .getRemap(remapId)
+      .then((s) => {
+        if (cancelled) return;
+        setState(s);
+        if (!Object.keys(s.bindings).length) return;
+        replaceBindings((map) => {
+          const next: Record<string, string> = Object.fromEntries(
+            Object.entries(map).filter(([id]) => !codes[id]),
+          );
+          for (const id of Object.keys(codes)) {
+            const binding = s.bindings[codes[id]];
+            if (binding) next[id] = binding;
+          }
+          return next;
+        });
+      })
+      .catch((e) => !cancelled && setError(errorText(e)));
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [remapId, codes]);
+
+  // While Customize is open, follow changes made elsewhere (panic combo, unplugging).
+  useEffect(() => {
+    if (!remapId || !poll) return;
+    const t = setInterval(() => {
+      api.getRemap(remapId).then(setState, () => {});
+    }, 3000);
+    return () => clearInterval(t);
+  }, [remapId, poll]);
+
+  const save = (enabled: boolean, map: Record<string, string>) => {
+    if (!remapId) return Promise.resolve();
+    return api
+      .putRemap(remapId, { enabled, bindings: toCodes(map) })
+      .then((s) => {
+        setState(s);
+        setError(null);
+      })
+      .catch((e) => setError(errorText(e)));
+  };
+  const pushBindings = useDebounced((map: Record<string, string>) => {
+    if (state) save(state.enabled, map);
+  }, 350);
+  const setEnabled = (enabled: boolean, map: Record<string, string>) => {
+    setBusy(true);
+    save(enabled, map).finally(() => setBusy(false));
+  };
+  return { state, error, busy, codes, pushBindings, setEnabled };
 }
 
 /** Debounce a callback (always calls the latest version of fn). */
@@ -1305,6 +1397,78 @@ function useDebounced<A extends unknown[]>(fn: (...args: A) => void, delay: numb
     [delay],
   );
 }
+
+/** "Apply to device" switch and what the remapper is doing. */
+const RemapStatus = ({
+  state,
+  error,
+  busy,
+  applied,
+  onToggle,
+  controller = false,
+}: {
+  state: RemapState | null;
+  error: string | null;
+  busy: boolean;
+  applied: number;
+  onToggle: (enabled: boolean) => void;
+  /** Show the controller's panic combo instead of the keyboard's. */
+  controller?: boolean;
+}) => {
+  const enabled = !!state?.enabled;
+  const skipped = state ? Object.keys(state.not_applied).length : 0;
+  const status = !state
+    ? (error ?? 'Loading…')
+    : state.active
+      ? `Active · ${applied} binding${applied === 1 ? '' : 's'} on the device`
+      : enabled
+        ? (state.error ?? (applied ? 'Starting…' : 'No bindings to apply yet'))
+        : 'Off · the device works as normal';
+  return (
+    <div className="glass-card p-4 space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-xs font-bold uppercase tracking-wider">Apply to device</div>
+          <div
+            className={`text-[10px] leading-snug mt-0.5 ${
+              state?.active ? 'text-acid' : state?.error || (!state && error) ? 'text-red-300' : 'text-white/40'
+            }`}
+          >
+            {status}
+          </div>
+        </div>
+        <button
+          role="switch"
+          aria-checked={enabled}
+          title={enabled ? 'Stop remapping this device' : 'Send these bindings to the device'}
+          disabled={!state || busy}
+          onClick={() => onToggle(!enabled)}
+          className={`relative w-10 h-5 shrink-0 rounded-full border transition-colors disabled:opacity-40 ${
+            enabled ? 'bg-acid/30 border-acid' : 'bg-surface border-border'
+          }`}
+        >
+          <span
+            className={`absolute top-0.5 w-3.5 h-3.5 rounded-full transition-all ${
+              enabled ? 'left-5 bg-acid' : 'left-0.5 bg-white/40'
+            }`}
+          />
+        </button>
+      </div>
+      {state && error && <p className="text-[10px] text-red-300 leading-relaxed">{error}</p>}
+      {skipped > 0 && (
+        <p className="text-[10px] text-amber-200/70 leading-relaxed">
+          {skipped} bound control{skipped === 1 ? '' : 's'} won't change (select one to see why).
+        </p>
+      )}
+      <p className="text-[10px] text-white/30 leading-relaxed">
+        Saved on this computer and kept after restarts.{' '}
+        {controller
+          ? 'Press View + Menu + Home together on a remapped controller to turn all remapping off. Rumble is off while it is remapped.'
+          : 'Left Ctrl + Left Alt + Backspace on a remapped keyboard turns all remapping off.'}
+      </p>
+    </div>
+  );
+};
 
 const DeviceView = ({
   type,
@@ -1326,7 +1490,7 @@ const DeviceView = ({
   const [selectedIdx, setSelectedIdx] = useState(0);
   const live = connected.length ? connected[Math.min(selectedIdx, connected.length - 1)] : null;
   const catalogEntry = live
-    ? findCatalogEntry(live.name)
+    ? (catalog.find((d) => d.id === live.catalog_id) ?? findCatalogEntry(live.name))
     : previews[Math.min(selectedIdx, Math.max(previews.length - 1, 0))];
   const caps = live?.capabilities;
   const hasPerformance = !!caps && (caps.has_dpi || caps.has_poll_rate);
@@ -1346,7 +1510,24 @@ const DeviceView = ({
   const [zone, setZone] = useState('matrix');
   const [direction, setDirection] = useState<'left' | 'right'>('right');
   const [selectedHotspot, setSelectedHotspot] = useState<string | null>(null);
-  const [remaps, setBinding] = useDeviceBindings(catalogEntry?.id);
+  const [remaps, setBinding, replaceBindings] = useDeviceBindings(catalogEntry?.id);
+  const remapId = live?.capabilities.has_remap ? (live.remap_id ?? null) : null;
+  const remap = useDeviceRemap(remapId, catalogEntry?.hotspots, replaceBindings, activeSubTab === 'Customize');
+  const changeBinding = (id: string, binding: string) => {
+    const next = { ...remaps };
+    if (isBound(binding)) next[id] = binding;
+    else delete next[id];
+    setBinding(id, binding);
+    remap.pushBindings(next);
+  };
+  const selectedSpot = catalogEntry?.hotspots.find((h) => h.id === selectedHotspot);
+  const pickerNote = !selectedSpot || !remapId
+    ? undefined
+    : selectedSpot.id === 'left-click'
+      ? "Left click can't be remapped, so a mistake can't leave you without a click."
+      : !selectedSpot.code
+        ? `The ${live?.name} handles this control itself, so it can't be remapped from here.`
+        : remap.state?.not_applied[selectedSpot.code];
 
   const liveId = live?.id;
 
@@ -1374,11 +1555,19 @@ const DeviceView = ({
     };
   }, [liveId]);
 
-  // Devices without DPI/polling (e.g. keypads) open on the Lighting tab.
+  // Devices without DPI/polling (e.g. keypads) open on the Lighting tab, and devices without
+  // lighting either (e.g. controllers) open on Customize.
+  const hasLighting = !!caps?.has_lighting;
+  const isController = type.toLowerCase() === 'controller';
   useEffect(() => {
-    if (live && !hasPerformance) setActiveSubTab((tab) => (tab === 'Performance' ? 'Lighting' : tab));
+    if (live && !hasPerformance) {
+      const first = hasLighting ? 'Lighting' : 'Customize';
+      setActiveSubTab((tab) => (tab === 'Performance' || (tab === 'Lighting' && !hasLighting) ? first : tab));
+    } else if (!live && isController) {
+      setActiveSubTab('Customize');
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [liveId, hasPerformance]);
+  }, [liveId, hasPerformance, hasLighting, isController]);
 
   useEffect(() => {
     if (!notice) return;
@@ -1451,13 +1640,21 @@ const DeviceView = ({
       <div className="text-xs font-bold uppercase tracking-widest">No {type.toLowerCase()} connected</div>
       <p className="text-[11px] text-white/40 leading-relaxed">
         {devicesError ??
-          `Connect a Razer ${type.toLowerCase()} supported by OpenRazer to configure it. You're viewing a preview.`}
+          (isController
+            ? "Connect an Xbox-style controller (USB or Bluetooth) to remap it. You're viewing a preview."
+            : `Connect a Razer ${type.toLowerCase()} supported by OpenRazer to configure it. You're viewing a preview.`)}
       </p>
     </div>
   );
 
   const unsupported = (what: string) => (
-    <p className="text-[11px] text-white/30 leading-relaxed">{live?.name} has no {what} settings.</p>
+    <p className="text-[11px] text-white/30 leading-relaxed">
+      {what === 'lighting' && live?.connection && live.type === 'keyboard'
+        ? `The ${live.name}'s lighting is set on the keyboard itself (Fn shortcuts); Linux can't change it.`
+        : what === 'lighting' && live?.connection
+          ? `The ${live.name}'s lighting can't be changed from Linux. Remap its controls on the Customize tab.`
+          : `${live?.name} has no ${what} settings.`}
+    </p>
   );
 
   return (
@@ -1690,7 +1887,7 @@ const DeviceView = ({
                                   bound ? 'border-acid/60 bg-acid/10 text-acid' : 'border-white/15 text-white/50'
                                 }`}
                               >
-                                {hotspotLabel(h.id)}
+                                {hotspotLabel(h.id, h.code)}
                               </span>
                               <span className="truncate">{formatButtonId(h.id)}</span>
                               {bound && (
@@ -1775,29 +1972,52 @@ const DeviceView = ({
             <div className="text-[10px] font-bold uppercase tracking-widest text-white/40 px-1">
               {catalogEntry.name}
             </div>
+            {remapId && (
+              <RemapStatus
+                state={remap.state}
+                error={remap.error}
+                busy={remap.busy}
+                applied={Object.keys(remaps).filter((id) => remap.codes[id]).length}
+                onToggle={(enabled) => remap.setEnabled(enabled, remaps)}
+                controller={isController}
+              />
+            )}
             <BindingPicker
               buttonId={selectedHotspot}
               binding={selectedHotspot ? remaps[selectedHotspot] : undefined}
-              onChange={(binding) => selectedHotspot && setBinding(selectedHotspot, binding)}
+              onChange={(binding) => selectedHotspot && changeBinding(selectedHotspot, binding)}
+              code={selectedSpot?.code}
+              note={pickerNote}
             />
-            <p className="text-[10px] text-white/30 leading-relaxed px-1">
-              Bindings are saved in this browser. Sending them to the device needs a remapper (input-remapper),
-              which isn't wired up yet.
-            </p>
+            {!remapId && (
+              <p className="text-[10px] text-white/30 leading-relaxed px-1">
+                {live
+                  ? "Bindings are saved in this browser. This device can't be remapped from here."
+                  : 'Bindings are saved in this browser. Connect the device to apply them.'}
+              </p>
+            )}
           </div>
         ) : (
           <div className="w-80 border-l border-border p-8 overflow-y-auto custom-scrollbar space-y-8 bg-charcoal/30">
             <div className="glass-card p-6 space-y-4">
               <div className="flex items-center gap-4">
                 <div className="w-12 h-12 rounded-lg bg-surface border border-border flex items-center justify-center p-1">
-                  <DeviceArt name={live?.name ?? catalogEntry?.name ?? type} className="w-full h-full text-xl" />
+                  <DeviceArt
+                    name={live?.name ?? catalogEntry?.name ?? type}
+                    catalogId={catalogEntry?.id}
+                    className="w-full h-full text-xl"
+                  />
                 </div>
                 <div>
                   <div className="text-xs font-bold uppercase tracking-wider">
                     {live?.name ?? catalogEntry?.name ?? type}
                   </div>
                   <div className="text-[10px] text-white/40 font-mono">
-                    {live ? `FW: ${deviceState?.firmware ?? live.firmware ?? 'unknown'}` : 'Not connected'}
+                    {live
+                      ? live.connection
+                        ? `${live.connection} · ${live.vid_pid}`
+                        : `FW: ${deviceState?.firmware ?? live.firmware ?? 'unknown'}`
+                      : 'Not connected'}
                   </div>
                 </div>
               </div>
@@ -1819,7 +2039,8 @@ const DeviceView = ({
                 <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Device Info</h3>
                 <dl className="space-y-2 text-[11px]">
                   {[
-                    ['Serial', live.id],
+                    ['Serial', live.id.startsWith('input:') ? null : live.id],
+                    ['Connection', live.connection ?? null],
                     ['USB ID', live.vid_pid],
                     ['DPI', deviceState?.dpi ? `${dpi.toLocaleString()}` : null],
                     ['Polling', pollingRate ? `${pollingRate} Hz` : null],
@@ -1951,6 +2172,7 @@ export default function App() {
             <SidebarItem icon={MousePointer2} label="Mouse" badge={countOf('mouse')} active={activeView === 'Mouse'} onClick={() => setActiveView('Mouse')} />
             <SidebarItem icon={Keyboard} label="Keyboard" badge={countOf('keyboard')} active={activeView === 'Keyboard'} onClick={() => setActiveView('Keyboard')} />
             <SidebarItem icon={Gamepad2} label="Keypad" badge={countOf('keypad')} active={activeView === 'Keypad'} onClick={() => setActiveView('Keypad')} />
+            <SidebarItem icon={Gamepad} label="Controller" badge={countOf('controller')} active={activeView === 'Controller'} onClick={() => setActiveView('Controller')} />
             <SidebarItem icon={Headphones} label="Audio" active={activeView === 'Audio'} onClick={() => setActiveView('Audio')} />
             <SidebarItem icon={Monitor} label="System" active={activeView === 'System'} onClick={() => setActiveView('System')} />
 

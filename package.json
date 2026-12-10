@@ -10,7 +10,8 @@
     "dev:mock": "RAZERCTRL_MOCK=1 npm run dev",
     "build": "npm run build --prefix frontend",
     "build:frontend": "npm run build --prefix frontend",
-    "start": "npm run dev",
+    "start": "npm run build && npm run serve",
+    "serve": "RAZERCTRL_RELOAD=0 .venv/bin/python backend/run.py",
     "lint": "npm run lint --prefix frontend",
     "dev:fake": "bash scripts/setup_fake_openrazer.sh",
     "lint:python": "bash scripts/ci/check-formatting.sh && bash scripts/ci/check-pylint.sh && bash scripts/ci/test-vermin.sh && bash scripts/ci/test-hex-casing.sh"

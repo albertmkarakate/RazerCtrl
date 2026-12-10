@@ -1,0 +1,222 @@
+"""Find input devices through evdev: non-Razer devices the app knows about, and the
+event nodes of any device (used by the remapper).
+
+OpenRazer only covers Razer hardware. Devices listed in KNOWN_DEVICES, and any game
+controller, are shown in the app too; they have no lighting or DPI control here, only
+remapping.
+"""
+
+import logging
+
+try:
+    import evdev
+    from evdev import ecodes
+except ImportError:  # pragma: no cover - evdev is a distro package
+    evdev = None
+    ecodes = None
+
+logger = logging.getLogger(__name__)
+
+# phys of the virtual devices the remapper creates; never treat them as hardware. They keep
+# the real device's name so desktop settings (pointer speed etc.) still apply.
+VIRTUAL_PHYS = "razerctrl/remap"
+# Other programs' virtual controllers: Steam Input's "Microsoft X-Box 360 pad N".
+IGNORED_IDS = {(0x28DE, 0x11FF)}
+
+BUS_NAMES = {0x03: "USB", 0x05: "Bluetooth"}
+
+KNOWN_DEVICES = [
+    {
+        "catalog": "redragon-k587-pro",
+        "name": "Redragon K587 PRO",
+        "type": "keyboard",
+        # (vendor, product) per connection, seen on a real unit: Bluetooth reports itself as
+        # "BT 3.0 KEYBOARD", USB as "BY Tech Gaming Keyboard" (a generic chipset ID).
+        "ids": [(0x3554, 0xFA08), (0x258A, 0x010C)],
+    },
+    {
+        "catalog": "xbox-controller",
+        "name": "Xbox Controller",
+        "type": "controller",
+        # Every Microsoft gamepad (Xbox 360/One/Series/Elite; USB, Bluetooth or the wireless
+        # adapter) has its own product ID, so match the vendor and "is a gamepad" instead.
+        "vendors": [0x045E],
+        "gamepad": True,
+    },
+]
+# Other gamepads are listed as generic controllers with the Xbox layout, which most copy.
+GENERIC_CONTROLLER = "xbox-controller"
+
+NO_CAPABILITIES = {
+    "has_lighting": False,
+    "has_dpi": False,
+    "has_dpi_stages": False,
+    "has_poll_rate": False,
+    "has_matrix": False,
+    "has_brightness": False,
+    "has_battery": False,
+    "max_dpi": None,
+    "poll_rates": [],
+    "effects": [],
+    "zones": [],
+}
+
+
+def available():
+    return evdev is not None
+
+
+def vid_pid(vendor, product):
+    return f"{vendor:04x}:{product:04x}"
+
+
+def parse_vid_pid(value):
+    vendor, product = value.lower().split(":")
+    return int(vendor, 16), int(product, 16)
+
+
+def _open_all():
+    if evdev is None:
+        return []
+    devices = []
+    for path in evdev.list_devices():
+        try:
+            dev = evdev.InputDevice(path)
+        except OSError:
+            continue
+        if dev.phys == VIRTUAL_PHYS or (dev.info.vendor, dev.info.product) in IGNORED_IDS:
+            dev.close()
+            continue
+        devices.append(dev)
+    return devices
+
+
+def is_gamepad(dev):
+    caps = dev.capabilities(absinfo=False)
+    return ecodes.BTN_GAMEPAD in caps.get(ecodes.EV_KEY, []) and ecodes.EV_ABS in caps
+
+
+def _groups():
+    """Connected devices by (vendor, product): their event nodes, bus, and whether one of
+    the nodes is a gamepad (with the gamepad node's name)."""
+    groups = {}
+    for dev in _open_all():
+        group = groups.setdefault(
+            (dev.info.vendor, dev.info.product),
+            {"paths": [], "bustype": dev.info.bustype, "pad": False, "name": dev.name},
+        )
+        group["paths"].append(dev.path)
+        try:
+            if is_gamepad(dev) and not group["pad"]:
+                group["pad"], group["name"] = True, dev.name
+        except OSError:
+            pass
+        dev.close()
+    return groups
+
+
+def _known_matches(known, ids, pad):
+    if "ids" in known:
+        return ids in known["ids"]
+    return ids[0] in known["vendors"] and pad == known.get("gamepad", False)
+
+
+def check_key(key):
+    """A remap key is a known device's catalog id (all its connections) or a plain
+    "vvvv:pppp" ID. ValueError if it is neither."""
+    if any(key == known["catalog"] for known in KNOWN_DEVICES):
+        return
+    parse_vid_pid(key)
+
+
+def node_paths(key):
+    """Event node paths of every interface of the device(s) behind a remap key."""
+    check_key(key)
+    known = next((k for k in KNOWN_DEVICES if k["catalog"] == key), None)
+    paths = []
+    for ids, group in _groups().items():
+        if known is not None:
+            match = _known_matches(known, ids, group["pad"])
+        else:
+            match = ids == parse_vid_pid(key)
+        if match:
+            paths += group["paths"]
+    return sorted(paths)
+
+
+def present_ids():
+    """{(vendor, product): bustype} for every connected input device."""
+    return {ids: group["bustype"] for ids, group in _groups().items()}
+
+
+def _entry(device_id, name, type_, ids, bustype, catalog, remap_id):
+    return {
+        "id": device_id,
+        "name": name,
+        "type": type_,
+        "vid_pid": vid_pid(*ids),
+        "firmware": None,
+        "connection": BUS_NAMES.get(bustype, "Wireless"),
+        "catalog_id": catalog,
+        "remap_id": remap_id,
+        "capabilities": dict(NO_CAPABILITIES, has_remap=True),
+    }
+
+
+def list_devices():
+    """Known non-Razer devices and game controllers that are connected, shaped like
+    OpenRazer devices."""
+    if evdev is None:
+        return []
+    groups = _groups()
+    devices = []
+    claimed = set()
+    for known in KNOWN_DEVICES:
+        for ids, group in sorted(groups.items()):
+            if ids in claimed or not _known_matches(known, ids, group["pad"]):
+                continue
+            claimed.add(ids)
+            # One entry and one remap whichever way (or how many times) it is connected.
+            if not any(d["id"] == f"input:{known['catalog']}" for d in devices):
+                devices.append(
+                    _entry(
+                        f"input:{known['catalog']}",
+                        known["name"],
+                        known["type"],
+                        ids,
+                        group["bustype"],
+                        known["catalog"],
+                        known["catalog"],
+                    )
+                )
+    for ids, group in sorted(groups.items()):
+        if ids in claimed or not group["pad"]:
+            continue
+        key = vid_pid(*ids)
+        devices.append(
+            _entry(
+                f"input:{key}",
+                group["name"],
+                "controller",
+                ids,
+                group["bustype"],
+                GENERIC_CONTROLLER,
+                key,
+            )
+        )
+    return devices
+
+
+def get_device_state(device_id):
+    for dev in list_devices():
+        if dev["id"] == device_id:
+            return {
+                "serial": dev["id"],
+                "name": dev["name"],
+                "type": dev["type"],
+                "firmware": None,
+                "battery": None,
+                "charging": None,
+                "connection": dev["connection"],
+            }
+    return None

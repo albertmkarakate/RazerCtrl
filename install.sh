@@ -8,11 +8,11 @@ echo "Starting RazerCtrl installation..."
 echo "Checking system dependencies..."
 if command -v apt-get &> /dev/null; then
     sudo apt-get update
-    sudo apt-get install -y openrazer-meta input-remapper python3-pip nodejs npm
+    sudo apt-get install -y openrazer-meta python3-evdev python3-pip nodejs npm
 elif command -v pacman &> /dev/null; then
-    sudo pacman -Syu --noconfirm openrazer-meta input-remapper python-pip nodejs npm
+    sudo pacman -Syu --noconfirm openrazer-meta python-evdev python-pip nodejs npm
 else
-    echo "Unsupported package manager. Please install openrazer-meta, input-remapper, python3-pip, nodejs, and npm manually."
+    echo "Unsupported package manager. Please install openrazer-meta, python-evdev, python3-pip, nodejs, and npm manually."
 fi
 
 # 2. Add user to groups
@@ -38,6 +38,7 @@ After=network.target
 Type=simple
 WorkingDirectory=$(pwd)
 ExecStart=$(pwd)/.venv/bin/python $(pwd)/backend/run.py
+Environment=RAZERCTRL_RELOAD=0
 Restart=always
 
 [Install]
@@ -52,4 +53,5 @@ echo "RazerCtrl installation complete!"
 echo "Please REBOOT your system for group changes to take effect."
 echo "After reboot, start the backend with:"
 echo "systemctl --user start razerctrl-backend"
+echo "then open http://localhost:8000"
 echo "--------------------------------------------------"

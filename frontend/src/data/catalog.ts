@@ -47,7 +47,32 @@ export function findCatalogEntry(name: string): CatalogDevice | undefined {
     .sort((a, b) => b.name.length - a.name.length)[0];
 }
 
+/** Names for controls whose id doesn't read well on its own (mostly controller buttons). */
+const BUTTON_NAMES: Record<string, string> = {
+  'btn-a': 'A Button',
+  'btn-b': 'B Button',
+  'btn-x': 'X Button',
+  'btn-y': 'Y Button',
+  'btn-lb': 'Left Bumper',
+  'btn-rb': 'Right Bumper',
+  'btn-lt': 'Left Trigger',
+  'btn-rt': 'Right Trigger',
+  'btn-view': 'View',
+  'btn-menu': 'Menu',
+  'btn-home': 'Home / Guide',
+  'btn-share': 'Share',
+  'stick-left': 'Left Stick',
+  'stick-right': 'Right Stick',
+  'stick-left-click': 'Left Stick Click',
+  'stick-right-click': 'Right Stick Click',
+  'dpad-up': 'D-Pad Up',
+  'dpad-down': 'D-Pad Down',
+  'dpad-left': 'D-Pad Left',
+  'dpad-right': 'D-Pad Right',
+};
+
 export const formatButtonId = (id: string) =>
+  BUTTON_NAMES[id] ??
   id
     .replace(/[-_]+/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase())
