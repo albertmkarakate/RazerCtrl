@@ -106,6 +106,44 @@ export interface ProfileApplyReport {
   results: ProfileApplyResult[];
 }
 
+/** Live readings of this computer; a reading it doesn't have is null or missing. */
+export interface SystemStats {
+  time: number;
+  cpu: { model: string | null; temp: number | null; sensor: string | null; load: number | null } | null;
+  gpus:
+    | {
+        name: string;
+        temp: number | null;
+        hotspot: number | null;
+        load: number | null;
+        fan_rpm: number | null;
+        fan_percent?: number | null;
+        power_w: number | null;
+        vram_used: number | null;
+        vram_total: number | null;
+      }[]
+    | null;
+  fans: { label: string; rpm: number }[] | null;
+  drives: { name: string; temp: number }[] | null;
+  /** Bytes. */
+  memory: { total: number; used: number } | null;
+  power: {
+    profile: string | null;
+    choices: string[];
+    source: string | null;
+    /** The computer's own battery (laptops), not a wireless device's. */
+    battery: { percent: number; status: string | null } | null;
+    plugged_in: boolean | null;
+  } | null;
+}
+
+export interface SystemInfo {
+  user: string | null;
+  hostname: string;
+  os: string;
+  kernel: string;
+}
+
 export interface DeviceState {
   serial: string;
   name: string;
@@ -168,6 +206,9 @@ export const api = {
     request<{ checks: SystemCheck[] }>('/system/checks').then((r) => r.checks),
 
   getDevices: () => request<Device[]>('/devices'),
+
+  getSystemStats: () => request<SystemStats>('/system/stats'),
+  getSystemInfo: () => request<SystemInfo>('/system/info'),
 
   getRemap: (remapId: string) => request<RemapState>(`/remap/${encodeURIComponent(remapId)}`),
 

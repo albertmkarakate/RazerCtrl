@@ -17,6 +17,7 @@ A high-fidelity, open-source Linux desktop suite for professional configuration 
 - ⚡ **Performance Tuning**: Granular DPI adjustment (with custom stages) and high-frequency polling rate control.
 - ⌨️ **Key Remapping**: Bind any key, button or wheel to keys, combos, media and mouse actions; applied by the built-in evdev/uinput remapper, also for non-Razer devices such as the Redragon K587 PRO.
 - ⏺️ **Macros**: Record key presses and pauses, edit them, and bind a macro to a key on a remapped device.
+- 🌡️ **System Monitor**: The dashboard shows live CPU and GPU temperature and load, memory, fans, drive temperatures and the power profile, read from the kernel's sensors.
 - 📁 **Profiles**: Save your devices' lighting, brightness, DPI, polling rate and button bindings, and switch between setups in one click from the Profiles page or the dashboard. Stored in `~/.config/razerctrl/profiles/`.
 
 ---

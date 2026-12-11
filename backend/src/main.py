@@ -15,6 +15,7 @@ from .profiles import ProfileManager, ProfileStore
 from .request_guard import RequestGuard, is_local_bind
 from .openrazer_stub import OpenRazerService as MockOpenRazerService
 from .remapper import RemapManager
+from .system_stats import SystemStats
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -139,6 +140,22 @@ def system_checks():
         except Exception:
             pass
     return {"checks": system_check.run_checks(BACKEND_MODE, FORCE_MOCK, running, version)}
+
+
+system_stats = SystemStats()
+
+
+# Plain handlers (run in a thread): the first reading waits a moment to measure CPU load.
+@app.get("/api/system/stats")
+def get_system_stats():
+    """Live temperatures, load, fans, memory and power profile of this computer."""
+    return system_stats.snapshot()
+
+
+@app.get("/api/system/info")
+def get_system_info():
+    """The signed-in user, host name and operating system, for the sidebar."""
+    return system_stats.info()
 
 
 def _input_devices():

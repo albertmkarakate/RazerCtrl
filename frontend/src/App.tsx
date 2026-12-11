@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { api, type Device, type DeviceState, type Health, type RemapState, type SystemCheck } from './api';
+import { api, type Device, type DeviceState, type Health, type RemapState, type SystemCheck, type SystemInfo } from './api';
 import {
   LayoutDashboard,
   MousePointer2,
@@ -16,9 +16,7 @@ import {
   ChevronRight,
   ChevronLeft,
   Maximize2,
-  Bell,
   User,
-  Power,
   Volume2,
   Activity,
   Gamepad,
@@ -41,6 +39,7 @@ import { BindingPicker } from './components/BindingPicker';
 import { MacrosPage } from './components/MacrosPage';
 import { StudioPage } from './components/StudioPage';
 import { ActiveProfileCard, ProfilesPage } from './components/ProfilesPage';
+import { SystemStatsCard } from './components/SystemStatsCard';
 import { COLOR_EFFECTS, EFFECT_LABELS, ZONE_LABELS, zoneEffects } from './data/lighting';
 import { useMacros } from './data/macros';
 import { Glyph } from './components/Glyph';
@@ -274,26 +273,7 @@ const DashboardView = ({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <GlassCard className="lg:col-span-2">
-          <div className="flex justify-between items-center mb-6">
-            <h3 className="font-display font-bold uppercase tracking-widest text-sm">System Performance</h3>
-            <Activity size={16} className="text-acid" />
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
-            {[
-              { label: 'CPU Temp', value: '42°C', sub: 'Last 1h avg: 81°' },
-              { label: 'GPU Temp', value: '39°C', sub: 'Last 1h avg: 75°' },
-              { label: 'Fan Speed', value: '3900', sub: 'RPM (Manual)' },
-              { label: 'Power Mode', value: 'Boost', sub: 'Plugged In' },
-            ].map((stat, i) => (
-              <div key={i} className="space-y-1">
-                <div className="text-[10px] font-bold text-white/40 uppercase tracking-widest">{stat.label}</div>
-                <div className="text-2xl font-display font-bold text-acid">{stat.value}</div>
-                <div className="text-[10px] text-white/20 font-medium">{stat.sub}</div>
-              </div>
-            ))}
-          </div>
-        </GlassCard>
+        <SystemStatsCard className="lg:col-span-2" />
         <ActiveProfileCard devices={devices} onOpenProfiles={onOpenProfiles} />
       </div>
     </div>
@@ -1316,6 +1296,11 @@ const DeviceView = ({
 export default function App() {
   const [activeView, setActiveView] = useState<ViewType>('Dashboard');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  // Who is signed in and on which computer, for the sidebar.
+  const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
+  useEffect(() => {
+    api.getSystemInfo().then(setSystemInfo).catch(() => {});
+  }, []);
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [devicesError, setDevicesError] = useState<string | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
@@ -1402,8 +1387,14 @@ export default function App() {
           <span className="text-[10px] font-bold text-white/40 uppercase tracking-widest">NeonSuite Control v4.2</span>
         </div>
         <div className="flex items-center gap-4">
-          <button className="text-white/20 hover:text-white transition-colors"><Bell size={14} /></button>
-          <button className="text-white/20 hover:text-white transition-colors"><Settings size={14} /></button>
+          <button
+            onClick={() => setActiveView('System')}
+            title="System setup"
+            aria-label="System setup"
+            className="text-white/20 hover:text-white transition-colors"
+          >
+            <Settings size={14} />
+          </button>
           <div className="w-px h-3 bg-border" />
           <div className="flex gap-2">
             <div className="w-3 h-3 rounded-full bg-white/5 border border-white/10" />
@@ -1454,17 +1445,21 @@ export default function App() {
           </div>
 
           <div className="p-4 border-t border-border">
-            <div className="flex items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/5">
-              <div className="w-10 h-10 rounded-lg bg-acid/20 flex items-center justify-center text-acid shrink-0">
-                <User size={20} />
+            <div
+              className="flex items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/5"
+              title={systemInfo ? `${systemInfo.os}, Linux ${systemInfo.kernel}` : undefined}
+            >
+              <div className="w-10 h-10 rounded-lg bg-acid/20 flex items-center justify-center text-acid shrink-0 font-display font-bold">
+                {systemInfo?.user ? systemInfo.user.charAt(0).toUpperCase() : <User size={20} />}
               </div>
               {!isSidebarCollapsed && (
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="overflow-hidden">
-                  <div className="text-xs font-bold truncate">DEVIN MARCONI</div>
-                  <div className="text-[10px] text-white/40 truncate">Pro Elite Member</div>
+                  <div className="text-xs font-bold truncate">{systemInfo?.user ?? 'This computer'}</div>
+                  <div className="text-[10px] text-white/40 truncate">
+                    {systemInfo ? `${systemInfo.hostname} · ${systemInfo.os}` : 'Connecting…'}
+                  </div>
                 </motion.div>
               )}
-              {!isSidebarCollapsed && <Power size={14} className="ml-auto text-white/20 hover:text-red-500 cursor-pointer transition-colors" />}
             </div>
           </div>
         </motion.aside>
