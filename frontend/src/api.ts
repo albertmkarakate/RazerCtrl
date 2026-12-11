@@ -57,6 +57,55 @@ export interface RemapState {
   not_applied: Record<string, string>;
 }
 
+/** A lighting zone as a profile saved it. */
+export interface ProfileZone {
+  effect: string;
+  colour_hex: string;
+  speed: number;
+  direction: 'left' | 'right';
+}
+
+/** One device's settings in a profile; only the parts that were saved are present. */
+export interface ProfileDevice {
+  id: string;
+  remap_id?: string | null;
+  vid_pid?: string | null;
+  name: string;
+  type?: string | null;
+  lighting?: Record<string, ProfileZone>;
+  brightness?: number;
+  performance?: { dpi?: number[]; dpi_stage?: number; poll_rate?: number };
+  bindings?: { enabled: boolean; bindings: Record<string, string> };
+  /** What couldn't be saved, and why. */
+  notes?: string[];
+}
+
+export interface Profile {
+  version: number;
+  name: string;
+  /** ISO time. */
+  saved: string;
+  devices: ProfileDevice[];
+}
+
+export type ProfilePart = 'lighting' | 'performance' | 'bindings';
+export type ProfileSelection = Record<string, Partial<Record<ProfilePart, boolean>>>;
+
+export interface ProfileApplyResult {
+  id: string | null;
+  name: string;
+  status: 'applied' | 'partial' | 'failed' | 'skipped';
+  done: string[];
+  problems: string[];
+}
+
+export interface ProfileApplyReport {
+  name: string;
+  /** False when none of its devices took any setting (e.g. none connected). */
+  applied: boolean;
+  results: ProfileApplyResult[];
+}
+
 export interface DeviceState {
   serial: string;
   name: string;
@@ -140,6 +189,15 @@ export const api = {
     }),
   deleteMacro: (id: string) =>
     request<{ deleted: string }>(`/macros/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  listProfiles: () =>
+    request<{ active: { name: string; applied: string | null } | null; profiles: Profile[] }>('/profiles'),
+  /** Save the chosen devices' current settings as a profile (replace: overwrite one). */
+  saveProfile: (data: { name: string; devices: ProfileSelection; replace?: boolean }) =>
+    post<Profile>('/profiles', data),
+  applyProfile: (name: string) => post<ProfileApplyReport>(`/profiles/${encodeURIComponent(name)}/apply`, {}),
+  deleteProfile: (name: string) =>
+    request<{ deleted: string }>(`/profiles/${encodeURIComponent(name)}`, { method: 'DELETE' }),
 
   getDeviceState: (serial: string) => request<DeviceState>(`/device/${encodeURIComponent(serial)}`),
 

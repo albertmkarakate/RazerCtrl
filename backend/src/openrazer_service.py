@@ -30,6 +30,22 @@ EFFECT_ALIASES = {
     "rainbow": "spectrum",
 }
 
+# The daemon's name for a zone's current effect -> the app's effect name. Effects missing here
+# (dual-colour breathing, custom frames...) can't be set by the app, so profiles can't save them.
+DAEMON_EFFECTS = {
+    "static": "static",
+    "spectrum": "spectrum",
+    "wave": "wave",
+    "breathSingle": "breath",
+    "breathMono": "breath",
+    "breathRandom": "breath_random",
+    "reactive": "reactive",
+    "starlightSingle": "starlight",
+    "starlightRandom": "starlight_random",
+    "ripple": "ripple",
+    "none": "none",
+}
+
 # Lighting zones beyond the main LED matrix, as exposed under device.fx.misc.
 MISC_ZONES = {
     "logo": "logo",
@@ -90,11 +106,10 @@ class OpenRazerService:
         self._require_daemon()
         return [self._describe(device) for device in self.manager.devices]
 
-    def _describe(self, device):
+    def _zone_effects(self, device):
+        """Effects per lighting zone: the main LED matrix and extra zones such as a mouse's logo
+        or scroll wheel, which often support fewer effects."""
         fx = getattr(device, "fx", None)
-        effects = []
-        # Effects per lighting zone: the main LED matrix and extra zones such as a mouse's logo
-        # or scroll wheel, which often support fewer effects.
         zone_effects = {}
         if fx is not None:
             effects = [name for name, method in EFFECT_METHODS.items() if fx.has(method)]
@@ -109,6 +124,11 @@ class OpenRazerService:
                         for name, method in EFFECT_METHODS.items()
                         if self._safe(lambda: target.has(method))
                     ]
+        return zone_effects
+
+    def _describe(self, device):
+        zone_effects = self._zone_effects(device)
+        effects = zone_effects.get("matrix", [])
         zones = list(zone_effects)
 
         has_dpi = device.has("dpi")
@@ -170,6 +190,36 @@ class OpenRazerService:
             state["brightness"] = self._safe(lambda: round(float(device.brightness)))
 
         return state
+
+    def get_lighting(self, serial):
+        """Each zone's current effect, as the daemon last set it:
+        {zone: {"effect", "colour_hex", "speed", "direction"}}, or {zone: {"unsupported": name}}
+        for an effect the app can't set. None if the device isn't connected."""
+        device = self._get_device(serial)
+        if not device:
+            return None
+        lighting = {}
+        for zone in self._zone_effects(device):
+            target = self._zone_target(device, zone)
+            name = self._safe(lambda: str(target.effect))
+            if not name:
+                continue
+            effect = DAEMON_EFFECTS.get(name)
+            if effect is None:
+                lighting[zone] = {"unsupported": name}
+                continue
+            colours = self._safe(lambda: bytes(target.colors)) or b""
+            speed = self._safe(lambda: int(target.speed)) or 2
+            wave_dir = self._safe(lambda: int(target.wave_dir))
+            lighting[zone] = {
+                "effect": effect,
+                "colour_hex": (
+                    "#%02x%02x%02x" % tuple(colours[:3]) if len(colours) >= 3 else "#ffffff"
+                ),
+                "speed": max(1, min(speed, 3)),
+                "direction": "left" if wave_dir == razer_constants.WAVE_LEFT else "right",
+            }
+        return lighting
 
     # ---- writes -----------------------------------------------------------------
 

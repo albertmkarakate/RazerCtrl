@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 
 from . import input_devices, system_check
 from .macros import MacroStore
+from .profiles import ProfileManager, ProfileStore
 from .request_guard import RequestGuard, is_local_bind
 from .openrazer_stub import OpenRazerService as MockOpenRazerService
 from .remapper import RemapManager
@@ -28,11 +29,6 @@ except Exception as e:
         "OpenRazer unavailable (%s) - using MOCK devices. Hardware will NOT be changed.", e
     )
     OpenRazerService = MockOpenRazerService
-
-try:
-    from .profile_store import ProfileStore
-except Exception:
-    from .openrazer_stub import ProfileStore
 
 # Remapping changes what real keyboards and mice send, so it is off in forced mock mode.
 REMAP_ENABLED = not FORCE_MOCK and input_devices.available()
@@ -76,6 +72,13 @@ BACKEND_MODE = "mock" if isinstance(razer_service, MockOpenRazerService) else "o
 logger.info("Device backend: %s", BACKEND_MODE)
 
 profile_store = ProfileStore()
+profile_manager = ProfileManager(
+    profile_store,
+    razer_service,
+    remap_manager,
+    lambda: _all_devices(),
+    REMAP_ENABLED,
+)
 
 
 class LightingRequest(BaseModel):
@@ -111,9 +114,12 @@ class MacroBody(BaseModel):
     steps: List[Dict[str, Any]]
 
 
-class ProfileRequest(BaseModel):
+class ProfileCreate(BaseModel):
     name: str
-    data: dict
+    # device id -> {"lighting": bool, "performance": bool, "bindings": bool}
+    devices: Dict[str, Dict[str, bool]]
+    # Overwrite an existing profile ("Update with current settings").
+    replace: bool = False
 
 
 @app.get("/api/health")
@@ -146,17 +152,10 @@ def _input_devices():
         return []
 
 
-@app.get("/api/devices")
-async def get_devices():
-    try:
-        devices = razer_service.get_devices()
-    except RuntimeError as e:
-        logger.warning(f"Device fetch failed: {e}")
-        raise HTTPException(status_code=503, detail=str(e))
-    except Exception as e:
-        logger.error(f"Unexpected error fetching devices: {e}")
-        raise HTTPException(status_code=500, detail="Internal server error")
-
+def _all_devices():
+    """Connected devices: OpenRazer's and the known non-Razer ones. RuntimeError when the
+    OpenRazer daemon can't be reached."""
+    devices = razer_service.get_devices()
     present = input_devices.present_ids() if REMAP_ENABLED and BACKEND_MODE != "mock" else {}
     for dev in devices:
         try:
@@ -169,6 +168,18 @@ async def get_devices():
     for dev in extra:
         dev["capabilities"]["has_remap"] = REMAP_ENABLED
     return devices + extra
+
+
+@app.get("/api/devices")
+async def get_devices():
+    try:
+        return _all_devices()
+    except RuntimeError as e:
+        logger.warning(f"Device fetch failed: {e}")
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:
+        logger.error(f"Unexpected error fetching devices: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @app.get("/api/device/{serial}")
@@ -307,50 +318,55 @@ def delete_macro(macro_id: str):
     return {"deleted": macro_id}
 
 
-@app.get("/api/profiles")
-async def list_profiles():
+def _profile_call(fn, *args):
     try:
-        return profile_store.list_profiles()
-    except Exception as e:
-        logger.error(f"Error listing profiles: {e}")
-        raise HTTPException(status_code=500, detail="Failed to list profiles")
+        return fn(*args)
+    except FileExistsError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except OSError as e:
+        logger.error(f"Profile storage failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Could not read or write the profile: {e}")
+
+
+# A profile is captured from the devices as they are now and applied back through the same
+# checked setters as the device pages, so the API never takes settings to write as-is.
+# Plain handlers: applying bindings may wait for held keys to be released.
+@app.get("/api/profiles")
+def list_profiles():
+    return _profile_call(
+        lambda: {"active": profile_store.active(), "profiles": profile_store.list()}
+    )
 
 
 @app.get("/api/profiles/{name}")
-async def get_profile(name: str):
-    try:
-        profile = profile_store.get_profile(name)
-        if not profile:
-            raise HTTPException(status_code=404, detail="Profile not found")
-        return profile
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error fetching profile {name}: {e}")
-        raise HTTPException(status_code=500, detail="Internal server error")
+def get_profile(name: str):
+    profile = _profile_call(profile_store.get, name)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    return profile
 
 
 @app.post("/api/profiles")
-async def save_profile(request: ProfileRequest):
-    try:
-        profile_store.save_profile(request.name, request.data)
-        return {"status": "success"}
-    except Exception as e:
-        logger.error(f"Error saving profile: {e}")
-        raise HTTPException(status_code=500, detail="Internal server error")
+def save_profile(body: ProfileCreate):
+    return _profile_call(profile_manager.capture, body.name, body.devices, body.replace)
+
+
+@app.post("/api/profiles/{name}/apply")
+def apply_profile(name: str):
+    return _profile_call(profile_manager.apply, name)
 
 
 @app.delete("/api/profiles/{name}")
-async def delete_profile(name: str):
-    try:
-        if profile_store.delete_profile(name):
-            return {"status": "success"}
+def delete_profile(name: str):
+    if not _profile_call(profile_store.delete, name):
         raise HTTPException(status_code=404, detail="Profile not found")
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error deleting profile: {e}")
-        raise HTTPException(status_code=500, detail="Internal server error")
+    return {"deleted": name}
 
 
 # The built UI (`npm run build`), served from the same address as the API so one process runs

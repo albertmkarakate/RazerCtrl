@@ -40,6 +40,7 @@ import { DevicePhoto } from './components/DevicePhoto';
 import { BindingPicker } from './components/BindingPicker';
 import { MacrosPage } from './components/MacrosPage';
 import { StudioPage } from './components/StudioPage';
+import { ActiveProfileCard, ProfilesPage } from './components/ProfilesPage';
 import { COLOR_EFFECTS, EFFECT_LABELS, ZONE_LABELS, zoneEffects } from './data/lighting';
 import { useMacros } from './data/macros';
 import { Glyph } from './components/Glyph';
@@ -168,12 +169,14 @@ const DashboardView = ({
   onDeviceClick,
   setupProblems,
   onOpenSystem,
+  onOpenProfiles,
 }: {
   devices: Device[] | null;
   error: string | null;
   onDeviceClick: (type: ViewType) => void;
   setupProblems: number;
   onOpenSystem: () => void;
+  onOpenProfiles: () => void;
 }) => {
   const [deviceStates, setDeviceStates] = useState<Record<string, DeviceState>>({});
   const deviceIds = (devices ?? []).map((d) => d.id).join(',');
@@ -291,26 +294,7 @@ const DashboardView = ({
             ))}
           </div>
         </GlassCard>
-        <GlassCard>
-          <div className="flex justify-between items-center mb-6">
-            <h3 className="font-display font-bold uppercase tracking-widest text-sm">Active Profile</h3>
-            <Layers size={16} className="text-acid" />
-          </div>
-          <div className="space-y-4">
-            <div className="p-4 rounded-lg bg-white/5 border border-white/5 flex items-center gap-4">
-              <div className="w-10 h-10 rounded bg-acid/20 flex items-center justify-center text-acid">
-                <Gamepad2 size={20} />
-              </div>
-              <div>
-                <div className="text-xs font-bold">CYBERPUNK 2077</div>
-                <div className="text-[10px] text-white/40 uppercase tracking-widest">Gaming Preset v2.4</div>
-              </div>
-            </div>
-            <button className="w-full py-3 rounded-lg bg-acid text-charcoal font-bold text-xs uppercase tracking-widest hover:brightness-110 transition-all">
-              Switch Profile
-            </button>
-          </div>
-        </GlassCard>
+        <ActiveProfileCard devices={devices} onOpenProfiles={onOpenProfiles} />
       </div>
     </div>
   );
@@ -509,54 +493,6 @@ const SystemView = ({
     </div>
   );
 };
-
-const ProfilesView = () => (
-  <div className="p-8 space-y-8">
-    <div className="flex justify-between items-end">
-      <div>
-        <h1 className="text-4xl font-display font-bold tracking-tight">PROFILES</h1>
-        <p className="text-white/40 text-sm mt-1">Link games and manage device assignments</p>
-      </div>
-      <button className="px-6 py-2 rounded-lg bg-acid text-charcoal font-bold text-xs uppercase tracking-widest hover:brightness-110 transition-all flex items-center gap-2">
-        <Plus size={16} />
-        Add New Profile
-      </button>
-    </div>
-
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      {[
-        { name: 'Cyberpunk 2077', developer: 'CD PROJEKT RED', image: 'https://picsum.photos/seed/cp2077/800/400', active: true },
-        { name: 'Valorant', developer: 'Riot Games', image: 'https://picsum.photos/seed/valorant/800/400', active: false },
-        { name: 'Elden Ring', developer: 'FromSoftware', image: 'https://picsum.photos/seed/elden/800/400', active: false },
-        { name: 'Starfield', developer: 'Bethesda', image: 'https://picsum.photos/seed/starfield/800/400', active: false },
-      ].map((game, i) => (
-        <GlassCard key={i} className="overflow-hidden p-0 group">
-          <div className="h-48 relative overflow-hidden">
-            <img src={game.image} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" referrerPolicy="no-referrer" />
-            <div className="absolute inset-0 bg-gradient-to-t from-charcoal via-charcoal/20 to-transparent" />
-            {game.active && (
-              <div className="absolute top-4 right-4 px-3 py-1 rounded bg-acid text-charcoal text-[10px] font-bold uppercase tracking-widest shadow-neon">
-                Active
-              </div>
-            )}
-          </div>
-          <div className="p-6 flex justify-between items-center">
-            <div>
-              <h3 className="text-xl font-display font-bold tracking-wide">{game.name}</h3>
-              <p className="text-xs text-white/40 uppercase tracking-widest font-medium">{game.developer}</p>
-            </div>
-            <div className="flex gap-2">
-              <button className="p-2 rounded-lg bg-white/5 border border-white/5 text-white/40 hover:text-acid hover:border-acid/30 transition-all">
-                <Settings size={16} />
-              </button>
-              <button className="px-4 py-2 rounded-lg bg-surface border border-border text-[10px] font-bold uppercase tracking-widest hover:border-acid/50 transition-colors">Assign Devices</button>
-            </div>
-          </div>
-        </GlassCard>
-      ))}
-    </div>
-  </div>
-);
 
 const BINDINGS_PREFIX = 'razerctrl.bindings.';
 
@@ -1570,9 +1506,10 @@ export default function App() {
                     onDeviceClick={(type) => setActiveView(type)}
                     setupProblems={setupProblems}
                     onOpenSystem={() => setActiveView('System')}
+                    onOpenProfiles={() => setActiveView('Profiles')}
                   />
                 ) : activeView === 'Profiles' ? (
-                  <ProfilesView />
+                  <ProfilesPage devices={devices} />
                 ) : activeView === 'Studio' ? (
                   <StudioPage devices={devices} />
                 ) : activeView === 'Macro' ? (

@@ -74,6 +74,24 @@ class OpenRazerService:
             },
             "blackwidow-mock-001": {"battery": None, "charging": None, "brightness": 75},
         }
+        self._lighting = {
+            "viper-mock-001": {
+                "matrix": {
+                    "effect": "static",
+                    "colour_hex": "#44d62c",
+                    "speed": 2,
+                    "direction": "right",
+                }
+            },
+            "blackwidow-mock-001": {
+                "matrix": {
+                    "effect": "spectrum",
+                    "colour_hex": "#ffffff",
+                    "speed": 2,
+                    "direction": "right",
+                }
+            },
+        }
 
     def check_daemon(self):
         return True
@@ -103,10 +121,23 @@ class OpenRazerService:
             **self._state[serial],
         }
 
+    def get_lighting(self, serial):
+        try:
+            self._find(serial)
+        except LookupError:
+            return None
+        return {zone: dict(s) for zone, s in self._lighting[serial].items()}
+
     def set_lighting(self, serial, zone, effect, colour_hex, speed, direction):
         dev = self._find(serial)
         if effect not in dev["capabilities"]["effects"]:
             raise ValueError(f"{dev['name']} does not support the '{effect}' effect")
+        self._lighting[serial][zone or "matrix"] = {
+            "effect": effect,
+            "colour_hex": colour_hex,
+            "speed": max(1, min(int(speed), 3)),
+            "direction": "left" if direction in ("left", "up") else "right",
+        }
         return True
 
     def set_brightness(self, serial, brightness):
@@ -125,24 +156,3 @@ class OpenRazerService:
         if poll_rate is not None:
             state["poll_rate"] = poll_rate
         return True
-
-
-class ProfileStore:
-    def __init__(self):
-        self._profiles = {}
-
-    def list_profiles(self):
-        return list(self._profiles.keys())
-
-    def get_profile(self, name):
-        return self._profiles.get(name)
-
-    def save_profile(self, name, data):
-        self._profiles[name] = data
-        return True
-
-    def delete_profile(self, name):
-        if name in self._profiles:
-            del self._profiles[name]
-            return True
-        return False
