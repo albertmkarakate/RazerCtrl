@@ -137,6 +137,53 @@ export interface SystemStats {
   } | null;
 }
 
+/** An output (speakers, headset) or input (microphone) of the sound server. */
+export interface AudioDevice {
+  id: string;
+  name: string;
+  /** The connector in use, e.g. "Speakers" or "Headphones". */
+  port: string | null;
+  /** Percent of the loudest channel; above 100 amplifies. */
+  volume: number | null;
+  muted: boolean;
+  default: boolean;
+  /** An effect or other software device rather than hardware. */
+  virtual: boolean;
+  form: string | null;
+  bus: string | null;
+  running: boolean;
+  /** For an effect output: the output it plays through. */
+  through?: string | null;
+}
+
+/** An app playing (or recording) sound. */
+export interface AudioStream {
+  id: number;
+  app: string;
+  title: string | null;
+  icon: string | null;
+  volume: number | null;
+  muted: boolean;
+  /** The output (or input) it uses. */
+  device: string | null;
+  device_name?: string | null;
+  playing: boolean;
+}
+
+export type AudioState =
+  | {
+      available: true;
+      server: string;
+      outputs: AudioDevice[];
+      inputs: AudioDevice[];
+      playback: AudioStream[];
+      recording: AudioStream[];
+    }
+  | { available: false; error: string };
+
+export type AudioKind = 'output' | 'input' | 'playback' | 'recording';
+export type AudioChange = { volume?: number; muted?: boolean; default?: boolean; device?: string };
+
 export interface SystemInfo {
   user: string | null;
   hostname: string;
@@ -209,6 +256,15 @@ export const api = {
 
   getSystemStats: () => request<SystemStats>('/system/stats'),
   getSystemInfo: () => request<SystemInfo>('/system/info'),
+
+  // Sound, through PipeWire or PulseAudio.
+  getAudio: () => request<AudioState>('/audio'),
+  changeAudio: (kind: AudioKind, id: string | number, change: AudioChange) =>
+    request<AudioState>(`/audio/${kind}/${encodeURIComponent(String(id))}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(change),
+    }),
 
   getRemap: (remapId: string) => request<RemapState>(`/remap/${encodeURIComponent(remapId)}`),
 

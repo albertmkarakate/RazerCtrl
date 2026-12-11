@@ -17,7 +17,6 @@ import {
   ChevronLeft,
   Maximize2,
   User,
-  Volume2,
   Activity,
   Gamepad,
   Gamepad2,
@@ -39,6 +38,7 @@ import { BindingPicker } from './components/BindingPicker';
 import { MacrosPage } from './components/MacrosPage';
 import { StudioPage } from './components/StudioPage';
 import { ActiveProfileCard, ProfilesPage } from './components/ProfilesPage';
+import { AudioPage } from './components/AudioPage';
 import { SystemStatsCard } from './components/SystemStatsCard';
 import { COLOR_EFFECTS, EFFECT_LABELS, ZONE_LABELS, zoneEffects } from './data/lighting';
 import { useMacros } from './data/macros';
@@ -72,18 +72,6 @@ const GlassCard = ({ children, className = "", onClick }: { children: React.Reac
   >
     {children}
   </div>
-);
-
-const NeonToggle = ({ active, onClick }: { active: boolean, onClick: () => void }) => (
-  <button 
-    onClick={onClick}
-    className={`w-10 h-5 rounded-full relative transition-colors duration-300 ${active ? 'bg-acid' : 'bg-border'}`}
-  >
-    <motion.div 
-      animate={{ x: active ? 20 : 2 }}
-      className={`absolute top-1 w-3 h-3 rounded-full transition-colors duration-300 ${active ? 'bg-charcoal' : 'bg-white/40'}`}
-    />
-  </button>
 );
 
 const AcidSlider = ({ value, onChange, label, min = 0, max = 100, step = 1, displayValue }: {
@@ -279,55 +267,6 @@ const DashboardView = ({
     </div>
   );
 };
-
-const AudioView = () => (
-  <div className="p-8 space-y-8">
-    <div className="flex justify-between items-end">
-      <div>
-        <h1 className="text-4xl font-display font-bold tracking-tight">AUDIO</h1>
-        <p className="text-white/40 text-sm mt-1">Mixer and enhancement controls</p>
-      </div>
-    </div>
-
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <GlassCard className="lg:col-span-2 space-y-8">
-        <div className="flex justify-between items-center">
-          <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Mixer</h3>
-          <Volume2 size={16} className="text-acid" />
-        </div>
-        <div className="space-y-6">
-          {[
-            { label: 'Master Volume', value: 80 },
-            { label: 'Game', value: 100 },
-            { label: 'Chat', value: 60 },
-            { label: 'System', value: 40 },
-          ].map((v, i) => (
-            <AcidSlider key={i} label={v.label} value={v.value} onChange={() => {}} />
-          ))}
-        </div>
-      </GlassCard>
-      <GlassCard className="space-y-8">
-        <div className="flex justify-between items-center">
-          <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Enhancements</h3>
-          <Zap size={16} className="text-acid" />
-        </div>
-        <div className="space-y-4">
-          {[
-            'THX Spatial Audio',
-            'Bass Boost',
-            'Sound Normalization',
-            'Voice Clarity',
-          ].map((e, i) => (
-            <div key={i} className="flex justify-between items-center p-4 rounded-lg bg-surface border border-border">
-              <span className="text-xs font-bold">{e}</span>
-              <NeonToggle active={i < 2} onClick={() => {}} />
-            </div>
-          ))}
-        </div>
-      </GlassCard>
-    </div>
-  </div>
-);
 
 const CHECK_STYLES: Record<
   SystemCheck['status'],
@@ -1510,7 +1449,7 @@ export default function App() {
                 ) : activeView === 'Macro' ? (
                   <MacrosPage />
                 ) : activeView === 'Audio' ? (
-                  <AudioView />
+                  <AudioPage />
                 ) : activeView === 'System' ? (
                   <SystemView checks={checks} error={checksError} loading={checksLoading} onRefresh={loadChecks} />
                 ) : (

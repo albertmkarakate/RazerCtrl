@@ -15,6 +15,7 @@ from .profiles import ProfileManager, ProfileStore
 from .request_guard import RequestGuard, is_local_bind
 from .openrazer_stub import OpenRazerService as MockOpenRazerService
 from .remapper import RemapManager
+from .audio import Audio, AudioError, FakeAudio
 from .system_stats import SystemStats
 
 logging.basicConfig(level=logging.INFO)
@@ -143,6 +144,37 @@ def system_checks():
 
 
 system_stats = SystemStats()
+# Mock mode mustn't change the real sound either: it gets a made-up setup.
+audio = FakeAudio() if FORCE_MOCK else Audio()
+
+
+class AudioChange(BaseModel):
+    volume: Optional[int] = None
+    muted: Optional[bool] = None
+    default: Optional[bool] = None
+    device: Optional[str] = None
+
+
+@app.get("/api/audio")
+def get_audio():
+    """Outputs, inputs and the apps playing or recording, from PipeWire or PulseAudio."""
+    try:
+        return audio.state()
+    except AudioError as e:
+        return {"available": False, "error": str(e)}
+
+
+@app.put("/api/audio/{kind}/{item_id:path}")
+def change_audio(kind: str, item_id: str, body: AudioChange):
+    """Set the volume, mute, default device or routing of an output, input or app."""
+    try:
+        return audio.change(kind, item_id, **body.model_dump())
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except AudioError as e:
+        raise HTTPException(status_code=503, detail=str(e))
 
 
 # Plain handlers (run in a thread): the first reading waits a moment to measure CPU load.
