@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Search, X } from 'lucide-react';
+import { Keyboard, ListVideo, Search, X } from 'lucide-react';
 import { Glyph } from './Glyph';
 import { COMBO_MODIFIERS, KEYS, KEY_GROUPS, keyByCode, type KeyDef } from '../data/keys';
 import {
@@ -12,11 +12,17 @@ import {
   isBound,
   isStickCode,
   keysBinding,
+  macroBinding,
 } from '../data/bindings';
 import { formatButtonId } from '../data/catalog';
+import { REPEAT_LABELS, macroSummary, useMacros } from '../data/macros';
+import type { Macro } from '../api';
 
 const KEYBOARD = 'Keyboard';
-const CATEGORIES = [KEYBOARD, ...ACTION_CATEGORIES.map((c) => c.name)];
+const MACROS = 'Macros';
+const ACTION_NAMES = ACTION_CATEGORIES.map((c) => c.name);
+// Macros sit after Mouse, where the old placeholder Macros actions were.
+const CATEGORIES = [KEYBOARD, ...ACTION_NAMES.slice(0, 1), MACROS, ...ACTION_NAMES.slice(1)];
 const MODIFIER_FLAGS = [
   ['ctrlKey', 'KEY_LEFTCTRL'],
   ['shiftKey', 'KEY_LEFTSHIFT'],
@@ -44,6 +50,7 @@ export function BindingPicker({ buttonId, binding, onChange, code, note }: Props
   const [query, setQuery] = useState('');
   const [mods, setMods] = useState<string[]>([]);
   const [capturing, setCapturing] = useState(false);
+  const { macros, error: macrosError } = useMacros();
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
@@ -162,6 +169,37 @@ export function BindingPicker({ buttonId, binding, onChange, code, note }: Props
     </div>
   );
 
+  const macroList = (list: Macro[]) => (
+    <div className="space-y-1">
+      {list.map((m) => {
+        const value = macroBinding(m.id);
+        return (
+          <button
+            key={m.id}
+            onClick={() => onChange(value)}
+            title={REPEAT_LABELS[m.repeat]}
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-md border text-left transition-colors ${
+              binding === value
+                ? 'bg-acid/10 border-acid/40 text-acid'
+                : 'bg-surface border-border text-white/60 hover:border-white/20 hover:text-white'
+            }`}
+          >
+            <span className="w-8 shrink-0 flex justify-center text-acid/80">
+              <ListVideo className="w-3.5 h-3.5" />
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-[11px] font-bold">{m.name}</span>
+              <span className="block truncate text-[10px] text-white/35">
+                {macroSummary(m.steps)} · {REPEAT_LABELS[m.repeat]}
+              </span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+  const matchingMacros = q ? (macros ?? []).filter((m) => m.name.toLowerCase().includes(q)) : [];
+
   const stick = isStickCode(code);
 
   if (stick) {
@@ -276,8 +314,9 @@ export function BindingPicker({ buttonId, binding, onChange, code, note }: Props
       {q ? (
         <div className="space-y-4">
           {matchingKeys.length > 0 && keyGrid(matchingKeys)}
+          {matchingMacros.length > 0 && macroList(matchingMacros)}
           {matchingActions.length > 0 && actionList(matchingActions)}
-          {!matchingKeys.length && !matchingActions.length && (
+          {!matchingKeys.length && !matchingActions.length && !matchingMacros.length && (
             <p className="text-[11px] text-white/30">Nothing matches “{query}”.</p>
           )}
         </div>
@@ -327,6 +366,16 @@ export function BindingPicker({ buttonId, binding, onChange, code, note }: Props
                 </div>
               ))}
             </div>
+          ) : category === MACROS ? (
+            macros === null ? (
+              <p className="text-[11px] text-white/30">Loading macros…</p>
+            ) : macros.length ? (
+              macroList(macros)
+            ) : (
+              <p className="text-[11px] leading-relaxed text-white/40">
+                {macrosError ?? 'No macros yet. Record one on the Macros page, then pick it here.'}
+              </p>
+            )
           ) : (
             actionList(ACTION_CATEGORIES.find((c) => c.name === category)?.actions ?? [])
           )}

@@ -16,7 +16,7 @@ A high-fidelity, open-source Linux desktop suite for professional configuration 
 - 🌈 **Chroma Studio**: Advanced multi-layer lighting editor with real-time hardware synchronization.
 - ⚡ **Performance Tuning**: Granular DPI adjustment (with custom stages) and high-frequency polling rate control.
 - ⌨️ **Key Remapping**: Bind any key, button or wheel to keys, combos, media and mouse actions; applied by the built-in evdev/uinput remapper, also for non-Razer devices such as the Redragon K587 PRO.
-- ⏺️ **Macro Engine**: Real-time keystroke recording with a visual timeline editor.
+- ⏺️ **Macros**: Record key presses and pauses, edit them, and bind a macro to a key on a remapped device.
 - 📁 **Profile Management**: Cloud-ready JSON profile system for game-specific configurations.
 
 ---
@@ -134,7 +134,11 @@ everything you didn't bind works as usual.
 - **Left Ctrl + Left Alt + Backspace** on a remapped keyboard switches all remapping off; stopping the
   backend releases every device too.
 - Controls a device handles itself (DPI buttons, the K587's G-keys and Fn) are shown dashed and can't
-  be remapped. Macros, DPI/profile and app-launch actions aren't sent yet.
+  be remapped. DPI/profile and app-launch actions aren't sent yet.
+- **Macros page**: record key presses and releases with the pauses between them, add pauses and mouse
+  clicks, and choose whether a macro plays once, repeats while its key is held, or toggles on and off.
+  Bind it from Customize → Macros. Macros are saved in `~/.config/razerctrl/macros.json` and play
+  only from a key bound to them on a remapped device: the backend has no way to play one on request.
 - **Controller page**: bind pad buttons, triggers and the d-pad to keys, mouse buttons or other pad
   buttons (e.g. swap A and B), and turn a stick into a mouse pointer, scroll wheel, WASD or arrow
   keys. **View + Menu + Home** together switches all remapping off. While a controller is remapped,

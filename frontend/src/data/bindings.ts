@@ -8,7 +8,6 @@ import {
   ChevronsLeft,
   ChevronsRight,
   ChevronsUp,
-  CircleDot,
   ClipboardPaste,
   Copy,
   Disc,
@@ -23,13 +22,11 @@ import {
   Palette,
   PanelsTopLeft,
   Play,
-  Repeat,
   SkipBack,
   SkipForward,
   Square,
   Sun,
   SunDim,
-  Timer,
   Type,
   Volume1,
   Volume2,
@@ -38,20 +35,26 @@ import {
 } from 'lucide-react';
 import functionsData from './functions.json';
 import { keyByEvdev } from './keys';
+import { macroById, macrosLoaded } from './macros';
 
 /**
  * A binding is stored as a string so `MappingConfig.remaps` stays `Record<string, string>`:
  * - `Passthrough` (or missing): the control keeps its default
  * - `key:KEY_LEFTCTRL+KEY_S`: one key or a combo, as Linux evdev key names
+ * - `macro:<id>`: a macro saved on the Macros page
  * - anything else: an action name from functions.json, e.g. `Volume Up (+1)`
  */
 export const PASSTHROUGH = 'Passthrough';
 const KEY_PREFIX = 'key:';
+const MACRO_PREFIX = 'macro:';
 
 export type ParsedBinding =
   | { kind: 'none' }
   | { kind: 'keys'; keys: string[] }
+  | { kind: 'macro'; id: string }
   | { kind: 'action'; name: string };
+
+export const macroBinding = (id: string) => MACRO_PREFIX + id;
 
 export type Glyph = { text: string } | { icon: LucideIcon };
 
@@ -81,6 +84,7 @@ export function parseBinding(binding: string | null | undefined): ParsedBinding 
     const keys = binding.slice(KEY_PREFIX.length).split('+').filter(Boolean);
     return keys.length ? { kind: 'keys', keys } : { kind: 'none' };
   }
+  if (binding.startsWith(MACRO_PREFIX)) return { kind: 'macro', id: binding.slice(MACRO_PREFIX.length) };
   return { kind: 'action', name: binding };
 }
 
@@ -91,6 +95,10 @@ export function bindingLabel(binding: string | null | undefined): string {
   const parsed = parseBinding(binding);
   if (parsed.kind === 'none') return 'Default';
   if (parsed.kind === 'action') return parsed.name;
+  if (parsed.kind === 'macro') {
+    const macro = macroById(parsed.id);
+    return macro ? `Macro: ${macro.name}` : macrosLoaded() ? 'Deleted macro' : 'Macro';
+  }
   const combo = parsed.keys.length > 1;
   return parsed.keys
     .map((k) => {
@@ -111,9 +119,6 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   'DPI Cycle': Gauge,
   'Profile Cycle': Layers,
   'Smart Reel Toggle': Disc,
-  'Run Macro': ListVideo,
-  'Record New Macro': CircleDot,
-  'Delay Entry (ms)': Timer,
   'Play / Pause': Play,
   Stop: Square,
   'Next Track': SkipForward,
@@ -169,7 +174,6 @@ function actionGlyph(name: string): Glyph {
   if (ACTION_TEXT[name]) return { text: ACTION_TEXT[name] };
   if (name.startsWith('Volume Up')) return { icon: Volume2 };
   if (name.startsWith('Volume Down')) return { icon: Volume1 };
-  if (name.startsWith('Repeat')) return { icon: Repeat };
   let m = name.match(/^Sensitivity Stage (\d+)$/);
   if (m) return { text: `D${m[1]}` };
   m = name.match(/^Profile (\d+)$/);
@@ -184,6 +188,7 @@ export function bindingGlyph(binding: string | null | undefined): Glyph | null {
   const parsed = parseBinding(binding);
   if (parsed.kind === 'none') return null;
   if (parsed.kind === 'action') return actionGlyph(parsed.name);
+  if (parsed.kind === 'macro') return { icon: ListVideo };
   const mods = parsed.keys.filter(isModifier);
   const main = parsed.keys.filter((k) => !isModifier(k));
   const cap = (k: string) => keyByEvdev(k)?.cap ?? k.replace(/^KEY_/, '');
@@ -197,7 +202,6 @@ export function bindingGlyph(binding: string | null | undefined): Glyph | null {
 
 const CATEGORY_SHORT: Record<string, string> = {
   'Mouse Functions': 'Mouse',
-  Macros: 'Macros',
   'Media & System': 'Media',
   'Lighting Controls': 'Lighting',
   'Text & Clipboard': 'Text',

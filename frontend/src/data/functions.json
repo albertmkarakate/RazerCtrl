@@ -5,10 +5,6 @@
       "functions": ["Left Click", "Right Click", "Middle Click", "Scroll Up", "Scroll Down", "Scroll Left", "Scroll Right", "Mouse Button 4", "Mouse Button 5", "DPI Up", "DPI Down", "DPI Cycle", "Sensitivity Stage 1", "Sensitivity Stage 2", "Sensitivity Stage 3", "Sensitivity Stage 4", "Sensitivity Stage 5", "Profile Cycle", "Profile 1", "Profile 2", "Profile 3", "Profile 4", "Profile 5", "Smart Reel Toggle"]
     },
     {
-      "name": "Macros",
-      "functions": ["Run Macro", "Record New Macro", "Delay Entry (ms)", "Repeat: Play Once", "Repeat: Hold", "Repeat: Toggle", "Repeat: While Held"]
-    },
-    {
       "name": "Media & System",
       "functions": ["Play / Pause", "Stop", "Next Track", "Previous Track", "Mute / Unmute", "Volume Up (+1)", "Volume Up (+5)", "Volume Up (+10)", "Volume Down (+1)", "Volume Down (+5)", "Volume Down (+10)", "Brightness Up", "Brightness Down", "Screenshot", "Open File / URL", "Launch Application", "Switch Window", "Virtual Desktop Left", "Virtual Desktop Right", "Task View / Mission Control"]
     },

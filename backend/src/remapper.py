@@ -5,7 +5,8 @@ are grabbed (no other program sees them) and mirrored by a virtual uinput device
 unbound events pass straight through, bound ones are replaced by their binding.
 
 Bindings use the frontend's format: "Passthrough" (unbound), "key:KEY_LEFTCTRL+KEY_S"
-(keys or buttons held together, by Linux evdev name) or an action name from functions.json.
+(keys or buttons held together, by Linux evdev name), "macro:<id>" (a saved macro, see
+macros.py) or an action name from functions.json.
 Controls are named by the evdev code they send:
 - KEY_*, BTN_*: keys and buttons
 - REL_WHEEL+/-, REL_HWHEEL+/-: wheel directions
@@ -42,6 +43,8 @@ CONFIG_PATH = (
     Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "razerctrl" / "remaps.json"
 )
 PASSTHROUGH = "Passthrough"
+MACRO_PREFIX = "macro:"
+MACRO_MIN_PASS_SECONDS = 0.02  # a repeating macro never loops faster than this
 SUPERVISE_SECONDS = 2.0
 RETRY_SECONDS = 10.0
 RELEASE_WAIT_SECONDS = 3.0
@@ -139,21 +142,54 @@ def _pad_code(code):
     )
 
 
+class MacroPlan:
+    """A saved macro as input events: (key code, 1 or 0) presses and releases, and
+    (None, seconds) pauses."""
+
+    def __init__(self, macro):
+        self.repeat = macro.get("repeat", "once")
+        self.steps = []
+        for step in macro.get("steps", []):
+            if "delay" in step:
+                self.steps.append((None, step["delay"] / 1000))
+            else:
+                code = ecodes.ecodes.get(step.get("key"))
+                if isinstance(code, int):
+                    self.steps.append((code, 1 if step.get("down") else 0))
+        self.codes = {code for code, _ in self.steps if code is not None}
+
+
 class Output:
     """What a bound control sends: keys held while it is held, keys tapped on press,
-    a wheel step on press, or controller axes pushed all the way while it is held.
+    a wheel step on press, controller axes pushed all the way while it is held, or a macro.
     Empty means the control does nothing."""
 
-    def __init__(self, hold=(), tap=(), count=1, rel=None, axes=()):
+    def __init__(self, hold=(), tap=(), count=1, rel=None, axes=(), macro=None):
         self.hold = [ecodes.ecodes[n] for n in hold]
         self.tap = [ecodes.ecodes[n] for n in tap]
         self.count = count
         self.rel = (ecodes.ecodes[rel[0]], rel[1]) if rel else None
         self.axes = list(axes)  # [(axis, sign)]: logical names until the device is known
+        self.macro = macro  # MacroPlan
         self.pad = bool(self.axes) or any(_pad_code(c) for c in self.hold + self.tap)
 
     def key_codes(self):
-        return set(self.hold) | set(self.tap)
+        codes = set(self.hold) | set(self.tap)
+        if self.macro is not None:
+            codes |= self.macro.codes
+        return codes
+
+
+class _Player:
+    """One macro playing: where it is, when its next step is due and which keys it holds."""
+
+    def __init__(self, ui, plan, loop):
+        self.ui = ui
+        self.plan = plan
+        self.loop = loop
+        self.index = 0
+        self.due = self.pass_started = time.monotonic()
+        self.pressed = set()
 
 
 class StickMode:
@@ -179,13 +215,16 @@ def parse_source(source):
     return None
 
 
-def resolve(binding):
+def resolve(binding, macros=None):
     """Turn a binding string into an Output (or a StickMode); None if it can't be sent as
-    input events."""
+    input events. macros: saved macros by id."""
     if not isinstance(binding, str) or binding == PASSTHROUGH:
         return None
     if binding in STICK_MODES:
         return StickMode(STICK_MODES[binding])
+    if binding.startswith(MACRO_PREFIX):
+        macro = (macros or {}).get(binding[len(MACRO_PREFIX) :])
+        return Output(macro=MacroPlan(macro)) if macro else None
     if binding.startswith("key:"):
         names = [n for n in binding[4:].split("+") if n]
         if not names or any(not n.startswith(("KEY_", "BTN_")) for n in names):
@@ -216,10 +255,11 @@ def _release_wait(devices):
 class Session(threading.Thread):
     """Runs one device's remap until stopped, unplugged or panicked."""
 
-    def __init__(self, key, bindings, on_panic):
+    def __init__(self, key, bindings, macros, on_panic):
         super().__init__(name=f"remap-{key}", daemon=True)
         self.key = key
         self.bindings = dict(bindings)
+        self.macros = macros  # the saved macros its bindings use, by id
         self.on_panic = on_panic
         self.stop_event = threading.Event()
         self.ready = threading.Event()
@@ -250,6 +290,7 @@ class Session(threading.Thread):
         self.passed = {}  # unbound key code held down -> uinput it was forwarded to
         self.out_refs = {}  # (id(uinput), code) -> count
         self.nodes = []  # [(InputDevice, UInput)]
+        self.players = {}  # source -> _Player for macros playing
 
     # ---- setup ------------------------------------------------------------------------
 
@@ -261,7 +302,7 @@ class Session(threading.Thread):
         else:
             layout = {n: ecodes.ecodes[n] for n in LOGICAL_AXES}
         for source, binding in self.bindings.items():
-            parsed, target = parse_source(source), resolve(binding)
+            parsed, target = parse_source(source), resolve(binding, self.macros)
             if not parsed or target is None:
                 continue
             kind, code, sign = parsed
@@ -560,6 +601,9 @@ class Session(threading.Thread):
         ui.syn()
 
     def _press(self, ui, source, out):
+        if out.macro is not None:
+            self._macro_press(ui, source, out.macro)
+            return
         if out.rel:
             self._scroll(ui, *out.rel)
         for _ in range(out.count if out.tap else 0):
@@ -575,11 +619,63 @@ class Session(threading.Thread):
             self.held[source] = (ui, list(out.hold), list(out.axes))
 
     def _release(self, source):
+        player = self.players.get(source)
+        if player is not None and player.plan.repeat == "while_held":
+            self._stop_macro(source)
         ui, codes, axes = self.held.pop(source, (None, [], []))
         for code in reversed(codes):
             self._emit_key(ui, code, 0)
         for axis, sign in axes:
             self._emit_axis(ui, axis, sign, False)
+
+    # ---- macros -----------------------------------------------------------------------
+
+    def _macro_press(self, ui, source, plan):
+        # A wheel step has no release, so it plays the macro once.
+        key = source if source is not None else ("rel", id(plan))
+        playing = key in self.players
+        if plan.repeat == "toggle" and playing:
+            self._stop_macro(key)
+        elif not playing:
+            loop = source is not None and plan.repeat in ("while_held", "toggle")
+            self.players[key] = _Player(ui, plan, loop)
+            self._run_macros()
+
+    def _stop_macro(self, key):
+        player = self.players.pop(key, None)
+        if player is not None:
+            for code in player.pressed:
+                self._emit_key(player.ui, code, 0)
+
+    def _run_macros(self):
+        """Send every macro step that is due."""
+        now = time.monotonic()
+        for key, p in list(self.players.items()):
+            while p.due <= now:
+                if p.index >= len(p.plan.steps):
+                    if not p.loop:
+                        self._stop_macro(key)
+                        break
+                    p.index = 0
+                    p.due = max(p.due, p.pass_started + MACRO_MIN_PASS_SECONDS, now)
+                    p.pass_started = p.due
+                    continue
+                code, value = p.plan.steps[p.index]
+                p.index += 1
+                if code is None:
+                    p.due = now + value
+                elif value and code not in p.pressed:
+                    p.pressed.add(code)
+                    self._emit_key(p.ui, code, 1)
+                elif not value and code in p.pressed:
+                    p.pressed.discard(code)
+                    self._emit_key(p.ui, code, 0)
+
+    def _macro_wait(self):
+        """Seconds until the next macro step, or None when none is playing."""
+        if not self.players:
+            return None
+        return max(0.0, min(p.due for p in self.players.values()) - time.monotonic())
 
     def _handle(self, dev, ui, ev):
         if ev.type == ecodes.EV_KEY:
@@ -637,6 +733,9 @@ class Session(threading.Thread):
                 by_fd[ui.fd] = ("ui", dev, ui)
             while self.nodes and not self.stop_event.is_set():
                 timeout = TICK_SECONDS if self.motion and self._moving() else 0.25
+                macro_wait = self._macro_wait()
+                if macro_wait is not None:
+                    timeout = min(timeout, macro_wait)
                 readable, _, _ = select.select(list(by_fd), [], [], timeout)
                 for fd in readable:
                     kind, dev, ui = by_fd[fd]
@@ -652,6 +751,8 @@ class Session(threading.Thread):
                             pass
                 if self.motion:
                     self._tick()
+                if self.players:
+                    self._run_macros()
         except _Panic:
             panicked = True
             logger.warning("Panic combo pressed - switching all remapping off")
@@ -681,6 +782,8 @@ class Session(threading.Thread):
 
     def _close(self):
         try:
+            for key in list(self.players):
+                self._stop_macro(key)
             for source in list(self.held):
                 self._release(source)
             for code, ui in self.passed.items():
@@ -716,8 +819,9 @@ class _Panic(Exception):
 class RemapManager:
     """Keeps one Session per enabled device in step with the saved configuration."""
 
-    def __init__(self, path=CONFIG_PATH):
+    def __init__(self, path=CONFIG_PATH, macros=None):
         self.path = Path(path)
+        self.macro_store = macros  # MacroStore
         self.lock = threading.RLock()
         self.configs = self._load()
         self.sessions = {}
@@ -770,19 +874,36 @@ class RemapManager:
         while not self._stop.wait(SUPERVISE_SECONDS):
             try:
                 with self.lock:
+                    macros = self._macros()
                     for key in list(self.configs):
-                        self._reconcile(key)
+                        self._reconcile(key, macros=macros)
             except Exception:
                 logger.exception("Remap supervisor error")
 
-    def _applicable(self, bindings):
-        return {s: b for s, b in bindings.items() if parse_source(s) and resolve(b) is not None}
+    def _macros(self):
+        return self.macro_store.snapshot() if self.macro_store is not None else {}
 
-    def _reconcile(self, key, now=False):
+    @staticmethod
+    def _applicable(bindings, macros):
+        return {
+            s: b for s, b in bindings.items() if parse_source(s) and resolve(b, macros) is not None
+        }
+
+    @staticmethod
+    def _used_macros(bindings, macros):
+        ids = {b[len(MACRO_PREFIX) :] for b in bindings.values() if b.startswith(MACRO_PREFIX)}
+        return {i: macros[i] for i in ids if i in macros}
+
+    def _reconcile(self, key, now=False, macros=None):
+        if macros is None:
+            macros = self._macros()
         config = self.configs.get(key, {"enabled": False, "bindings": {}})
-        wanted = self._applicable(config["bindings"]) if config["enabled"] else {}
+        wanted = self._applicable(config["bindings"], macros) if config["enabled"] else {}
+        used = self._used_macros(wanted, macros)
         session = self.sessions.get(key)
-        if session and (not session.is_alive() or session.bindings != wanted):
+        if session and (
+            not session.is_alive() or session.bindings != wanted or session.macros != used
+        ):
             ended_by_itself = not session.is_alive()
             session.stop()
             if session.error:
@@ -802,7 +923,7 @@ class RemapManager:
             self.errors[key] = "Device is not connected"
             return
         self.errors.pop(key, None)
-        session = Session(key, wanted, self._panic)
+        session = Session(key, wanted, used, self._panic)
         self.sessions[key] = session
         session.start()
         if now:
@@ -810,6 +931,13 @@ class RemapManager:
             self.missing[key] = session.missing
             if session.error:
                 self.errors[key] = session.error
+
+    def refresh(self):
+        """Restart the remaps whose macros changed, so edits take effect straight away."""
+        with self.lock:
+            macros = self._macros()
+            for key in list(self.configs):
+                self._reconcile(key, now=True, macros=macros)
 
     def _panic(self):
         with self.lock:
@@ -826,10 +954,15 @@ class RemapManager:
             config = self.configs.get(key, {"enabled": False, "bindings": {}})
             session = self.sessions.get(key)
             not_applied = {}
+            macros = self._macros()
             for source, binding in config["bindings"].items():
                 if not parse_source(source):
                     not_applied[source] = "Unknown control"
-                elif resolve(binding) is None and binding != PASSTHROUGH:
+                elif binding.startswith(MACRO_PREFIX) and (
+                    binding[len(MACRO_PREFIX) :] not in macros
+                ):
+                    not_applied[source] = "This macro was deleted"
+                elif resolve(binding, macros) is None and binding != PASSTHROUGH:
                     not_applied[source] = "This action can't be sent from Linux yet"
             missing = session.missing if session else self.missing.get(key, {})
             for source, reason in missing.items():

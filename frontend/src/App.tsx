@@ -59,6 +59,8 @@ import { bindingGlyph, bindingLabel, hotspotLabel, isBound } from './data/bindin
 import { DeviceViewport } from './components/DeviceViewport';
 import { DevicePhoto } from './components/DevicePhoto';
 import { BindingPicker } from './components/BindingPicker';
+import { MacrosPage } from './components/MacrosPage';
+import { useMacros } from './data/macros';
 import { Glyph } from './components/Glyph';
 import type { Hotspot } from './components/types';
 
@@ -575,95 +577,6 @@ const ProfilesView = () => (
   </div>
 );
 
-const MacroView = () => (
-  <div className="p-8 h-full flex flex-col gap-8">
-    <div className="flex justify-between items-end shrink-0">
-      <div>
-        <h1 className="text-4xl font-display font-bold tracking-tight">MACRO EDITOR</h1>
-        <p className="text-white/40 text-sm mt-1">Create complex automation sequences</p>
-      </div>
-      <div className="flex gap-4">
-        <button className="px-6 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-red-500 font-bold text-xs uppercase tracking-widest hover:bg-red-500/20 transition-all flex items-center gap-2">
-          <Activity size={16} />
-          Record
-        </button>
-        <button className="px-6 py-2 rounded-lg bg-acid text-charcoal font-bold text-xs uppercase tracking-widest hover:brightness-110 transition-all flex items-center gap-2">
-          <Plus size={16} />
-          New Macro
-        </button>
-      </div>
-    </div>
-
-    <div className="flex-1 flex gap-6 overflow-hidden">
-      <div className="w-72 flex flex-col gap-4">
-        <div className="relative">
-          <input 
-            type="text" 
-            placeholder="Search macros..." 
-            className="w-full bg-surface border border-border rounded-lg px-10 py-3 text-xs font-medium outline-none focus:border-acid/50 transition-colors"
-          />
-          <Settings size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20" />
-        </div>
-        <div className="flex-1 overflow-y-auto custom-scrollbar space-y-2">
-          {['Fast Buy CS2', 'Burst Fire', 'Auto Loot', 'Emote Spam', 'Dodge Roll'].map((m, i) => (
-            <div key={i} className={`p-4 rounded-lg border transition-all cursor-pointer ${i === 0 ? 'bg-acid/10 border-acid/30 text-acid' : 'bg-surface border-border text-white/40 hover:border-white/20'}`}>
-              <div className="text-xs font-bold">{m}</div>
-              <div className="text-[10px] uppercase tracking-widest mt-1 opacity-60">12 Actions â€¢ 450ms</div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <GlassCard className="flex-1 flex flex-col p-0 overflow-hidden">
-        <div className="p-6 border-b border-white/5 flex justify-between items-center bg-white/2">
-          <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Timeline: Fast Buy CS2</h3>
-          <div className="flex gap-4">
-            <div className="flex items-center gap-2 text-[10px] font-bold text-white/20 uppercase tracking-widest">
-              <Layers size={12} />
-              Loop: Off
-            </div>
-            <div className="flex items-center gap-2 text-[10px] font-bold text-white/20 uppercase tracking-widest">
-              <Zap size={12} />
-              Delay: Recorded
-            </div>
-          </div>
-        </div>
-        <div className="flex-1 p-8 overflow-x-auto custom-scrollbar flex items-center gap-4 bg-[repeating-linear-gradient(90deg,transparent,transparent_40px,rgba(255,255,255,0.02)_40px,rgba(255,255,255,0.02)_41px)]">
-          {[
-            { key: 'B', type: 'Down', delay: '0ms' },
-            { key: 'B', type: 'Up', delay: '12ms' },
-            { key: 'Wait', type: 'Delay', delay: '50ms' },
-            { key: '4', type: 'Down', delay: '62ms' },
-            { key: '4', type: 'Up', delay: '74ms' },
-            { key: 'Wait', type: 'Delay', delay: '50ms' },
-            { key: '2', type: 'Down', delay: '124ms' },
-            { key: '2', type: 'Up', delay: '136ms' },
-          ].map((action, i) => (
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: i * 0.05 }}
-              key={i} 
-              className={`shrink-0 w-24 p-4 rounded-lg border flex flex-col items-center gap-2 ${action.type === 'Delay' ? 'bg-surface border-border border-dashed opacity-40' : 'bg-acid/5 border-acid/20'}`}
-            >
-              <div className={`text-lg font-display font-bold ${action.type === 'Delay' ? 'text-white/20' : 'text-acid'}`}>{action.key}</div>
-              <div className="text-[8px] font-bold uppercase tracking-widest text-white/40">{action.type}</div>
-              <div className="text-[10px] font-mono text-white/20">{action.delay}</div>
-            </motion.div>
-          ))}
-          <button className="shrink-0 w-12 h-12 rounded-full border-2 border-dashed border-white/10 flex items-center justify-center text-white/20 hover:text-acid hover:border-acid/30 transition-all">
-            <Plus size={20} />
-          </button>
-        </div>
-        <div className="p-6 border-t border-white/5 bg-white/2 flex justify-end gap-4">
-          <button className="px-6 py-2 rounded-lg bg-surface border border-border text-xs font-bold uppercase tracking-widest hover:border-white/20 transition-colors">Cancel</button>
-          <button className="px-8 py-2 rounded-lg bg-acid text-charcoal font-bold text-xs uppercase tracking-widest hover:brightness-110 transition-all">Save Macro</button>
-        </div>
-      </GlassCard>
-    </div>
-  </div>
-);
-
 // --- Studio Types & Data ---
 type BlendMode = 'Normal' | 'Add' | 'Screen' | 'Multiply';
 type Direction = 'Left' | 'Right' | 'Up' | 'Down' | 'Center';
@@ -1025,9 +938,61 @@ const StudioView = ({ devices }: { devices: Device[] | null }) => {
     setPresets((prev) => [newPreset, ...prev.map(p => ({ ...p, active: false }))]);
   };
 
+  const inspectorPanel = (
+    <>
+      <SectionTitle title="Inspector" />
+      <div className="rounded-3xl border border-white/6 bg-[#111216] p-4 space-y-4">
+        {target ? (
+          <>
+            <div className="flex items-center gap-3">
+              <div className="h-12 w-12 shrink-0 rounded-2xl border border-white/6 bg-[radial-gradient(circle_at_top_left,rgba(16,185,129,0.35),rgba(255,255,255,0.03))]" />
+              <div className="min-w-0">
+                <div className="truncate text-sm font-semibold uppercase tracking-wide">{target.name}</div>
+                <div className="text-xs text-zinc-500">
+                  {[target.type, target.firmware && `FW ${target.firmware}`].filter(Boolean).join(' · ')}
+                </div>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <div className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+                Effects{zone !== 'matrix' ? ` · ${ZONE_LABELS[zone] ?? zone}` : ''}
+              </div>
+              <div className="text-xs text-zinc-300">{supported.map((e) => EFFECT_LABELS[e] ?? e).join(', ')}</div>
+            </div>
+            {targetState?.battery != null && (
+              <div className="space-y-2">
+                <div className="flex justify-between text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+                  <span>Battery{targetState.charging ? ' · charging' : ''}</span>
+                  <span className="text-emerald-300">{Math.round(targetState.battery)}%</span>
+                </div>
+                <div className="h-1.5 rounded-full bg-zinc-800">
+                  <div className="h-full rounded-full bg-emerald-400" style={{ width: `${Math.round(targetState.battery)}%` }} />
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="text-xs text-zinc-500">No device with lighting is connected.</div>
+        )}
+      </div>
+
+      <div className="rounded-3xl border border-white/6 bg-[#111216] p-4">
+        <SectionTitle title="How it applies" />
+        <ul className="mt-3 space-y-3 text-[11px] text-zinc-400">
+          <li className="flex gap-3"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />Your device shows one effect at a time: the selected layer's.</li>
+          <li className="flex gap-3"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />The main colour, speed and direction are sent. Opacity, intensity, blend modes and the timeline only change the preview.</li>
+          <li className="flex gap-3"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />Effects the device can't show are greyed out.</li>
+        </ul>
+      </div>
+    </>
+  );
+
+  // Laid out by Studio's own width (a container query), not the window's: the sidebar and
+  // browser pane change how much room it has. Wide: presets | editor | inspector. Medium: the
+  // inspector moves under the presets. Narrow: one scrolling column.
   return (
-    <div className="h-full flex flex-col overflow-hidden">
-      <div className="h-16 border-b border-white/5 bg-[#111215]/90 px-8 py-4 backdrop-blur flex items-center justify-between shrink-0">
+    <div className="h-full flex flex-col overflow-hidden @container">
+      <div className="min-h-16 border-b border-white/5 bg-[#111215]/90 px-6 py-3 backdrop-blur flex flex-wrap items-center justify-between gap-x-8 gap-y-3 shrink-0">
         <div className="flex items-center gap-8">
           <div>
             <div className="text-[11px] uppercase tracking-[0.25em] text-zinc-500">Chroma Studio</div>
@@ -1056,9 +1021,9 @@ const StudioView = ({ devices }: { devices: Device[] | null }) => {
         </div>
       </div>
 
-      <div className="flex-1 grid grid-cols-[300px_minmax(0,1fr)_340px] overflow-hidden">
+      <div className="flex-1 min-h-0 grid grid-cols-1 content-start overflow-y-auto custom-scrollbar @[60rem]:content-stretch @[60rem]:overflow-hidden @[60rem]:grid-cols-[280px_minmax(0,1fr)] @[88rem]:grid-cols-[300px_minmax(0,1fr)_320px]">
         {/* Left Panel: Presets & Timeline */}
-        <div className="border-r border-white/5 bg-[#0e0f12] p-5 overflow-y-auto custom-scrollbar space-y-6">
+        <div className="border-b border-white/5 bg-[#0e0f12] p-5 space-y-6 custom-scrollbar @[60rem]:border-b-0 @[60rem]:border-r @[60rem]:overflow-y-auto">
           <SectionTitle
             title="Presets"
             right={
@@ -1161,11 +1126,14 @@ const StudioView = ({ devices }: { devices: Device[] | null }) => {
               </div>
             )}
           </div>
+
+          {/* Medium width: the inspector sits under the presets. */}
+          <div className="hidden space-y-4 @[60rem]:block @[88rem]:hidden">{inspectorPanel}</div>
         </div>
 
         {/* Center Panel: Layers & Canvas */}
-        <div className="overflow-y-auto bg-[#0c0d10] p-5 custom-scrollbar">
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[320px_minmax(0,1fr)]">
+        <div className="@container min-w-0 bg-[#0c0d10] p-5 custom-scrollbar @[60rem]:overflow-y-auto">
+          <div className="grid grid-cols-1 gap-5 @3xl:grid-cols-[300px_minmax(0,1fr)]">
             <div className="space-y-4">
               <div className="rounded-3xl border border-white/6 bg-white/[0.03] p-4">
                 <SectionTitle
@@ -1293,7 +1261,7 @@ const StudioView = ({ devices }: { devices: Device[] | null }) => {
                   )
                 )}
 
-                <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-[260px_minmax(0,1fr)]">
+                <div className="mt-5 grid grid-cols-1 gap-5 @[68rem]:grid-cols-[260px_minmax(0,1fr)]">
                   <div className="rounded-3xl border border-white/6 bg-black/20 p-4 space-y-5">
                     <SectionTitle title="Effect controls" />
                     <StudioSlider label="Opacity" value={selectedLayer.opacity} onChange={(v) => updateLayer(selectedLayer.id, { opacity: v })} />
@@ -1410,52 +1378,9 @@ const StudioView = ({ devices }: { devices: Device[] | null }) => {
           </div>
         </div>
 
-        {/* Right Panel: Inspector */}
-        <aside className="border-l border-white/5 bg-[#0e0f12] p-5 overflow-y-auto custom-scrollbar space-y-4">
-          <SectionTitle title="Inspector" />
-          <div className="rounded-3xl border border-white/6 bg-[#111216] p-4 space-y-4">
-            {target ? (
-              <>
-                <div className="flex items-center gap-3">
-                  <div className="h-12 w-12 shrink-0 rounded-2xl border border-white/6 bg-[radial-gradient(circle_at_top_left,rgba(16,185,129,0.35),rgba(255,255,255,0.03))]" />
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold uppercase tracking-wide">{target.name}</div>
-                    <div className="text-xs text-zinc-500">
-                      {[target.type, target.firmware && `FW ${target.firmware}`].filter(Boolean).join(' · ')}
-                    </div>
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
-                    Effects{zone !== 'matrix' ? ` · ${ZONE_LABELS[zone] ?? zone}` : ''}
-                  </div>
-                  <div className="text-xs text-zinc-300">{supported.map((e) => EFFECT_LABELS[e] ?? e).join(', ')}</div>
-                </div>
-                {targetState?.battery != null && (
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-[10px] font-bold uppercase tracking-widest text-zinc-500">
-                      <span>Battery{targetState.charging ? ' · charging' : ''}</span>
-                      <span className="text-emerald-300">{Math.round(targetState.battery)}%</span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-zinc-800">
-                      <div className="h-full rounded-full bg-emerald-400" style={{ width: `${Math.round(targetState.battery)}%` }} />
-                    </div>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="text-xs text-zinc-500">No device with lighting is connected.</div>
-            )}
-          </div>
-
-          <div className="rounded-3xl border border-white/6 bg-[#111216] p-4">
-            <SectionTitle title="How it applies" />
-            <ul className="mt-3 space-y-3 text-[11px] text-zinc-400">
-              <li className="flex gap-3"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />Your device shows one effect at a time: the selected layer's.</li>
-              <li className="flex gap-3"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />The main colour, speed and direction are sent. Opacity, intensity, blend modes and the timeline only change the preview.</li>
-              <li className="flex gap-3"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />Effects the device can't show are greyed out.</li>
-            </ul>
-          </div>
+        {/* Right Panel: Inspector (wide), or the last section (narrow) */}
+        <aside className="border-t border-white/5 bg-[#0e0f12] p-5 space-y-4 @[60rem]:hidden @[88rem]:block @[88rem]:border-t-0 @[88rem]:border-l @[88rem]:overflow-y-auto custom-scrollbar">
+          {inspectorPanel}
         </aside>
       </div>
     </div>
@@ -1726,6 +1651,7 @@ const DeviceView = ({
   const previews = useMemo(() => catalog.filter((d) => d.category.toLowerCase() === type.toLowerCase()), [type]);
 
   const [selectedIdx, setSelectedIdx] = useState(0);
+  useMacros(); // macro bindings are labelled by name, so redraw once macros load
   const live = connected.length ? connected[Math.min(selectedIdx, connected.length - 1)] : null;
   const catalogEntry = live
     ? (catalog.find((d) => d.id === live.catalog_id) ?? findCatalogEntry(live.name))
@@ -2503,7 +2429,7 @@ export default function App() {
                 ) : activeView === 'Studio' ? (
                   <StudioView devices={devices} />
                 ) : activeView === 'Macro' ? (
-                  <MacroView />
+                  <MacrosPage />
                 ) : activeView === 'Audio' ? (
                   <AudioView />
                 ) : activeView === 'System' ? (

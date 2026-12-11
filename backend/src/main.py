@@ -7,9 +7,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from typing import Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from . import input_devices, system_check
+from .macros import MacroStore
 from .request_guard import RequestGuard, is_local_bind
 from .openrazer_stub import OpenRazerService as MockOpenRazerService
 from .remapper import RemapManager
@@ -35,7 +36,11 @@ except Exception:
 
 # Remapping changes what real keyboards and mice send, so it is off in forced mock mode.
 REMAP_ENABLED = not FORCE_MOCK and input_devices.available()
-remap_manager = RemapManager()
+macro_store = MacroStore()
+remap_manager = RemapManager(macros=macro_store)
+if REMAP_ENABLED:
+    # A device whose bindings use an edited macro restarts with the new version.
+    macro_store.listeners.append(remap_manager.refresh)
 
 
 @asynccontextmanager
@@ -98,6 +103,12 @@ class BrightnessRequest(BaseModel):
 class RemapUpdate(BaseModel):
     enabled: bool
     bindings: Dict[str, str]
+
+
+class MacroBody(BaseModel):
+    name: str
+    repeat: str = "once"
+    steps: List[Dict[str, Any]]
 
 
 class ProfileRequest(BaseModel):
@@ -259,6 +270,41 @@ def put_remap(remap_id: str, request: RemapUpdate):
     except OSError as e:
         logger.error(f"Saving remap for {key} failed: {e}")
         raise HTTPException(status_code=500, detail=f"Could not save the remap: {e}")
+
+
+# Macros are saved here and played only by the remapper, when a control bound to one is
+# pressed. There is no route that plays a macro.
+@app.get("/api/macros")
+def list_macros():
+    return {"macros": macro_store.list()}
+
+
+def _macro_call(fn, *args):
+    try:
+        return fn(*args)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except KeyError:
+        raise HTTPException(status_code=404, detail="No such macro")
+    except OSError as e:
+        logger.error(f"Saving macros failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Could not save the macro: {e}")
+
+
+@app.post("/api/macros")
+def create_macro(body: MacroBody):
+    return _macro_call(macro_store.create, body.model_dump())
+
+
+@app.put("/api/macros/{macro_id}")
+def update_macro(macro_id: str, body: MacroBody):
+    return _macro_call(macro_store.update, macro_id, body.model_dump())
+
+
+@app.delete("/api/macros/{macro_id}")
+def delete_macro(macro_id: str):
+    _macro_call(macro_store.delete, macro_id)
+    return {"deleted": macro_id}
 
 
 @app.get("/api/profiles")

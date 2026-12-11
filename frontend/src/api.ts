@@ -34,6 +34,17 @@ export interface Device {
   remap_id?: string;
 }
 
+/** A step of a macro: a key or mouse button going down or up (evdev name), or a pause in ms. */
+export type MacroStep = { key: string; down: boolean } | { delay: number };
+export type MacroRepeat = 'once' | 'while_held' | 'toggle';
+export interface Macro {
+  id: string;
+  name: string;
+  repeat: MacroRepeat;
+  steps: MacroStep[];
+}
+export type MacroInput = Omit<Macro, 'id'>;
+
 export interface RemapState {
   remap_id: string;
   available: boolean;
@@ -117,6 +128,18 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     }),
+
+  // Macros are saved here and played by the remapper when a key bound to one is pressed.
+  listMacros: () => request<{ macros: Macro[] }>('/macros').then((r) => r.macros),
+  createMacro: (macro: MacroInput) => post<Macro>('/macros', macro),
+  updateMacro: (id: string, macro: MacroInput) =>
+    request<Macro>(`/macros/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(macro),
+    }),
+  deleteMacro: (id: string) =>
+    request<{ deleted: string }>(`/macros/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   getDeviceState: (serial: string) => request<DeviceState>(`/device/${encodeURIComponent(serial)}`),
 
