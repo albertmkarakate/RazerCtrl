@@ -13,12 +13,13 @@ A high-fidelity, open-source Linux desktop suite for professional configuration 
 ## ✨ Features
 
 - 🖱️ **Device Ecosystem**: Automatic detection and management of Razer mice, keyboards, and headsets via OpenRazer.
-- 🌈 **Chroma Studio**: Advanced multi-layer lighting editor with real-time hardware synchronization.
+- 🌈 **Chroma Studio**: Pick an effect, colour, speed and direction for one device, one zone or all of them, with a live preview, brightness, presets and Live Sync.
 - ⚡ **Performance Tuning**: Granular DPI adjustment (with custom stages) and high-frequency polling rate control.
-- ⌨️ **Advanced Remapping**: Powerful button-to-key and button-to-macro mappings powered by `input-remapper`.
-- ⏺️ **Macro Engine**: Real-time keystroke recording with a visual timeline editor.
-- 📁 **Profile Management**: Cloud-ready JSON profile system for game-specific configurations.
-- 🌐 **Remote Node Sync**: Synchronize lighting across multiple machines on your local network.
+- ⌨️ **Key Remapping**: Bind any key, button or wheel to keys, combos, media and mouse actions; applied by the built-in evdev/uinput remapper, also for non-Razer devices such as the Redragon K587 PRO.
+- ⏺️ **Macros**: Record key presses and pauses, edit them, and bind a macro to a key on a remapped device.
+- 🌡️ **System Monitor**: The dashboard shows live CPU and GPU temperature and load, memory, fans, drive temperatures and the power profile, read from the kernel's sensors.
+- 🔊 **Audio**: Volume and mute for every output, microphone and app, the default devices, and which output each app plays through, via PipeWire or PulseAudio (`pactl`).
+- 📁 **Profiles**: Save your devices' lighting, brightness, DPI, polling rate and button bindings, and switch between setups in one click from the Profiles page or the dashboard. Stored in `~/.config/razerctrl/profiles/`.
 
 ---
 
@@ -29,7 +30,7 @@ NeonDesk is built with a modern, decoupled architecture:
 - **Frontend**: React 19 + Vite + Tailwind CSS (Industrial Dark Aesthetic)
 - **Backend**: Python 3.8+ FastAPI (Asynchronous Hardware Interface)
 - **Hardware Layer**: OpenRazer D-Bus API
-- **Input Layer**: `input-remapper` (uinput integration)
+- **Input Layer**: python-evdev + uinput (built-in remapper, `backend/src/remapper.py`)
 
 ---
 
@@ -40,7 +41,7 @@ NeonDesk is built with a modern, decoupled architecture:
 Before installing, ensure you have the following drivers installed on your system:
 
 1. **OpenRazer**: [Installation Guide](https://openrazer.github.io/#download)
-2. **input-remapper**: [Installation Guide](https://github.com/sezanzeb/input-remapper)
+2. **python-evdev**: your distro's `python-evdev` / `python3-evdev` package (key remapping)
 
 ### Quick Installation (Recommended)
 
@@ -53,7 +54,14 @@ chmod +x install.sh
 ./install.sh
 ```
 
-> **Note**: A system reboot is required after the first installation to apply user group changes (`plugdev` and `input`).
+The installer:
+
+- installs OpenRazer, python-evdev, Node.js and npm (Arch/CachyOS, Debian/Ubuntu; on Fedora it points you to OpenRazer's repository), plus your kernel's headers on Arch so the Razer drivers can build;
+- adds you to OpenRazer's group (`openrazer`, or `plugdev` on older releases) and to `input`;
+- lets the `input` group use `/dev/uinput`, which remapping needs, and loads it at boot;
+- sets up a `razerctrl-backend` user service that runs the app at http://localhost:8000 when you log in.
+
+> **Note**: Log out and back in (or reboot) after the first installation so the group changes apply. Then open the **System** page: it checks the drivers, groups and permissions and tells you how to fix anything that's missing.
 
 ---
 
@@ -65,60 +73,94 @@ If you prefer to set up the environment manually, follow the steps for your dist
 
 #### **Arch Linux / CachyOS**
 ```bash
-sudo pacman -S openrazer-meta input-remapper python-pip nodejs npm
-sudo gpasswd -a $USER plugdev
-sudo gpasswd -a $USER input
+sudo pacman -S --needed openrazer-daemon openrazer-driver-dkms python-openrazer python-evdev python-pip nodejs npm
+sudo pacman -S --needed "$(cat /usr/lib/modules/$(uname -r)/pkgbase)-headers"   # for the drivers
 ```
 
 #### **Fedora**
+Add [OpenRazer's Fedora repository](https://openrazer.github.io/#fedora), then:
 ```bash
-sudo dnf install openrazer-meta input-remapper python3-pip nodejs npm
-sudo gpasswd -a $USER plugdev
-sudo gpasswd -a $USER input
+sudo dnf install openrazer-meta python3-evdev python3-pip nodejs npm
 ```
 
 #### **Debian / Ubuntu**
 ```bash
+sudo add-apt-repository ppa:openrazer/stable   # Ubuntu only: current OpenRazer packages
 sudo apt update
-sudo apt install openrazer-meta input-remapper python3-pip nodejs npm
-sudo gpasswd -a $USER plugdev
-sudo gpasswd -a $USER input
+sudo apt install openrazer-meta python3-evdev python3-venv python3-pip nodejs npm
 ```
 
-### 2. Setup Backend & Frontend
+Building the app needs Node.js 18 or newer.
+
+#### **Groups and device access (all distributions)**
+```bash
+# OpenRazer 3.9+ uses the "openrazer" group; older releases use "plugdev"
+sudo gpasswd -a $USER openrazer
+sudo gpasswd -a $USER input
+# Remapping sends input through /dev/uinput
+echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/99-razerctrl-uinput.rules
+echo uinput | sudo tee /etc/modules-load.d/razerctrl-uinput.conf
+systemctl --user enable openrazer-daemon
+```
+Then log out and back in.
+
+### 2. Set Up & Run
 
 ```bash
-# Install Python backend package
-pip3 install -e backend/razerctrl
-
-# Install frontend dependencies and build
-cd frontend
-npm install
-npm run build
+npm run setup   # creates .venv (with access to system openrazer) + installs npm deps
+npm start       # builds the UI and runs the whole app at http://localhost:8000
 ```
 
----
+- `npm start` runs one process: the backend serves the API and the built UI from the same address.
+  `npm run serve` skips the build. The installer's systemd service (`razerctrl-backend`) does the same.
+- `npm run dev` is for working on the code: backend on 127.0.0.1:8000 (reloads on changes) and the
+  UI with hot reload on http://localhost:5173.
+- The header shows **OpenRazer · N devices** when it is talking to real hardware.
+- `npm run dev:mock` runs against fake devices (no hardware changes).
+- If `python-openrazer` is missing, the backend logs a warning and falls back to mock devices.
+- The app listens on localhost only. Set `RAZERCTRL_HOST=0.0.0.0` to expose it on your network, and
+  `RAZERCTRL_PORT` to use another port.
+- It refuses requests that pages on other websites send it (fetches, forms, image links and
+  WebSockets), including sites that point their own domain at your machine. Opening the app from a
+  link still works, and scripts on this machine (curl) are unaffected.
 
-## 📡 Remote Node Sync
+### Key remapping
 
-NeonDesk supports multi-device synchronization. You can run a lightweight receiver on other machines to act as remote lighting nodes.
+In a device's **Customize** tab, pick a control and choose a key, combo or action, then switch on
+**Apply to device**. The backend grabs only that device's input and sends your bindings instead;
+everything you didn't bind works as usual.
 
-1. **On the Remote Node**:
-   ```bash
-   pip install flask openrazer-python
-   # Run the receiver
-   razerctrl-remote
-   ```
-2. **In NeonDesk**:
-   Navigate to **Studio**, enter the remote node's IP in the Inspector, and toggle **External Sync**.
+- Works for connected Razer devices, the Redragon K587 PRO (Bluetooth or USB) and Xbox-style
+  controllers (Xbox pads and the many pads that use the same driver, such as GameSir).
+- Saved in `~/.config/razerctrl/remaps.json` and restored when the backend starts.
+- **Left Ctrl + Left Alt + Backspace** on a remapped keyboard switches all remapping off; stopping the
+  backend releases every device too.
+- Controls a device handles itself (DPI buttons, the K587's G-keys and Fn) are shown dashed and can't
+  be remapped. DPI/profile and app-launch actions aren't sent yet.
+- **Macros page**: record key presses and releases with the pauses between them, add pauses and mouse
+  clicks, and choose whether a macro plays once, repeats while its key is held, or toggles on and off.
+  Bind it from Customize → Macros. Macros are saved in `~/.config/razerctrl/macros.json` and play
+  only from a key bound to them on a remapped device: the backend has no way to play one on request.
+- **Controller page**: bind pad buttons, triggers and the d-pad to keys, mouse buttons or other pad
+  buttons (e.g. swap A and B), and turn a stick into a mouse pointer, scroll wheel, WASD or arrow
+  keys. **View + Menu + Home** together switches all remapping off. While a controller is remapped,
+  rumble is off, and games may list a second controller (the real one stays silent). Steam Input
+  reads controllers itself and adds its own virtual pad; if a game reacts twice, turn Steam Input
+  off for that game.
+- Needs read access to `/dev/input/event*` and write access to `/dev/uinput` (the `input` group). If
+  `/dev/uinput` is root-only on your distro, add a udev rule:
+  `KERNEL=="uinput", GROUP="input", MODE="0660"`.
 
 ---
 
 ## ❓ Troubleshooting
 
-- **Device not detected**: Ensure `openrazer-daemon` is running and your user is in the `plugdev` group.
-- **Permissions Error**: Run `sudo gpasswd -a $USER plugdev` and reboot.
-- **UI not loading**: Check if the backend is running: `systemctl --user status razerctrl-backend`.
+- **Start with the System page**: it checks the OpenRazer daemon, the Razer drivers, your groups, `/dev/uinput` and Steam Input, and gives a command to fix each problem.
+- **Razer devices vanished after a kernel update**: the drivers weren't rebuilt for the new kernel. Install that kernel's headers and run `sudo dkms autoinstall`, then reboot.
+- **Device not detected**: Ensure `openrazer-daemon` is running (`systemctl --user enable --now openrazer-daemon`) and you are in OpenRazer's group (`openrazer`, or `plugdev` on older releases).
+- **Remapping says it has no permission**: join the `input` group and give it `/dev/uinput` (see *Groups and device access* above), then log out and back in.
+- **UI says "Backend offline"**: start it with `npm run dev` (or `systemctl --user status razerctrl-backend` if installed as a service).
+- **UI says "Mock devices"**: the backend can't import `openrazer`. Install `python-openrazer` and re-run `npm run setup`.
 
 ---
 

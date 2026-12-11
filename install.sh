@@ -1,49 +1,114 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# RazerCtrl installer for Linux: system packages, groups and device access, the app's
+# dependencies, and a systemd user service that starts it when you log in.
+# Run it from the RazerCtrl folder as your normal user; it asks for sudo when it needs it.
+set -euo pipefail
 
-# RazerCtrl Installer for Linux
+cd "$(dirname "${BASH_SOURCE[0]}")"
+ROOT="$(pwd)"
+ME="$(id -un)"
 
-echo "Starting RazerCtrl installation..."
-
-# 1. Check for system dependencies
-echo "Checking system dependencies..."
-if command -v apt-get &> /dev/null; then
-    sudo apt-get update
-    sudo apt-get install -y openrazer-meta input-remapper python3-pip nodejs npm
-elif command -v pacman &> /dev/null; then
-    sudo pacman -Syu --noconfirm openrazer-meta input-remapper python-pip nodejs npm
-else
-    echo "Unsupported package manager. Please install openrazer-meta, input-remapper, python3-pip, nodejs, and npm manually."
+if [ "$(id -u)" -eq 0 ]; then
+    echo "Run this as your normal user, not as root: it sets up your own account." >&2
+    exit 1
 fi
 
-# 2. Add user to groups
-echo "Adding user to plugdev and input groups..."
-sudo gpasswd -a $USER plugdev
-sudo gpasswd -a $USER input
+OS_IDS=""
+if [ -r /etc/os-release ]; then
+    OS_IDS="$(. /etc/os-release && echo "${ID:-} ${ID_LIKE:-}")"
+fi
 
-# 3. Install Python dependencies
-echo "Installing RazerCtrl package and dependencies..."
-pip3 install -e backend/razerctrl
+# 1. System packages
+echo "==> Installing system packages"
+if command -v pacman &>/dev/null; then
+    PKGS=(openrazer-daemon openrazer-driver-dkms python-openrazer python-evdev python-pip nodejs npm)
+    # DKMS builds the Razer drivers against the running kernel, so it needs that kernel's
+    # headers (linux-cachyos-headers for linux-cachyos, and so on).
+    PKGBASE="/usr/lib/modules/$(uname -r)/pkgbase"
+    if [ -r "$PKGBASE" ]; then
+        PKGS+=("$(cat "$PKGBASE")-headers")
+    fi
+    sudo pacman -Syu --needed "${PKGS[@]}"
+elif command -v apt-get &>/dev/null; then
+    # Ubuntu's own OpenRazer packages lag behind; the project's PPA has current ones.
+    if [[ " $OS_IDS " == *" ubuntu "* ]] && command -v add-apt-repository &>/dev/null; then
+        sudo add-apt-repository -y ppa:openrazer/stable
+    fi
+    sudo apt-get update
+    sudo apt-get install -y openrazer-meta python3-evdev python3-venv python3-pip nodejs npm
+elif command -v dnf &>/dev/null; then
+    sudo dnf install -y python3-evdev python3-pip nodejs npm
+    if ! rpm -q openrazer-daemon &>/dev/null; then
+        echo "!!  Add OpenRazer's Fedora repository and install openrazer-meta:"
+        echo "    https://openrazer.github.io/#fedora"
+    fi
+else
+    echo "!!  Unknown package manager. Install these yourself, then carry on:"
+    echo "    OpenRazer (https://openrazer.github.io/#download), python-evdev, Node.js 18+ and npm."
+fi
 
-# 4. Install Frontend dependencies and build
-echo "Building frontend..."
-cd frontend
-npm install
+NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+if [ "$NODE_MAJOR" -lt 18 ]; then
+    echo "!!  Building the app needs Node.js 18 or newer (found: $(node --version 2>/dev/null || echo none))." >&2
+    echo "    Install a newer Node.js (https://nodejs.org/en/download) and run this script again." >&2
+    exit 1
+fi
+
+# 2. Groups. OpenRazer 3.9+ uses an "openrazer" group, older releases "plugdev": read it from
+# the driver's udev rule so it matches what is installed. "input" lets the remapper read
+# keyboards, mice and controllers (it can read every keyboard, so add only trusted accounts).
+RAZER_GROUP="$(sed -nE 's/.*GROUP:?="([^"]+)".*/\1/p' \
+    /etc/udev/rules.d/99-razer.rules /usr/lib/udev/rules.d/99-razer.rules \
+    /lib/udev/rules.d/99-razer.rules 2>/dev/null | head -n1 || true)"
+if [ -z "$RAZER_GROUP" ]; then
+    if getent group openrazer >/dev/null; then RAZER_GROUP=openrazer; else RAZER_GROUP=plugdev; fi
+fi
+echo "==> Adding $ME to the $RAZER_GROUP and input groups"
+for group in "$RAZER_GROUP" input; do
+    if ! getent group "$group" >/dev/null; then
+        sudo groupadd --system "$group"
+    fi
+    sudo gpasswd -a "$ME" "$group" >/dev/null
+done
+
+# 3. Remapping sends keys through /dev/uinput. Many distributions leave it root-only, so let the
+# input group use it, and load the module at every boot.
+echo "==> Letting the input group create virtual input devices (/dev/uinput)"
+echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' |
+    sudo tee /etc/udev/rules.d/99-razerctrl-uinput.rules >/dev/null
+echo uinput | sudo tee /etc/modules-load.d/razerctrl-uinput.conf >/dev/null
+sudo modprobe uinput
+sudo udevadm control --reload
+sudo udevadm trigger --action=change --sysname-match=uinput
+
+# 4. OpenRazer runs as a user service. Enable it now; it starts at your next login, once the
+# new groups apply.
+if systemctl --user cat openrazer-daemon.service &>/dev/null; then
+    echo "==> Enabling the OpenRazer daemon"
+    systemctl --user enable openrazer-daemon.service
+fi
+
+# 5. Python venv + npm dependencies, then build the UI
+echo "==> Installing RazerCtrl's dependencies"
+bash scripts/setup.sh
+echo "==> Building the app"
 npm run build
-cd ..
 
-# 5. Create systemd user service
-echo "Setting up systemd user service..."
+# 6. systemd user service: runs the backend, which also serves the UI
+echo "==> Setting up the razerctrl-backend user service"
 mkdir -p ~/.config/systemd/user/
 cat <<EOF > ~/.config/systemd/user/razerctrl-backend.service
 [Unit]
-Description=RazerCtrl Backend API
-After=network.target
+Description=RazerCtrl (http://localhost:8000)
+After=openrazer-daemon.service
 
 [Service]
 Type=simple
-WorkingDirectory=$(pwd)/backend/razerctrl
-ExecStart=$(which razerctrl-api)
+WorkingDirectory=$ROOT
+ExecStart=$ROOT/.venv/bin/python $ROOT/backend/run.py
+Environment=RAZERCTRL_RELOAD=0
 Restart=always
+RestartSec=3
 
 [Install]
 WantedBy=default.target
@@ -53,8 +118,8 @@ systemctl --user daemon-reload
 systemctl --user enable razerctrl-backend.service
 
 echo "--------------------------------------------------"
-echo "RazerCtrl installation complete!"
-echo "Please REBOOT your system for group changes to take effect."
-echo "After reboot, start the backend with:"
-echo "systemctl --user start razerctrl-backend"
+echo "RazerCtrl is installed."
+echo "Log out and back in (or reboot) so the group changes apply."
+echo "RazerCtrl then starts by itself: open http://localhost:8000."
+echo "Its System page checks that drivers, groups and permissions are set up."
 echo "--------------------------------------------------"

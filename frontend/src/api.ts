@@ -1,41 +1,304 @@
 const API_BASE = '/api';
 
+export interface DeviceCapabilities {
+  has_lighting: boolean;
+  has_dpi: boolean;
+  has_dpi_stages: boolean;
+  has_poll_rate: boolean;
+  has_matrix: boolean;
+  has_brightness: boolean;
+  has_battery: boolean;
+  max_dpi: number | null;
+  poll_rates: number[];
+  /** Effects of the main LED matrix. */
+  effects: string[];
+  zones: string[];
+  /** Effects per zone ("matrix", "logo", "scroll"...); extra zones often support fewer. */
+  zone_effects?: Record<string, string[]>;
+  /** The backend can remap this device's keys and buttons. */
+  has_remap?: boolean;
+}
+
 export interface Device {
   id: string;
   name: string;
   type: string;
   vid_pid: string;
-  capabilities: {
-    has_lighting: boolean;
-    has_dpi: boolean;
-    has_poll_rate: boolean;
-    has_matrix: boolean;
-    max_dpi: number | null;
-  };
+  firmware: string | null;
+  capabilities: DeviceCapabilities;
+  /** "USB" / "Bluetooth" for non-Razer input devices. */
+  connection?: string;
+  /** Catalog entry for non-Razer devices (their names don't match the catalog). */
+  catalog_id?: string;
+  /** Key for /api/remap: the USB ID, or the catalog id for devices with several IDs. */
+  remap_id?: string;
+}
+
+/** A step of a macro: a key or mouse button going down or up (evdev name), or a pause in ms. */
+export type MacroStep = { key: string; down: boolean } | { delay: number };
+export type MacroRepeat = 'once' | 'while_held' | 'toggle';
+export interface Macro {
+  id: string;
+  name: string;
+  repeat: MacroRepeat;
+  steps: MacroStep[];
+}
+export type MacroInput = Omit<Macro, 'id'>;
+
+export interface RemapState {
+  remap_id: string;
+  available: boolean;
+  enabled: boolean;
+  /** evdev source code -> binding ("key:KEY_A+KEY_B" or an action name). */
+  bindings: Record<string, string>;
+  active: boolean;
+  error: string | null;
+  /** Bound controls that won't change, with the reason. */
+  not_applied: Record<string, string>;
+}
+
+/** A lighting zone as a profile saved it. */
+export interface ProfileZone {
+  effect: string;
+  colour_hex: string;
+  speed: number;
+  direction: 'left' | 'right';
+}
+
+/** One device's settings in a profile; only the parts that were saved are present. */
+export interface ProfileDevice {
+  id: string;
+  remap_id?: string | null;
+  vid_pid?: string | null;
+  name: string;
+  type?: string | null;
+  lighting?: Record<string, ProfileZone>;
+  brightness?: number;
+  performance?: { dpi?: number[]; dpi_stage?: number; poll_rate?: number };
+  bindings?: { enabled: boolean; bindings: Record<string, string> };
+  /** What couldn't be saved, and why. */
+  notes?: string[];
+}
+
+export interface Profile {
+  version: number;
+  name: string;
+  /** ISO time. */
+  saved: string;
+  devices: ProfileDevice[];
+}
+
+export type ProfilePart = 'lighting' | 'performance' | 'bindings';
+export type ProfileSelection = Record<string, Partial<Record<ProfilePart, boolean>>>;
+
+export interface ProfileApplyResult {
+  id: string | null;
+  name: string;
+  status: 'applied' | 'partial' | 'failed' | 'skipped';
+  done: string[];
+  problems: string[];
+}
+
+export interface ProfileApplyReport {
+  name: string;
+  /** False when none of its devices took any setting (e.g. none connected). */
+  applied: boolean;
+  results: ProfileApplyResult[];
+}
+
+/** Live readings of this computer; a reading it doesn't have is null or missing. */
+export interface SystemStats {
+  time: number;
+  cpu: { model: string | null; temp: number | null; sensor: string | null; load: number | null } | null;
+  gpus:
+    | {
+        name: string;
+        temp: number | null;
+        hotspot: number | null;
+        load: number | null;
+        fan_rpm: number | null;
+        fan_percent?: number | null;
+        power_w: number | null;
+        vram_used: number | null;
+        vram_total: number | null;
+      }[]
+    | null;
+  fans: { label: string; rpm: number }[] | null;
+  drives: { name: string; temp: number }[] | null;
+  /** Bytes. */
+  memory: { total: number; used: number } | null;
+  power: {
+    profile: string | null;
+    choices: string[];
+    source: string | null;
+    /** The computer's own battery (laptops), not a wireless device's. */
+    battery: { percent: number; status: string | null } | null;
+    plugged_in: boolean | null;
+  } | null;
+}
+
+/** An output (speakers, headset) or input (microphone) of the sound server. */
+export interface AudioDevice {
+  id: string;
+  name: string;
+  /** The connector in use, e.g. "Speakers" or "Headphones". */
+  port: string | null;
+  /** Percent of the loudest channel; above 100 amplifies. */
+  volume: number | null;
+  muted: boolean;
+  default: boolean;
+  /** An effect or other software device rather than hardware. */
+  virtual: boolean;
+  form: string | null;
+  bus: string | null;
+  running: boolean;
+  /** For an effect output: the output it plays through. */
+  through?: string | null;
+}
+
+/** An app playing (or recording) sound. */
+export interface AudioStream {
+  id: number;
+  app: string;
+  title: string | null;
+  icon: string | null;
+  volume: number | null;
+  muted: boolean;
+  /** The output (or input) it uses. */
+  device: string | null;
+  device_name?: string | null;
+  playing: boolean;
+}
+
+export type AudioState =
+  | {
+      available: true;
+      server: string;
+      outputs: AudioDevice[];
+      inputs: AudioDevice[];
+      playback: AudioStream[];
+      recording: AudioStream[];
+    }
+  | { available: false; error: string };
+
+export type AudioKind = 'output' | 'input' | 'playback' | 'recording';
+export type AudioChange = { volume?: number; muted?: boolean; default?: boolean; device?: string };
+
+export interface SystemInfo {
+  user: string | null;
+  hostname: string;
+  os: string;
+  kernel: string;
 }
 
 export interface DeviceState {
   serial: string;
   name: string;
+  type: string;
+  firmware: string | null;
   battery: number | null;
+  charging: boolean | null;
   dpi?: [number, number];
+  dpi_stages?: { active: number; stages: [number, number][] };
   poll_rate?: number;
+  brightness?: number;
 }
 
+export interface Health {
+  status: string;
+  mode: 'openrazer' | 'mock';
+  daemon: boolean;
+}
+
+/** One setup check from GET /api/system/checks. */
+export interface SystemCheck {
+  id: string;
+  label: string;
+  /** ok; info: worth knowing; warn: partly working or needs a re-login; fail: needs fixing. */
+  status: 'ok' | 'info' | 'warn' | 'fail';
+  detail: string;
+  fix: string | null;
+  /** A command that fixes it, to paste into a terminal. */
+  command: string | null;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, init);
+  } catch {
+    throw new Error('Backend unreachable. Is it running? (npm run dev)');
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    if (res.status === 502 || res.status === 504 || (res.status === 500 && !body)) {
+      throw new Error('Backend unreachable. Is it running? (npm run dev)');
+    }
+    throw new Error(body?.detail || `Request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+const post = <T>(path: string, data: unknown) =>
+  request<T>(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+
 export const api = {
-  async getDevices(): Promise<Device[]> {
-    const res = await fetch(`${API_BASE}/devices`);
-    if (!res.ok) throw new Error('Failed to fetch devices');
-    return res.json();
-  },
+  health: () => request<Health>('/health'),
 
-  async getDeviceState(serial: string): Promise<DeviceState> {
-    const res = await fetch(`${API_BASE}/device/${serial}`);
-    if (!res.ok) throw new Error('Failed to fetch device state');
-    return res.json();
-  },
+  getSystemChecks: () =>
+    request<{ checks: SystemCheck[] }>('/system/checks').then((r) => r.checks),
 
-  async setLighting(data: {
+  getDevices: () => request<Device[]>('/devices'),
+
+  getSystemStats: () => request<SystemStats>('/system/stats'),
+  getSystemInfo: () => request<SystemInfo>('/system/info'),
+
+  // Sound, through PipeWire or PulseAudio.
+  getAudio: () => request<AudioState>('/audio'),
+  changeAudio: (kind: AudioKind, id: string | number, change: AudioChange) =>
+    request<AudioState>(`/audio/${kind}/${encodeURIComponent(String(id))}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(change),
+    }),
+
+  getRemap: (remapId: string) => request<RemapState>(`/remap/${encodeURIComponent(remapId)}`),
+
+  putRemap: (remapId: string, data: { enabled: boolean; bindings: Record<string, string> }) =>
+    request<RemapState>(`/remap/${encodeURIComponent(remapId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }),
+
+  // Macros are saved here and played by the remapper when a key bound to one is pressed.
+  listMacros: () => request<{ macros: Macro[] }>('/macros').then((r) => r.macros),
+  createMacro: (macro: MacroInput) => post<Macro>('/macros', macro),
+  updateMacro: (id: string, macro: MacroInput) =>
+    request<Macro>(`/macros/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(macro),
+    }),
+  deleteMacro: (id: string) =>
+    request<{ deleted: string }>(`/macros/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  listProfiles: () =>
+    request<{ active: { name: string; applied: string | null } | null; profiles: Profile[] }>('/profiles'),
+  /** Save the chosen devices' current settings as a profile (replace: overwrite one). */
+  saveProfile: (data: { name: string; devices: ProfileSelection; replace?: boolean }) =>
+    post<Profile>('/profiles', data),
+  applyProfile: (name: string) => post<ProfileApplyReport>(`/profiles/${encodeURIComponent(name)}/apply`, {}),
+  deleteProfile: (name: string) =>
+    request<{ deleted: string }>(`/profiles/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+
+  getDeviceState: (serial: string) => request<DeviceState>(`/device/${encodeURIComponent(serial)}`),
+
+  setLighting(data: {
     serial: string;
     zone?: string;
     effect: string;
@@ -43,49 +306,23 @@ export const api = {
     speed?: number;
     direction?: string;
   }) {
-    const res = await fetch(`${API_BASE}/lighting`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        zone: 'matrix',
-        colour_hex: '#00ff41',
-        speed: 2,
-        direction: 'right',
-        ...data
-      }),
+    return post('/lighting', {
+      zone: 'matrix',
+      colour_hex: '#00ff41',
+      speed: 2,
+      direction: 'right',
+      ...data,
     });
-    if (!res.ok) {
-      const error = await res.json().catch(() => ({ detail: 'Unknown error' }));
-      throw new Error(error.detail || 'Failed to set lighting');
-    }
-    return res.json();
   },
 
-  async setPerformance(data: {
+  setBrightness: (data: { serial: string; brightness: number }) => post('/brightness', data),
+
+  setPerformance: (data: {
     serial: string;
     dpi_x?: number;
     dpi_y?: number;
     poll_rate?: number;
-  }) {
-    const res = await fetch(`${API_BASE}/performance`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    });
-    if (!res.ok) {
-      const error = await res.json().catch(() => ({ detail: 'Unknown error' }));
-      throw new Error(error.detail || 'Failed to set performance');
-    }
-    return res.json();
-  },
+    dpi_stage?: number;
+  }) => post('/performance', data),
 
-  async setExternalColor(ip: string, color: string) {
-    try {
-      // The user's requested pattern: http://IP:5000/set_color/color
-      const res = await fetch(`http://${ip}:5000/set_color/${color}`, { mode: 'no-cors' });
-      return res;
-    } catch (e) {
-      console.error('External sync failed', e);
-    }
-  }
 };

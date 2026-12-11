@@ -9,5 +9,6 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install flake8 black
-      - run: flake8 razerctrl/ --max-line-length=100
-      - run: black --check razerctrl/
+      # E203 conflicts with black's slice formatting.
+      - run: flake8 backend/ --max-line-length=100 --extend-ignore=E203
+      - run: black --check --line-length 100 backend/
