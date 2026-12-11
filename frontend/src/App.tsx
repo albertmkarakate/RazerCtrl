@@ -763,13 +763,25 @@ const blendStyles: Record<BlendMode, string> = {
   Multiply: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30',
 };
 
+// Studio's effect names and the OpenRazer effect each one sends.
+const STUDIO_EFFECTS: Record<string, string> = {
+  Static: 'static',
+  Wave: 'wave',
+  Spectrum: 'spectrum',
+  Breathing: 'breath',
+  Reactive: 'reactive',
+  Starlight: 'starlight',
+  Ripple: 'ripple',
+};
+
 const effectSwatches = [
-  { name: 'Wave', icon: Waves },
-  { name: 'Reactive', icon: Sparkles },
   { name: 'Static', icon: Palette },
+  { name: 'Wave', icon: Waves },
+  { name: 'Spectrum', icon: Layers3 },
   { name: 'Breathing', icon: Flame },
+  { name: 'Reactive', icon: Zap },
+  { name: 'Starlight', icon: Sparkles },
   { name: 'Ripple', icon: SplitSquareHorizontal },
-  { name: 'Audio', icon: Bolt },
 ];
 
 function SectionTitle({ title, right }: { title: string; right?: React.ReactNode }) {
@@ -853,48 +865,103 @@ function IconCircle({ icon: Icon, active = false }: { icon: React.ComponentType<
   );
 }
 
-const StudioView = () => {
+const StudioView = ({ devices }: { devices: Device[] | null }) => {
   const [layers, setLayers] = useState<Layer[]>(initialLayers);
   const [selectedLayerId, setSelectedLayerId] = useState(initialLayers[0].id);
   const [presets, setPresets] = useState<Preset[]>(initialPresets);
   const [liveSync, setLiveSync] = useState(true);
   const [timeline, setTimeline] = useState(62);
-  const [selectedZone, setSelectedZone] = useState<'Keyboard' | 'Mouse' | 'Headset'>('Keyboard');
   const [advancedMode, setAdvancedMode] = useState(false);
+
+  // Where the selected layer is shown: a connected device with lighting, and one of its zones.
+  const lightingDevices = useMemo(
+    () => (devices ?? []).filter((d) => d.capabilities.has_lighting && d.capabilities.zones.length > 0),
+    [devices],
+  );
+  const [targetId, setTargetId] = useState<string | null>(null);
+  const [targetZone, setTargetZone] = useState('matrix');
+  const target = lightingDevices.find((d) => d.id === targetId) ?? lightingDevices[0] ?? null;
+  const zones = target?.capabilities.zones ?? [];
+  const zone = zones.includes(targetZone) ? targetZone : zones[0] ?? 'matrix';
+  const supported = target ? zoneEffects(target.capabilities, zone) : [];
+  const canShow = (studioEffect: string) => supported.includes(STUDIO_EFFECTS[studioEffect] ?? '');
+  const targetLabel = target
+    ? zone === 'matrix'
+      ? target.name
+      : `${target.name} (${ZONE_LABELS[zone] ?? zone})`
+    : null;
+  const [targetState, setTargetState] = useState<DeviceState | null>(null);
+  const [status, setStatus] = useState<{ kind: 'ok' | 'info' | 'error'; text: string } | null>(null);
+  // Opening Studio mustn't change your lighting: only send once you change something here.
+  const touched = useRef(false);
+  const touch = () => {
+    touched.current = true;
+  };
+  const sendSeq = useRef(0);
 
   const selectedLayer = useMemo(
     () => layers.find((l) => l.id === selectedLayerId) ?? layers[0],
     [layers, selectedLayerId]
   );
 
-  // Sync to hardware
+  // Send the selected layer to the device. A device shows one effect at a time.
+  const supportedKey = supported.join(',');
   useEffect(() => {
-    if (!liveSync) return;
-
-    const syncLighting = async () => {
-      try {
-      const devices = await api.getDevices();
-      const target = devices.find(d => d.type.toLowerCase() === selectedZone.toLowerCase());
-      
-      if (target) {
-        await api.setLighting({
+    if (!liveSync || !target) return;
+    const effect = STUDIO_EFFECTS[selectedLayer.effect];
+    if (!effect || !supported.includes(effect)) {
+      // Nothing is sent, so say so straight away, even before you change anything.
+      setStatus({
+        kind: 'info',
+        text: `${targetLabel} can't show ${selectedLayer.effect}, so it isn't sent. It can show ${supported
+          .map((e) => EFFECT_LABELS[e] ?? e)
+          .join(', ')}.`,
+      });
+      return;
+    }
+    if (!touched.current) {
+      setStatus(null);
+      return;
+    }
+    const seq = ++sendSeq.current;
+    const timer = setTimeout(() => {
+      api
+        .setLighting({
           serial: target.id,
-          effect: selectedLayer.effect.toLowerCase(),
+          zone,
+          effect,
           colour_hex: selectedLayer.colorA,
-          speed: Math.floor(selectedLayer.speed / 33) + 1, // map 0-100 to 1-3
-          direction: selectedLayer.direction.toLowerCase()
-        });
-      }
-      } catch (e) {
-        console.warn('Studio live sync failed:', e);
-      }
-    };
-
-    const timer = setTimeout(syncLighting, 100);
+          speed: Math.min(3, Math.floor(selectedLayer.speed / 34) + 1), // 0-100 -> 1-3
+          direction: selectedLayer.direction.toLowerCase(),
+        })
+        .then(() => seq === sendSeq.current && setStatus({ kind: 'ok', text: `${targetLabel} is showing ${selectedLayer.effect}.` }))
+        .catch(
+          (e) =>
+            seq === sendSeq.current &&
+            setStatus({ kind: 'error', text: e instanceof Error ? e.message : String(e) }),
+        );
+    }, 250);
     return () => clearTimeout(timer);
-  }, [selectedLayer, selectedZone, liveSync]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedLayer, target?.id, zone, liveSync, supportedKey]);
+
+  // Firmware and battery for the inspector.
+  useEffect(() => {
+    setTargetState(null);
+    if (!target) return;
+    let cancelled = false;
+    api
+      .getDeviceState(target.id)
+      .then((state) => !cancelled && setTargetState(state))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target?.id]);
 
   const updateLayer = (id: string, patch: Partial<Layer>) => {
+    touch();
     setLayers((prev) => prev.map((layer) => (layer.id === id ? { ...layer, ...patch } : layer)));
   };
 
@@ -909,12 +976,14 @@ const StudioView = () => {
   };
 
   const duplicateLayer = (layer: Layer) => {
+    touch();
     const copy: Layer = { ...layer, id: `${layer.id}-copy-${Date.now()}`, name: `${layer.name} Copy` };
     setLayers((prev) => [copy, ...prev]);
     setSelectedLayerId(copy.id);
   };
 
   const deleteLayer = (id: string) => {
+    touch();
     setLayers((prev) => prev.filter((l) => l.id !== id));
     if (selectedLayerId === id) {
       const fallback = layers.find((l) => l.id !== id)?.id;
@@ -923,6 +992,7 @@ const StudioView = () => {
   };
 
   const addLayer = (effect: string) => {
+    touch();
     const newLayer: Layer = {
       id: `layer-${Date.now()}`,
       name: `New ${effect} Layer`,
@@ -942,6 +1012,7 @@ const StudioView = () => {
   };
 
   const loadPreset = (preset: Preset) => {
+    touch();
     // In a real app, this would fetch the layer stack for the preset
     // For now, we'll just simulate it by resetting to initial layers or a variation
     setLayers(initialLayers.map(l => ({ ...l, id: `${l.id}-${Date.now()}` })));
@@ -963,7 +1034,14 @@ const StudioView = () => {
             <h1 className="mt-1 text-xl font-semibold tracking-tight">Lighting Editor</h1>
           </div>
           <div className="flex gap-2">
-            <PillButton active={liveSync} onClick={() => setLiveSync((v) => !v)} tone="green">
+            <PillButton
+              active={liveSync}
+              onClick={() => {
+                touch();
+                setLiveSync((v) => !v);
+              }}
+              tone="green"
+            >
               {liveSync ? 'Live Sync On' : 'Live Sync Off'}
             </PillButton>
             <PillButton active={advancedMode} onClick={() => setAdvancedMode((v) => !v)}>
@@ -1032,22 +1110,56 @@ const StudioView = () => {
           </div>
 
           <div className="rounded-2xl border border-white/6 bg-white/[0.03] p-4">
-            <SectionTitle title="Output Zone" />
-            <div className="mt-3 grid grid-cols-3 gap-2">
-              {(['Keyboard', 'Mouse', 'Headset'] as const).map((zone) => (
-                <button
-                  key={zone}
-                  onClick={() => setSelectedZone(zone)}
-                  className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                    selectedZone === zone
-                      ? 'border-emerald-400/40 bg-emerald-400/10 text-emerald-300'
-                      : 'border-white/6 bg-white/[0.03] text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  {zone}
-                </button>
-              ))}
-            </div>
+            <SectionTitle title="Output device" />
+            {lightingDevices.length === 0 ? (
+              <p className="mt-3 text-xs leading-relaxed text-zinc-500">
+                {devices === null ? 'Looking for devices…' : 'No connected device has lighting the app can change.'}
+              </p>
+            ) : (
+              <div className="mt-3 space-y-2">
+                {lightingDevices.map((d) => {
+                  const active = target?.id === d.id;
+                  return (
+                    <button
+                      key={d.id}
+                      onClick={() => {
+                        touch();
+                        setTargetId(d.id);
+                      }}
+                      className={`w-full rounded-xl border px-3 py-2 text-left transition ${
+                        active ? 'border-emerald-400/40 bg-emerald-400/10' : 'border-white/6 bg-white/[0.03] hover:bg-white/[0.05]'
+                      }`}
+                    >
+                      <div className={`truncate text-xs font-semibold ${active ? 'text-emerald-300' : 'text-zinc-200'}`}>{d.name}</div>
+                      <div className="mt-0.5 text-[10px] uppercase tracking-wider text-zinc-500">{d.type}</div>
+                    </button>
+                  );
+                })}
+                {zones.length > 1 && (
+                  <div className="pt-2">
+                    <div className="mb-2 text-[10px] font-bold uppercase tracking-widest text-zinc-500">Zone</div>
+                    <div className="flex flex-wrap gap-2">
+                      {zones.map((z) => (
+                        <button
+                          key={z}
+                          onClick={() => {
+                            touch();
+                            setTargetZone(z);
+                          }}
+                          className={`rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest transition ${
+                            zone === z
+                              ? 'border-emerald-400/40 bg-emerald-400/10 text-emerald-300'
+                              : 'border-white/6 bg-white/[0.03] text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          {ZONE_LABELS[z] ?? z}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -1075,12 +1187,21 @@ const StudioView = () => {
                           <button className="mt-1 cursor-grab text-zinc-600 hover:text-zinc-300">
                             <GripVertical className="h-4 w-4" />
                           </button>
-                          <button onClick={() => setSelectedLayerId(layer.id)} className="min-w-0 flex-1 text-left">
+                          <button
+                            onClick={() => {
+                              touch();
+                              setSelectedLayerId(layer.id);
+                            }}
+                            className="min-w-0 flex-1 text-left"
+                          >
                             <div className="flex items-center gap-2">
                               <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: layer.colorA }} />
                               <div className="truncate text-sm font-semibold text-zinc-100">{layer.name}</div>
                             </div>
-                            <div className="mt-1 text-[10px] text-zinc-500 uppercase tracking-wider">{layer.effect} · {layer.blend}</div>
+                            <div className="mt-1 text-[10px] text-zinc-500 uppercase tracking-wider">
+                              {layer.effect} · {layer.blend}
+                              {target && !canShow(layer.effect) && <span className="text-amber-300"> · not on this device</span>}
+                            </div>
                           </button>
                           <div className="flex items-center gap-1">
                             <button
@@ -1120,16 +1241,23 @@ const StudioView = () => {
               <div className="rounded-3xl border border-white/6 bg-white/[0.03] p-4">
                 <SectionTitle title="Add Effect" />
                 <div className="mt-4 grid grid-cols-2 gap-2">
-                  {effectSwatches.map(({ name, icon: Icon }) => (
-                    <button
-                      key={name}
-                      onClick={() => addLayer(name)}
-                      className="flex items-center gap-2 rounded-2xl border border-white/6 bg-[#111216] p-3 text-left transition hover:border-emerald-400/30 hover:bg-emerald-400/10"
-                    >
-                      <IconCircle icon={Icon} active={name === selectedLayer.effect} />
-                      <div className="text-xs font-semibold text-zinc-100">{name}</div>
-                    </button>
-                  ))}
+                  {effectSwatches.map(({ name, icon: Icon }) => {
+                    const available = !target || canShow(name);
+                    return (
+                      <button
+                        key={name}
+                        onClick={() => addLayer(name)}
+                        disabled={!available}
+                        title={available ? undefined : `${targetLabel} can't show ${name}`}
+                        className={`flex items-center gap-2 rounded-2xl border border-white/6 bg-[#111216] p-3 text-left transition ${
+                          available ? 'hover:border-emerald-400/30 hover:bg-emerald-400/10' : 'cursor-not-allowed opacity-35'
+                        }`}
+                      >
+                        <IconCircle icon={Icon} active={name === selectedLayer.effect} />
+                        <div className="text-xs font-semibold text-zinc-100">{name}</div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -1142,9 +1270,28 @@ const StudioView = () => {
                     <h3 className="mt-1 text-xl font-semibold">{selectedLayer.name}</h3>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
-                    <span className="inline-flex items-center gap-1 rounded-full border border-white/6 bg-white/[0.03] px-3 py-1.5"><Link2 className="h-3.5 w-3.5" /> Target: {selectedZone}</span>
+                    <span className="inline-flex items-center gap-1 rounded-full border border-white/6 bg-white/[0.03] px-3 py-1.5"><Link2 className="h-3.5 w-3.5" /> Target: {targetLabel ?? 'none'}</span>
                   </div>
                 </div>
+                {!liveSync ? (
+                  <div className="mt-4 rounded-xl border border-white/6 bg-white/[0.03] px-4 py-2 text-xs text-zinc-400">
+                    Live Sync is off: changes stay in the preview.
+                  </div>
+                ) : (
+                  status && (
+                    <div
+                      className={`mt-4 rounded-xl border px-4 py-2 text-xs ${
+                        status.kind === 'ok'
+                          ? 'border-emerald-400/20 bg-emerald-400/5 text-emerald-300'
+                          : status.kind === 'info'
+                            ? 'border-amber-400/30 bg-amber-400/5 text-amber-200'
+                            : 'border-red-500/30 bg-red-500/10 text-red-300'
+                      }`}
+                    >
+                      {status.text}
+                    </div>
+                  )
+                )}
 
                 <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-[260px_minmax(0,1fr)]">
                   <div className="rounded-3xl border border-white/6 bg-black/20 p-4 space-y-5">
@@ -1267,31 +1414,46 @@ const StudioView = () => {
         <aside className="border-l border-white/5 bg-[#0e0f12] p-5 overflow-y-auto custom-scrollbar space-y-4">
           <SectionTitle title="Inspector" />
           <div className="rounded-3xl border border-white/6 bg-[#111216] p-4 space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="h-12 w-12 rounded-2xl border border-white/6 bg-[radial-gradient(circle_at_top_left,rgba(16,185,129,0.35),rgba(255,255,255,0.03))]" />
-              <div>
-                <div className="text-sm font-semibold uppercase tracking-wide">Keyboard</div>
-                <div className="text-xs text-zinc-500">FW v1.04.22</div>
-              </div>
-            </div>
-            <div className="space-y-2">
-              <div className="flex justify-between text-[10px] font-bold uppercase tracking-widest text-zinc-500">
-                <span>Battery</span>
-                <span className="text-emerald-300">77%</span>
-              </div>
-              <div className="h-1.5 rounded-full bg-zinc-800">
-                <div className="h-full rounded-full bg-emerald-400 w-[77%]" />
-              </div>
-            </div>
+            {target ? (
+              <>
+                <div className="flex items-center gap-3">
+                  <div className="h-12 w-12 shrink-0 rounded-2xl border border-white/6 bg-[radial-gradient(circle_at_top_left,rgba(16,185,129,0.35),rgba(255,255,255,0.03))]" />
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold uppercase tracking-wide">{target.name}</div>
+                    <div className="text-xs text-zinc-500">
+                      {[target.type, target.firmware && `FW ${target.firmware}`].filter(Boolean).join(' · ')}
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+                    Effects{zone !== 'matrix' ? ` · ${ZONE_LABELS[zone] ?? zone}` : ''}
+                  </div>
+                  <div className="text-xs text-zinc-300">{supported.map((e) => EFFECT_LABELS[e] ?? e).join(', ')}</div>
+                </div>
+                {targetState?.battery != null && (
+                  <div className="space-y-2">
+                    <div className="flex justify-between text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+                      <span>Battery{targetState.charging ? ' · charging' : ''}</span>
+                      <span className="text-emerald-300">{Math.round(targetState.battery)}%</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-zinc-800">
+                      <div className="h-full rounded-full bg-emerald-400" style={{ width: `${Math.round(targetState.battery)}%` }} />
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="text-xs text-zinc-500">No device with lighting is connected.</div>
+            )}
           </div>
 
           <div className="rounded-3xl border border-white/6 bg-[#111216] p-4">
-            <SectionTitle title="Quick Fixes" />
+            <SectionTitle title="How it applies" />
             <ul className="mt-3 space-y-3 text-[11px] text-zinc-400">
-              <li className="flex gap-3"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />Layer reorder & visibility</li>
-              <li className="flex gap-3"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />Blend modes & opacity</li>
-              <li className="flex gap-3"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />Timeline scrubber</li>
-              <li className="flex gap-3"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />Live sync targeting</li>
+              <li className="flex gap-3"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />Your device shows one effect at a time: the selected layer's.</li>
+              <li className="flex gap-3"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />The main colour, speed and direction are sent. Opacity, intensity, blend modes and the timeline only change the preview.</li>
+              <li className="flex gap-3"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />Effects the device can't show are greyed out.</li>
             </ul>
           </div>
         </aside>
@@ -1313,6 +1475,8 @@ const EFFECT_LABELS: Record<string, string> = {
   none: 'Off',
 };
 const COLOR_EFFECTS = new Set(['static', 'breath', 'reactive', 'starlight', 'ripple']);
+/** Effects a device supports in one lighting zone ("matrix" is its main LEDs). */
+const zoneEffects = (caps: Device['capabilities'], zone: string) => caps.zone_effects?.[zone] ?? caps.effects;
 const ZONE_LABELS: Record<string, string> = {
   matrix: 'All',
   logo: 'Logo',
@@ -1882,7 +2046,7 @@ const DeviceView = ({
                     <div className="space-y-6 pt-8 border-t border-border">
                       <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Effects</h3>
                       <div className="grid grid-cols-2 gap-3">
-                        {caps.effects.map((name) => (
+                        {zoneEffects(caps, zone).map((name) => (
                           <button
                             key={name}
                             onClick={() => applyEffect(name)}
@@ -2337,7 +2501,7 @@ export default function App() {
                 ) : activeView === 'Profiles' ? (
                   <ProfilesView />
                 ) : activeView === 'Studio' ? (
-                  <StudioView />
+                  <StudioView devices={devices} />
                 ) : activeView === 'Macro' ? (
                   <MacroView />
                 ) : activeView === 'Audio' ? (

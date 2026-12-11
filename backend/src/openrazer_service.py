@@ -93,15 +93,23 @@ class OpenRazerService:
     def _describe(self, device):
         fx = getattr(device, "fx", None)
         effects = []
-        zones = []
+        # Effects per lighting zone: the main LED matrix and extra zones such as a mouse's logo
+        # or scroll wheel, which often support fewer effects.
+        zone_effects = {}
         if fx is not None:
             effects = [name for name, method in EFFECT_METHODS.items() if fx.has(method)]
             if effects:
-                zones.append("matrix")
+                zone_effects["matrix"] = effects
             misc = getattr(fx, "misc", None)
             for zone, attr in MISC_ZONES.items():
-                if misc is not None and getattr(misc, attr, None) is not None:
-                    zones.append(zone)
+                target = getattr(misc, attr, None) if misc is not None else None
+                if target is not None:
+                    zone_effects[zone] = [
+                        name
+                        for name, method in EFFECT_METHODS.items()
+                        if self._safe(lambda: target.has(method))
+                    ]
+        zones = list(zone_effects)
 
         has_dpi = device.has("dpi")
         has_poll = device.has("poll_rate")
@@ -113,7 +121,7 @@ class OpenRazerService:
             "vid_pid": f"{device._vid:04x}:{device._pid:04x}",
             "firmware": self._safe(lambda: device.firmware_version),
             "capabilities": {
-                "has_lighting": bool(effects),
+                "has_lighting": any(zone_effects.values()),
                 "has_dpi": has_dpi,
                 "has_dpi_stages": device.has("dpi_stages"),
                 "has_poll_rate": has_poll,
@@ -124,6 +132,7 @@ class OpenRazerService:
                 "poll_rates": self._poll_rates(device) if has_poll else [],
                 "effects": effects,
                 "zones": zones,
+                "zone_effects": zone_effects,
             },
         }
 

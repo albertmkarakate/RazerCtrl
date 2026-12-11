@@ -10,8 +10,11 @@ export interface DeviceCapabilities {
   has_battery: boolean;
   max_dpi: number | null;
   poll_rates: number[];
+  /** Effects of the main LED matrix. */
   effects: string[];
   zones: string[];
+  /** Effects per zone ("matrix", "logo", "scroll"...); extra zones often support fewer. */
+  zone_effects?: Record<string, string[]>;
   /** The backend can remap this device's keys and buttons. */
   has_remap?: boolean;
 }
