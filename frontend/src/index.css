@@ -103,3 +103,29 @@
 .macro-card { border: 1px solid #333; padding: 8px; border-radius: 8px; margin-top: 8px; }
 
 @media (max-width: 1200px) { .layout { grid-template-columns: 220px 1fr; } .config { grid-column: 1 / -1; } }
+
+/* Studio lays out by its own width, not the window's: the sidebar and browser pane change how much
+   room it has. Narrow: one column. Medium: the right-hand cards go under the left ones. Wide: three. */
+.studio {
+  container: studio / inline-size;
+}
+.studio-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'left' 'center' 'right';
+  align-items: start;
+}
+@container studio (min-width: 60rem) {
+  .studio-grid {
+    grid-template-columns: 290px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: 'left center' 'right center';
+  }
+}
+@container studio (min-width: 88rem) {
+  .studio-grid {
+    grid-template-columns: 290px minmax(0, 1fr) 310px;
+    grid-template-rows: auto;
+    grid-template-areas: 'left center right';
+  }
+}

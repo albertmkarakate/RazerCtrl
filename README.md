@@ -13,7 +13,7 @@ A high-fidelity, open-source Linux desktop suite for professional configuration 
 ## ✨ Features
 
 - 🖱️ **Device Ecosystem**: Automatic detection and management of Razer mice, keyboards, and headsets via OpenRazer.
-- 🌈 **Chroma Studio**: Advanced multi-layer lighting editor with real-time hardware synchronization.
+- 🌈 **Chroma Studio**: Pick an effect, colour, speed and direction for one device, one zone or all of them, with a live preview, brightness, presets and Live Sync.
 - ⚡ **Performance Tuning**: Granular DPI adjustment (with custom stages) and high-frequency polling rate control.
 - ⌨️ **Key Remapping**: Bind any key, button or wheel to keys, combos, media and mouse actions; applied by the built-in evdev/uinput remapper, also for non-Razer devices such as the Redragon K587 PRO.
 - ⏺️ **Macros**: Record key presses and pauses, edit them, and bind a macro to a key on a remapped device.
