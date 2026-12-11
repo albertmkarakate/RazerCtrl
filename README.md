@@ -18,7 +18,6 @@ A high-fidelity, open-source Linux desktop suite for professional configuration 
 - ⌨️ **Key Remapping**: Bind any key, button or wheel to keys, combos, media and mouse actions; applied by the built-in evdev/uinput remapper, also for non-Razer devices such as the Redragon K587 PRO.
 - ⏺️ **Macro Engine**: Real-time keystroke recording with a visual timeline editor.
 - 📁 **Profile Management**: Cloud-ready JSON profile system for game-specific configurations.
-- 🌐 **Remote Node Sync**: Synchronize lighting across multiple machines on your local network.
 
 ---
 
@@ -119,6 +118,9 @@ npm start       # builds the UI and runs the whole app at http://localhost:8000
 - If `python-openrazer` is missing, the backend logs a warning and falls back to mock devices.
 - The app listens on localhost only. Set `RAZERCTRL_HOST=0.0.0.0` to expose it on your network, and
   `RAZERCTRL_PORT` to use another port.
+- It refuses requests that pages on other websites send it (fetches, forms, image links and
+  WebSockets), including sites that point their own domain at your machine. Opening the app from a
+  link still works, and scripts on this machine (curl) are unaffected.
 
 ### Key remapping
 
@@ -142,21 +144,6 @@ everything you didn't bind works as usual.
 - Needs read access to `/dev/input/event*` and write access to `/dev/uinput` (the `input` group). If
   `/dev/uinput` is root-only on your distro, add a udev rule:
   `KERNEL=="uinput", GROUP="input", MODE="0660"`.
-
----
-
-## 📡 Remote Node Sync
-
-NeonDesk supports multi-device synchronization. You can run a lightweight receiver on other machines to act as remote lighting nodes.
-
-1. **On the Remote Node**:
-   ```bash
-   pip install flask openrazer-python
-   # Run the receiver
-   razerctrl-remote
-   ```
-2. **In NeonDesk**:
-   Navigate to **Studio**, enter the remote node's IP in the Inspector, and toggle **External Sync**.
 
 ---
 

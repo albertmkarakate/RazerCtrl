@@ -1,9 +1,8 @@
-import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -11,6 +10,7 @@ from pydantic import BaseModel
 from typing import Dict, Optional
 
 from . import input_devices, system_check
+from .request_guard import RequestGuard, is_local_bind
 from .openrazer_stub import OpenRazerService as MockOpenRazerService
 from .remapper import RemapManager
 
@@ -32,11 +32,6 @@ try:
     from .profile_store import ProfileStore
 except Exception:
     from .openrazer_stub import ProfileStore
-
-try:
-    from .macro_recorder import MacroRecorder
-except Exception:
-    from .openrazer_stub import MacroRecorder
 
 # Remapping changes what real keyboards and mice send, so it is off in forced mock mode.
 REMAP_ENABLED = not FORCE_MOCK and input_devices.available()
@@ -60,6 +55,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# CORS alone doesn't stop other websites sending requests or opening WebSockets to localhost.
+# Added last, so it runs first.
+app.add_middleware(
+    RequestGuard, any_host=not is_local_bind(os.environ.get("RAZERCTRL_HOST", "127.0.0.1"))
+)
 
 try:
     razer_service = OpenRazerService()
@@ -71,8 +71,6 @@ BACKEND_MODE = "mock" if isinstance(razer_service, MockOpenRazerService) else "o
 logger.info("Device backend: %s", BACKEND_MODE)
 
 profile_store = ProfileStore()
-macro_recorder: Optional[MacroRecorder] = None
-macro_recording_task: Optional[asyncio.Task] = None
 
 
 class LightingRequest(BaseModel):
@@ -124,30 +122,6 @@ def system_checks():
         except Exception:
             pass
     return {"checks": system_check.run_checks(BACKEND_MODE, FORCE_MOCK, running, version)}
-
-
-@app.get("/set_color/{color_name}")
-async def set_color_simple(color_name: str):
-    colors = {
-        "green": "#00ff41",
-        "red": "#ff0000",
-        "blue": "#0000ff",
-        "white": "#ffffff",
-        "off": "#000000",
-    }
-    hex_color = colors.get(color_name.lower(), "#00ff41")
-
-    devices = razer_service.get_devices()
-    results = []
-    for dev in devices:
-        try:
-            res = razer_service.set_lighting(dev["id"], "matrix", "static", hex_color, 2, "right")
-        except Exception as e:
-            logger.warning(f"set_color failed for {dev['name']}: {e}")
-            res = False
-        results.append({"device": dev["name"], "success": res})
-
-    return {"status": "success", "color": color_name, "results": results}
 
 
 def _input_devices():
@@ -331,82 +305,6 @@ async def delete_profile(name: str):
     except Exception as e:
         logger.error(f"Error deleting profile: {e}")
         raise HTTPException(status_code=500, detail="Internal server error")
-
-
-@app.websocket("/ws/macro-record")
-async def websocket_macro_record(websocket: WebSocket):
-    global macro_recorder, macro_recording_task
-
-    await websocket.accept()
-    device_path = "/dev/input/event0"
-    macro_recorder = MacroRecorder(device_path)
-    recorded_events = []
-
-    try:
-        macro_recording_task = asyncio.create_task(macro_recorder.record())
-
-        while True:
-            try:
-                data = await asyncio.wait_for(websocket.receive_json(), timeout=1.0)
-                if data.get("command") == "stop":
-                    macro_recorder.stop()
-                    try:
-                        recorded_events = await asyncio.wait_for(macro_recording_task, timeout=2.0)
-                    except asyncio.TimeoutError:
-                        macro_recording_task.cancel()
-                        recorded_events = macro_recorder.events
-                    await websocket.send_json({"status": "finished", "events": recorded_events})
-                    break
-                elif data.get("command") == "status":
-                    await websocket.send_json(
-                        {"status": "recording", "event_count": len(macro_recorder.events)}
-                    )
-            except asyncio.TimeoutError:
-                continue
-            except WebSocketDisconnect:
-                break
-
-    except WebSocketDisconnect:
-        pass
-    except Exception as e:
-        logger.error(f"Macro recording error: {e}")
-        try:
-            await websocket.send_json({"status": "error", "detail": str(e)})
-        except Exception:
-            pass
-    finally:
-        if macro_recorder:
-            macro_recorder.stop()
-        if macro_recording_task and not macro_recording_task.done():
-            macro_recording_task.cancel()
-            try:
-                await macro_recording_task
-            except (asyncio.CancelledError, Exception):
-                pass
-        macro_recorder = None
-        macro_recording_task = None
-        try:
-            await websocket.close()
-        except Exception:
-            pass
-
-
-@app.get("/api/macro/playback")
-async def play_macro(device_path: str = "/dev/input/event0"):
-    try:
-        from evdev import InputDevice
-
-        device = InputDevice(device_path)
-        for event_data in macro_recorder.events if macro_recorder else []:
-            device.write(event_data["type"], event_data["code"], event_data["value"])
-            device.syn()
-        return {
-            "status": "success",
-            "events_played": len(macro_recorder.events) if macro_recorder else 0,
-        }
-    except Exception as e:
-        logger.error(f"Error playing macro: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
 
 
 # The built UI (`npm run build`), served from the same address as the API so one process runs

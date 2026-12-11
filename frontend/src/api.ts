@@ -144,12 +144,4 @@ export const api = {
     dpi_stage?: number;
   }) => post('/performance', data),
 
-  async setExternalColor(ip: string, color: string) {
-    try {
-      // Remote node receiver pattern: http://IP:5000/set_color/color
-      return await fetch(`http://${ip}:5000/set_color/${color}`, { mode: 'no-cors' });
-    } catch (e) {
-      console.error('External sync failed', e);
-    }
-  },
 };

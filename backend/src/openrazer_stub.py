@@ -146,16 +146,3 @@ class ProfileStore:
             del self._profiles[name]
             return True
         return False
-
-
-class MacroRecorder:
-    def __init__(self, device_path):
-        self.events = []
-        self._recording = False
-
-    async def record(self):
-        self._recording = True
-        return self.events
-
-    def stop(self):
-        self._recording = False

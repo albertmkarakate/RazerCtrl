@@ -861,8 +861,6 @@ const StudioView = () => {
   const [timeline, setTimeline] = useState(62);
   const [selectedZone, setSelectedZone] = useState<'Keyboard' | 'Mouse' | 'Headset'>('Keyboard');
   const [advancedMode, setAdvancedMode] = useState(false);
-  const [externalIp, setExternalIp] = useState('192.168.0.64');
-  const [syncToExternal, setSyncToExternal] = useState(false);
 
   const selectedLayer = useMemo(
     () => layers.find((l) => l.id === selectedLayerId) ?? layers[0],
@@ -887,13 +885,6 @@ const StudioView = () => {
           direction: selectedLayer.direction.toLowerCase()
         });
       }
-
-      if (syncToExternal && externalIp) {
-        // Map color to name for the simple endpoint or just use hex if supported
-        // For the user's requested pattern: /set_color/green
-        const colorName = selectedLayer.colorA === '#18ff6d' ? 'green' : 'white';
-        api.setExternalColor(externalIp, colorName);
-      }
       } catch (e) {
         console.warn('Studio live sync failed:', e);
       }
@@ -901,7 +892,7 @@ const StudioView = () => {
 
     const timer = setTimeout(syncLighting, 100);
     return () => clearTimeout(timer);
-  }, [selectedLayer, selectedZone, liveSync, syncToExternal, externalIp]);
+  }, [selectedLayer, selectedZone, liveSync]);
 
   const updateLayer = (id: string, patch: Partial<Layer>) => {
     setLayers((prev) => prev.map((layer) => (layer.id === id ? { ...layer, ...patch } : layer)));
@@ -974,9 +965,6 @@ const StudioView = () => {
           <div className="flex gap-2">
             <PillButton active={liveSync} onClick={() => setLiveSync((v) => !v)} tone="green">
               {liveSync ? 'Live Sync On' : 'Live Sync Off'}
-            </PillButton>
-            <PillButton active={syncToExternal} onClick={() => setSyncToExternal((v) => !v)} tone={syncToExternal ? 'green' : 'neutral'}>
-              {syncToExternal ? 'External Sync On' : 'External Sync Off'}
             </PillButton>
             <PillButton active={advancedMode} onClick={() => setAdvancedMode((v) => !v)}>
               Advanced Mode
@@ -1294,25 +1282,6 @@ const StudioView = () => {
               <div className="h-1.5 rounded-full bg-zinc-800">
                 <div className="h-full rounded-full bg-emerald-400 w-[77%]" />
               </div>
-            </div>
-          </div>
-
-          <div className="rounded-3xl border border-white/6 bg-[#111216] p-4">
-            <SectionTitle title="External Device" />
-            <div className="mt-3 space-y-3">
-              <div className="relative">
-                <input 
-                  type="text" 
-                  value={externalIp}
-                  onChange={(e) => setExternalIp(e.target.value)}
-                  placeholder="192.168.0.64"
-                  className="w-full bg-surface border border-border rounded-lg px-4 py-2 text-xs font-mono outline-none focus:border-acid/50 transition-colors"
-                />
-                <div className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-white/20 uppercase">Port 5000</div>
-              </div>
-              <p className="text-[10px] text-white/20 leading-relaxed">
-                Sync lighting with external IoT devices using simple GET requests.
-              </p>
             </div>
           </div>
 
