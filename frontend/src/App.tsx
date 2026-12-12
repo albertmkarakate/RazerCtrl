@@ -35,6 +35,7 @@ import { catalog, findCatalogEntry, formatButtonId } from './data/catalog';
 import { bindingGlyph, bindingLabel, hotspotLabel, isBound } from './data/bindings';
 import { DeviceViewport } from './components/DeviceViewport';
 import { DeviceArt } from './components/DeviceArt';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { BindingPicker } from './components/BindingPicker';
 import { MacrosPage } from './components/MacrosPage';
 import { StudioPage } from './components/StudioPage';
@@ -1496,6 +1497,10 @@ export default function App() {
                 transition={{ duration: 0.3, ease: "easeInOut" }}
                 className="h-full"
               >
+                {/* Inside the keyed page, so moving to another page starts it afresh. */}
+                <ErrorBoundary
+                  what={activeView === 'Dashboard' ? 'The dashboard' : `The ${activeView === 'Macro' ? 'Macros' : activeView} page`}
+                >
                 {activeView === 'Dashboard' ? (
                   <DashboardView
                     devices={devices}
@@ -1523,6 +1528,7 @@ export default function App() {
                     onOpenStudio={() => setActiveView('Studio')}
                   />
                 )}
+                </ErrorBoundary>
               </motion.div>
             </AnimatePresence>
           </div>

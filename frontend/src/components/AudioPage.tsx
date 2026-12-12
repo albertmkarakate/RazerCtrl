@@ -359,7 +359,7 @@ export function AudioPage() {
             ))}
           </div>
         )
-      ) : !state.available ? (
+      ) : state.available === false ? (
         <div className="glass-card p-6 space-y-3 max-w-2xl">
           <div className="flex items-center gap-2 text-amber-300">
             <AlertTriangle size={16} />
