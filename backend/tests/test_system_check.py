@@ -1,0 +1,218 @@
+"""The System page's setup checks, against a made-up system folder."""
+
+import os
+import pathlib
+import types
+
+import pytest
+
+from backend.src import system_check as sc
+
+ARCH = 'ID=cachyos\nID_LIKE="arch"\n'
+UBUNTU = "ID=ubuntu\nID_LIKE=debian\n"
+RULES = 'SUBSYSTEMS=="usb", ATTRS{idVendor}=="1532", GROUP="plugdev"\n'
+ALIAS = (
+    "alias hid:b0003g*v00001532p0000022B razerkbd\nalias hid:b0003g*v00001532p000000AA razermouse\n"
+)
+
+
+@pytest.fixture
+def system(tmp_path, monkeypatch):
+    """write(path, text): put a file in the fake system; every check reads from there."""
+    real = pathlib.Path
+
+    def rooted(path):
+        path = str(path)
+        return real(path) if path.startswith(str(tmp_path)) else tmp_path / path.lstrip("/")
+
+    monkeypatch.setattr(sc, "Path", rooted)
+    monkeypatch.setattr(sc, "RAZER_RULES", (tmp_path / "etc/udev/rules.d/99-razer.rules",))
+    monkeypatch.setattr(sc, "SECURE_BOOT", tmp_path / "efivars/SecureBoot")
+    monkeypatch.setattr(sc.os, "uname", lambda: types.SimpleNamespace(release="6.9.1-test"))
+
+    def write(path, text=""):
+        target = tmp_path / path.lstrip("/")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(text, bytes):
+            target.write_bytes(text)
+        else:
+            target.write_text(text)
+        return target
+
+    write.root = tmp_path
+    return write
+
+
+def hid_device(system, name, product, driver):
+    """A Razer HID interface in /sys/bus/hid/devices, bound to `driver` (or none)."""
+    entry = system(
+        f"/sys/bus/hid/devices/0003:1532:{product.upper()}.0001/uevent", f"HID_NAME={name}\n"
+    )
+    if driver:
+        target = system.root / "sys/bus/hid/drivers" / driver
+        target.mkdir(parents=True, exist_ok=True)
+        (entry.parent / "driver").symlink_to(target)
+
+
+# ---- OpenRazer daemon ------------------------------------------------------------------------
+
+
+def test_daemon_check(system):
+    system("/etc/os-release", ARCH)
+    assert sc.daemon_check("mock", True, False, None)["status"] == "warn"
+    missing = sc.daemon_check("mock", False, False, None)
+    assert missing["status"] == "fail" and missing["command"].startswith("sudo pacman -S")
+    stopped = sc.daemon_check("openrazer", False, False, None)
+    assert stopped["status"] == "fail"
+    assert stopped["command"] == "systemctl --user enable --now openrazer-daemon"
+    running = sc.daemon_check("openrazer", False, True, "3.10.1")
+    assert running["status"] == "ok" and "3.10.1" in running["detail"]
+
+
+@pytest.mark.parametrize(
+    "os_release, starts",
+    [
+        (ARCH, "sudo pacman -S"),
+        (UBUNTU, "sudo add-apt-repository ppa:openrazer/stable"),
+        ("ID=debian\n", "sudo apt install openrazer-meta"),
+        ("ID=gentoo\n", None),
+    ],
+)
+def test_install_command_per_distribution(system, os_release, starts):
+    system("/etc/os-release", os_release)
+    command = sc._openrazer_install_command()
+    assert command == starts if starts is None else command.startswith(starts)
+
+
+# ---- kernel drivers --------------------------------------------------------------------------
+
+
+def test_drivers_not_installed(system):
+    system("/etc/os-release", ARCH)
+    check = sc.driver_check()
+    assert check["status"] == "fail" and check["command"].startswith("sudo pacman -S")
+
+
+def test_drivers_not_built_for_this_kernel(system):
+    system("/etc/os-release", ARCH)
+    system("/etc/udev/rules.d/99-razer.rules", RULES)
+    system("/usr/lib/modules/6.9.1-test/pkgbase", "linux-cachyos\n")
+    check = sc.driver_check()
+    assert check["status"] == "fail" and "6.9.1-test" in check["detail"]
+    assert (
+        check["command"] == "sudo pacman -S --needed linux-cachyos-headers && sudo dkms autoinstall"
+    )
+
+
+def drivers_installed(system):
+    system("/etc/udev/rules.d/99-razer.rules", RULES)
+    system("/lib/modules/6.9.1-test/modules.alias", ALIAS)
+
+
+def test_drivers_not_loaded_with_secure_boot(system):
+    drivers_installed(system)
+    system("/proc/modules", "snd_hda_intel 1 0 - Live 0x0\n")
+    system("/efivars/SecureBoot", b"\x06\x00\x00\x00\x01")
+    hid_device(system, "Razer Razer Tartarus V2", "022b", "hid-generic")
+    check = sc.driver_check()
+    assert check["status"] == "fail"
+    assert "Razer Tartarus V2 (1532:022b)" in check["detail"] and "Secure Boot" in check["detail"]
+    assert check["command"].startswith("sudo modprobe -a razerkbd")
+
+
+def test_drivers_loaded_but_not_handling_a_device(system):
+    drivers_installed(system)
+    system("/proc/modules", "razerkbd 1 0 - Live 0x0\n")
+    hid_device(system, "Razer Tartarus V2", "022b", "hid-generic")
+    assert sc.driver_check()["status"] == "warn"
+
+
+def test_drivers_handling_devices(system):
+    drivers_installed(system)
+    system("/proc/modules", "razerkbd 1 0 - Live 0x0\n")
+    hid_device(system, "Razer Razer Tartarus V2", "022b", "razerkbd")
+    check = sc.driver_check()
+    assert check == sc._check(
+        "drivers", "Razer drivers", "ok", "Handling Razer Tartarus V2 (1532:022b)."
+    )
+    hid_device(system, "Razer Something New", "0fff", "hid-generic")
+    check = sc.driver_check()
+    assert check["status"] == "info" and "Razer Something New (1532:0fff) isn't supported" in (
+        check["detail"]
+    )
+
+
+# ---- groups and device access ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "state, status, command",
+    [
+        ("active", "ok", None),
+        ("pending", "warn", None),
+        ("absent", "fail", "sudo gpasswd -a $USER plugdev"),
+        ("missing", "fail", "sudo groupadd --system plugdev && sudo gpasswd -a $USER plugdev"),
+    ],
+)
+def test_group_check(system, monkeypatch, state, status, command):
+    system("/etc/udev/rules.d/99-razer.rules", RULES)
+    monkeypatch.setattr(sc, "_group_state", lambda name: state)
+    check = sc.group_check()
+    assert check["status"] == status and check["command"] == command
+    assert check["label"] == "OpenRazer access (plugdev group)"
+
+
+def test_group_check_without_openrazer(system):
+    assert sc.group_check() is None  # the driver check reports it
+
+
+@pytest.mark.parametrize(
+    "readable, state, status",
+    [(3, "active", "ok"), (0, "absent", "fail"), (0, "pending", "warn"), (2, "active", "warn")],
+)
+def test_input_check(system, monkeypatch, readable, state, status):
+    nodes = [system(f"/dev/input/event{i}") for i in range(3)]
+    allowed = {str(p) for p in nodes[:readable]}
+    monkeypatch.setattr(sc.os, "access", lambda path, mode: str(path) in allowed)
+    monkeypatch.setattr(sc, "_group_state", lambda name: state)
+    check = sc.input_check()
+    assert check["status"] == status
+    if status == "warn" and state == "active":
+        assert "2 of 3" in check["detail"]
+
+
+def test_uinput_check(system, monkeypatch):
+    missing = sc.uinput_check()
+    assert missing["status"] == "fail" and "modprobe uinput" in missing["command"]
+
+    node = system("/dev/uinput")
+    monkeypatch.setattr(sc.os, "access", lambda path, mode: True)
+    assert sc.uinput_check()["status"] == "ok"
+
+    monkeypatch.setattr(sc.os, "access", lambda path, mode: False)
+    monkeypatch.setattr(sc.grp, "getgrnam", lambda name: types.SimpleNamespace(gr_gid=os.getgid()))
+    node.chmod(0o600)  # not open to the group
+    assert sc.uinput_check()["command"] == sc.UINPUT_RULE_COMMAND
+
+    node.chmod(0o660)  # open to it, but this session isn't in it yet
+    monkeypatch.setattr(sc, "_group_state", lambda name: "pending")
+    assert sc.uinput_check()["status"] == "warn"
+    monkeypatch.setattr(sc, "_group_state", lambda name: "absent")
+    assert sc.uinput_check()["command"] == "sudo gpasswd -a $USER input"
+
+
+def test_steam_check(system):
+    system("/proc/bus/input/devices", "I: Bus=0003 Vendor=046d Product=c52b Version=0111\n")
+    assert sc.steam_check()["status"] == "ok"
+    system("/proc/bus/input/devices", "I: Bus=0003 Vendor=28de Product=11ff Version=0001\n")
+    assert sc.steam_check()["status"] == "info"
+
+
+def test_a_broken_check_does_not_hide_the_others(system, monkeypatch):
+    def broken():
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(sc, "driver_check", broken)
+    checks = {c["id"]: c for c in sc.run_checks("mock", True, False, None)}
+    assert checks["drivers"]["status"] == "warn" and "boom" in checks["drivers"]["detail"]
+    assert {"openrazer", "input", "uinput", "steam"} <= set(checks)

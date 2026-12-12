@@ -174,6 +174,17 @@ Contributions are what make the open-source community such an amazing place to l
 4. Push to the Branch (`git push origin feature/AmazingFeature`)
 5. Open a Pull Request
 
+CI type-checks and builds the UI, lints the backend and runs the backend tests. To run the same checks yourself:
+
+```bash
+.venv/bin/pip install -r backend/requirements-dev.txt   # once
+npm test       # backend tests
+npm run lint   # UI type check
+npm run build  # UI build
+```
+
+The tests use mock devices and a throwaway config folder, so your settings, sound and devices are left alone. The remapper tests create fake keyboards and controllers with `/dev/uinput` (they're skipped if you can't use it) and only send keys your desktop ignores.
+
 ---
 
 ## 📄 License

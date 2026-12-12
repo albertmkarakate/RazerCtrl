@@ -1,0 +1,69 @@
+"""The HTTP API in mock mode: devices, the request guard, profiles and audio."""
+
+import pytest
+
+pytest.importorskip("httpx")
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from backend.src import main  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def client():
+    return TestClient(main.app, base_url="http://localhost:8000")
+
+
+def test_health_and_devices(client):
+    assert client.get("/api/health").json()["mode"] == "mock"
+    ids = [d["id"] for d in client.get("/api/devices").json()]
+    assert "viper-mock-001" in ids
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Origin": "https://evil.example"},
+        {"Host": "evil.example"},
+        {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors"},
+    ],
+)
+def test_other_websites_are_refused(client, headers):
+    assert client.get("/api/devices", headers=headers).status_code == 403
+    response = client.put("/api/audio/output/mock.speakers", json={"muted": True}, headers=headers)
+    assert response.status_code == 403
+
+
+def test_the_app_itself_is_allowed(client):
+    assert (
+        client.get("/api/devices", headers={"Origin": "http://localhost:5173"}).status_code == 200
+    )
+
+
+def test_profiles(client):
+    body = {"name": "API test", "devices": {"viper-mock-001": {"lighting": True}}}
+    assert client.post("/api/profiles", json=body).status_code == 200
+    assert client.post("/api/profiles", json=body).status_code == 409
+    names = [p["name"] for p in client.get("/api/profiles").json()["profiles"]]
+    assert "API test" in names
+    report = client.post("/api/profiles/API test/apply").json()
+    assert report["applied"]
+    assert client.get("/api/profiles").json()["active"]["name"] == "API test"
+    assert client.get("/api/profiles/.hidden").status_code == 400
+    assert client.delete("/api/profiles/API test").status_code == 200
+    assert client.delete("/api/profiles/API test").status_code == 404
+
+
+def test_audio_in_mock_mode(client):
+    state = client.get("/api/audio").json()
+    assert state["available"] and "mock" in state["server"]
+    changed = client.put("/api/audio/output/mock.speakers", json={"default": True}).json()
+    assert next(o for o in changed["outputs"] if o["id"] == "mock.speakers")["default"]
+    assert client.put("/api/audio/playback/999", json={"muted": True}).status_code == 404
+    assert client.put("/api/audio/output/mock.speakers", json={"volume": 500}).status_code == 400
+
+
+def test_system_readings(client):
+    stats = client.get("/api/system/stats").json()
+    assert {"cpu", "gpus", "fans", "drives", "memory", "power"} <= set(stats)
+    assert "hostname" in client.get("/api/system/info").json()

@@ -1,0 +1,140 @@
+"""Saving and applying profiles, with the mock devices and a fake remapper."""
+
+import json
+
+import pytest
+
+from backend.src.openrazer_stub import OpenRazerService
+from backend.src.profiles import ProfileManager, ProfileStore, check_name
+
+
+class FakeRemaps:
+    def __init__(self):
+        self.configs = {"1532:007c": {"enabled": True, "bindings": {"BTN_SIDE": "key:KEY_F13"}}}
+        self.updates = []
+
+    def state(self, key):
+        return dict(self.configs.get(key, {"enabled": False, "bindings": {}}))
+
+    def update(self, key, enabled, bindings):
+        self.updates.append((key, enabled, bindings))
+        self.configs[key] = {"enabled": enabled, "bindings": bindings}
+        return self.state(key)
+
+
+@pytest.fixture
+def setup(tmp_path):
+    razer = OpenRazerService()
+    remaps = FakeRemaps()
+    connected = {"devices": None}
+
+    def devices():
+        found = connected["devices"] if connected["devices"] is not None else razer.get_devices()
+        out = []
+        for d in found:
+            d = json.loads(json.dumps(d))
+            d["remap_id"] = d["vid_pid"]
+            d["capabilities"]["has_remap"] = True
+            out.append(d)
+        return out
+
+    store = ProfileStore(tmp_path / "profiles", tmp_path / "state.json")
+    manager = ProfileManager(store, razer, remaps, devices, True)
+    return manager, store, razer, remaps, connected
+
+
+ALL = {"lighting": True, "performance": True, "bindings": True}
+
+
+def test_names():
+    assert check_name("  Night mode ") == "Night mode"
+    for bad in ("", ".hidden", "../escape", "a/b", "x" * 65):
+        with pytest.raises(ValueError):
+            check_name(bad)
+
+
+def test_capture_saves_what_each_device_has(setup):
+    manager, store, *_ = setup
+    profile = manager.capture("Work", {"viper-mock-001": ALL, "blackwidow-mock-001": ALL})
+    viper, keyboard = profile["devices"]
+    assert viper["lighting"]["matrix"]["colour_hex"] == "#44d62c"
+    assert viper["brightness"] == 75
+    assert viper["performance"] == {"dpi": [1600, 1600], "dpi_stage": 2, "poll_rate": 1000}
+    assert viper["bindings"] == {"enabled": True, "bindings": {"BTN_SIDE": "key:KEY_F13"}}
+    assert "performance" not in keyboard  # it has no DPI or polling rate
+    assert store.get("Work")["devices"] == profile["devices"]
+    assert [p["name"] for p in store.list()] == ["Work"]
+
+
+def test_capture_refusals(setup):
+    manager, *_ = setup
+    manager.capture("Work", {"viper-mock-001": ALL})
+    with pytest.raises(FileExistsError):
+        manager.capture("Work", {"viper-mock-001": ALL})
+    with pytest.raises(ValueError):
+        manager.capture("Empty", {"viper-mock-001": {"lighting": False}})
+    with pytest.raises(ValueError):
+        manager.capture("Gone", {"not-connected": ALL})
+
+
+def test_replace_keeps_devices_that_are_not_connected(setup):
+    manager, store, razer, _, connected = setup
+    manager.capture("Work", {"viper-mock-001": ALL, "blackwidow-mock-001": ALL})
+    connected["devices"] = [d for d in razer.get_devices() if d["id"] == "viper-mock-001"]
+    manager.capture("Work", {"viper-mock-001": {"lighting": True}}, replace=True)
+    ids = [d["id"] for d in store.get("Work")["devices"]]
+    assert ids == ["viper-mock-001", "blackwidow-mock-001"]
+
+
+def test_apply_puts_settings_back(setup):
+    manager, store, razer, remaps, connected = setup
+    manager.capture("Work", {"viper-mock-001": ALL, "blackwidow-mock-001": ALL})
+    razer.set_lighting("viper-mock-001", "matrix", "spectrum", "#000000", 1, "left")
+    razer.set_brightness("viper-mock-001", 10)
+    razer.set_performance("viper-mock-001", 400, 400, 125, dpi_stage=1)
+    remaps.configs.clear()
+
+    connected["devices"] = [d for d in razer.get_devices() if d["id"] == "viper-mock-001"]
+    report = manager.apply("Work")
+    assert report["applied"]
+    viper, keyboard = report["results"]
+    assert viper["status"] == "applied" and viper["problems"] == []
+    assert set(viper["done"]) == {"lighting", "brightness", "performance", "bindings"}
+    assert keyboard["status"] == "skipped"
+    state = razer.get_device_state("viper-mock-001")
+    assert state["dpi"] == [1600, 1600] and state["poll_rate"] == 1000 and state["brightness"] == 75
+    assert razer.get_lighting("viper-mock-001")["matrix"]["effect"] == "static"
+    assert remaps.updates == [("1532:007c", True, {"BTN_SIDE": "key:KEY_F13"})]
+    assert store.active()["name"] == "Work"
+
+
+def test_apply_reports_problems(setup):
+    manager, store, *_ = setup
+    manager.capture("Work", {"viper-mock-001": {"lighting": True}})
+    profile = store.get("Work")
+    profile["devices"][0]["lighting"]["matrix"]["effect"] = "ripple"  # the Viper can't do it
+    brightness = profile["devices"][0].pop("brightness")
+    store.write(profile)
+    report = manager.apply("Work")
+    assert not report["applied"] and report["results"][0]["status"] == "failed"
+    assert "ripple" in report["results"][0]["problems"][0]
+    assert store.active() is None  # nothing was applied, so it isn't the active profile
+
+    profile["devices"][0]["brightness"] = brightness
+    store.write(profile)
+    report = manager.apply("Work")
+    assert report["applied"] and report["results"][0]["status"] == "partial"
+    assert report["results"][0]["done"] == ["brightness"]
+    with pytest.raises(LookupError):
+        manager.apply("Nope")
+
+
+def test_store_ignores_broken_files_and_forgets_deleted_active(setup, tmp_path):
+    manager, store, *_ = setup
+    manager.capture("Work", {"viper-mock-001": {"lighting": True}})
+    (tmp_path / "profiles" / "broken.json").write_text("{nope")
+    (tmp_path / "profiles" / ".Work.json.tmp").write_text("{}")
+    assert [p["name"] for p in store.list()] == ["Work"]
+    store.set_active("Work")
+    assert store.delete("Work") and store.active() is None
+    assert not store.delete("Work")
