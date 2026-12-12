@@ -628,7 +628,7 @@ const RemapStatus = ({
       <p className="text-[10px] text-white/30 leading-relaxed">
         Saved on this computer and kept after restarts.{' '}
         {controller
-          ? 'Press View + Menu + Home together on a remapped controller to turn all remapping off. Rumble is off while it is remapped.'
+          ? 'Press View + Menu + Home together on a remapped controller to turn all remapping off. Rumble still works while it is remapped.'
           : 'Left Ctrl + Left Alt + Backspace on a remapped keyboard turns all remapping off.'}
       </p>
     </div>

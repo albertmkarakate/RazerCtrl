@@ -17,14 +17,17 @@ Controller axes use xpad's names; controllers that report them differently over 
 are translated (see axis_layout).
 
 On a controller, key and mouse output goes to a separate virtual keyboard/mouse, so the
-virtual pad stays a plain gamepad that games recognise.
+virtual pad stays a plain gamepad that games recognise. Rumble passes through: effects a game
+uploads to the virtual pad are uploaded to the real one, and played, changed and erased there.
 
 Safety: keys are only grabbed while none are held; Left Ctrl + Left Alt + Backspace on a
 remapped keyboard, or View + Menu + Xbox together on a remapped controller, switches all
 remapping off; if this process dies the kernel drops the grabs with it.
 """
 
+import ctypes
 import errno
+import fcntl
 import json
 import logging
 import math
@@ -243,6 +246,32 @@ def axis_layout(abs_codes):
     return {n: ecodes.ecodes[names.get(n, n)] for n in LOGICAL_AXES}
 
 
+# Rumble ioctls, made directly: python-evdev 2.0's begin_upload and begin_erase never pass the
+# request id (so the kernel refuses them), and its upload_effect holds the interpreter lock while a
+# device answers, stalling every other thread. fcntl.ioctl lets them run.
+
+
+def _ioc(direction, kind, nr, size):
+    return (direction << 30) | (size << 16) | (ord(kind) << 8) | nr
+
+
+def _ff_ioctl(fd, nr, request):
+    """UI_BEGIN/END_FF_UPLOAD (200, 201) and UI_BEGIN/END_FF_ERASE (202, 203) on a uinput fd."""
+    direction = 3 if nr in (200, 202) else 1  # _IOWR for begin, _IOW for end
+    fcntl.ioctl(fd, _ioc(direction, "U", nr, ctypes.sizeof(request)), request, True)
+
+
+def _upload_effect(fd, effect):
+    """EVIOCSFF: upload (or, with an existing id, change) an effect; returns its id."""
+    fcntl.ioctl(fd, _ioc(1, "E", 0x80, ctypes.sizeof(effect)), effect, True)
+    return effect.id
+
+
+def _erase_effect(fd, effect_id):
+    """EVIOCRMFF"""
+    fcntl.ioctl(fd, _ioc(1, "E", 0x81, ctypes.sizeof(ctypes.c_int)), effect_id)
+
+
 def _release_wait(devices):
     """Wait (briefly) until no key or button is held, so grabbing can't leave one stuck."""
     deadline = time.monotonic() + RELEASE_WAIT_SECONDS
@@ -291,6 +320,7 @@ class Session(threading.Thread):
         self.out_refs = {}  # (id(uinput), code) -> count
         self.nodes = []  # [(InputDevice, UInput)]
         self.players = {}  # source -> _Player for macros playing
+        self.effects = {}  # real device fd -> {virtual pad's effect id: real device's effect id}
 
     # ---- setup ------------------------------------------------------------------------
 
@@ -378,8 +408,12 @@ class Session(threading.Thread):
 
     def _uinput_for(self, dev):
         caps = dev.capabilities(absinfo=True)
-        for ev_type in (ecodes.EV_SYN, ecodes.EV_FF, ecodes.EV_REP):
+        for ev_type in (ecodes.EV_SYN, ecodes.EV_REP):
             caps.pop(ev_type, None)
+        # Rumble: the virtual device offers the real one's effects, as many as it holds.
+        max_effects = (dev.ff_effects_count or 16) if caps.get(ecodes.EV_FF) else 0
+        if not max_effects:
+            caps.pop(ecodes.EV_FF, None)
         keys = set(caps.get(ecodes.EV_KEY, []))
         rels = set(caps.get(ecodes.EV_REL, []))
         for out in self._outputs():
@@ -411,9 +445,65 @@ class Session(threading.Thread):
             product=dev.info.product,
             version=dev.info.version,
             bustype=dev.info.bustype,
+            max_effects=max_effects,
         )
         os.set_blocking(ui.fd, False)
         return ui
+
+    # ---- rumble -----------------------------------------------------------------------
+
+    def _ff_request(self, dev, ui, ev):
+        """A game uploads or erases an effect on the virtual pad: do the same on the real one.
+
+        The game waits until this answers, with the real device's result.
+        """
+        effects = self.effects.setdefault(dev.fd, {})
+        upload = ev.code == ecodes.UI_FF_UPLOAD
+        if not upload and ev.code != ecodes.UI_FF_ERASE:
+            return
+        request = evdev.ff.UInputUpload() if upload else evdev.ff.UInputErase()
+        request.request_id = ev.value
+        try:
+            _ff_ioctl(ui.fd, 200 if upload else 202, request)
+        except OSError as e:  # the game gave up waiting; nothing to answer
+            logger.debug("Rumble request %s on %s is gone: %s", ev.value, dev.path, e)
+            return
+        try:
+            if upload:
+                effect = evdev.ff.Effect.from_buffer_copy(request.effect)
+                virtual_id = effect.id
+                effect.id = effects.get(virtual_id, -1)  # -1: a new effect
+                effects[virtual_id] = _upload_effect(dev.fd, effect)
+            else:
+                real_id = effects.pop(request.effect_id, None)
+                if real_id is not None:
+                    _erase_effect(dev.fd, real_id)
+            request.retval = 0
+        except OSError as e:  # the real device's answer goes back to the game
+            logger.debug("Rumble effect %s failed on %s: %s", ev.code, dev.path, e)
+            request.retval = -(e.errno or errno.EIO)
+        try:
+            _ff_ioctl(ui.fd, 201 if upload else 203, request)
+        except OSError as e:
+            logger.debug("Rumble request %s on %s could not be answered: %s", ev.value, dev.path, e)
+
+    def _ff_play(self, dev, ev):
+        """Play or stop an effect, or set the gain or autocentre, on the real device."""
+        if ev.code in (ecodes.FF_GAIN, ecodes.FF_AUTOCENTER):
+            dev.write(ecodes.EV_FF, ev.code, ev.value)
+            return
+        real_id = self.effects.get(dev.fd, {}).get(ev.code)
+        if real_id is not None:
+            dev.write(ecodes.EV_FF, real_id, ev.value)
+
+    def _ff_clear(self, dev):
+        """Stop and remove what games left on the real device."""
+        for real_id in self.effects.pop(dev.fd, {}).values():
+            try:
+                dev.write(ecodes.EV_FF, real_id, 0)
+                _erase_effect(dev.fd, real_id)
+            except OSError:
+                pass
 
     def _open(self):
         paths = input_devices.node_paths(self.key)
@@ -747,6 +837,10 @@ class Session(threading.Thread):
                             for ev in ui.read():
                                 if ev.type == ecodes.EV_LED:
                                     dev.set_led(ev.code, ev.value)
+                                elif ev.type == ecodes.EV_UINPUT:
+                                    self._ff_request(dev, ui, ev)
+                                elif ev.type == ecodes.EV_FF:
+                                    self._ff_play(dev, ev)
                         except BlockingIOError:
                             pass
                 if self.motion:
@@ -793,6 +887,7 @@ class Session(threading.Thread):
             pass
         self.passed = {}
         for dev, ui in self.nodes:
+            self._ff_clear(dev)
             for action in (dev.ungrab, ui.close, dev.close):
                 try:
                     action()

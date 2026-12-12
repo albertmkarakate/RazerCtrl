@@ -144,7 +144,7 @@ everything you didn't bind works as usual.
 - **Controller page**: bind pad buttons, triggers and the d-pad to keys, mouse buttons or other pad
   buttons (e.g. swap A and B), and turn a stick into a mouse pointer, scroll wheel, WASD or arrow
   keys. **View + Menu + Home** together switches all remapping off. While a controller is remapped,
-  rumble is off, and games may list a second controller (the real one stays silent). Steam Input
+  rumble still reaches it, and games may list a second controller (the real one stays silent). Steam Input
   reads controllers itself and adds its own virtual pad; if a game reacts twice, turn Steam Input
   off for that game.
 - Needs read access to `/dev/input/event*` and write access to `/dev/uinput` (the `input` group). If
