@@ -7,7 +7,6 @@ import {
   Keyboard,
   Headphones,
   Monitor,
-  Settings,
   Zap,
   Palette,
   Layers,
@@ -1381,32 +1380,6 @@ export default function App() {
 
   return (
     <div className="h-screen flex flex-col bg-charcoal overflow-hidden select-none">
-      {/* Window Controls (Mock) */}
-      <div className="h-8 bg-surface border-b border-border flex items-center justify-between px-4 shrink-0">
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 rounded-full bg-acid/20 flex items-center justify-center">
-            <div className="w-1.5 h-1.5 rounded-full bg-acid" />
-          </div>
-          <span className="text-[10px] font-bold text-white/40 uppercase tracking-widest">NeonSuite Control v4.2</span>
-        </div>
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => setActiveView('System')}
-            title="System setup"
-            aria-label="System setup"
-            className="text-white/20 hover:text-white transition-colors"
-          >
-            <Settings size={14} />
-          </button>
-          <div className="w-px h-3 bg-border" />
-          <div className="flex gap-2">
-            <div className="w-3 h-3 rounded-full bg-white/5 border border-white/10" />
-            <div className="w-3 h-3 rounded-full bg-white/5 border border-white/10" />
-            <div className="w-3 h-3 rounded-full bg-white/5 border border-white/10" />
-          </div>
-        </div>
-      </div>
-
       <div className="flex-1 flex overflow-hidden">
         {/* Sidebar */}
         <motion.aside
