@@ -1,10 +1,10 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&family=JetBrains+Mono&display=swap');
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Outfit", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  /* Bundled with the app (main.tsx), so nothing is fetched from the internet. */
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Outfit Variable", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
   
   --color-acid: #00FF41;
   --color-charcoal: #0D0D0D;
@@ -77,7 +77,7 @@
   height: calc(var(--s) * 2.4cqw); min-width: calc(var(--s) * 2.4cqw); padding: 0 calc(var(--s) * 0.45cqw);
   border-radius: 9999px; border: 1px solid rgba(0,255,65,.55);
   background: rgba(13,13,13,.75); color: rgba(255,255,255,.8);
-  font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 600; line-height: 1;
+  font-family: var(--font-mono); font-weight: 600; line-height: 1;
   font-size: calc(var(--s) * 1.1cqw); white-space: nowrap; cursor: pointer;
   transition: left .5s var(--ease), top .5s var(--ease), height .5s var(--ease), min-width .5s var(--ease),
     padding .5s var(--ease), font-size .5s var(--ease), border-radius .5s var(--ease),
