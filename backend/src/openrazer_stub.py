@@ -1,3 +1,6 @@
+from .dpi import check_stages
+
+
 class OpenRazerService:
     """Mock service for testing without hardware or the OpenRazer daemon."""
 
@@ -148,14 +151,24 @@ class OpenRazerService:
         self._state[serial]["brightness"] = max(0, min(int(brightness), 100))
         return True
 
-    def set_performance(self, serial, dpi_x, dpi_y, poll_rate, dpi_stage=None):
-        self._find(serial)
+    def set_performance(self, serial, dpi_x, dpi_y, poll_rate, dpi_stage=None, dpi_stages=None):
+        device = self._find(serial)
         state = self._state[serial]
         if dpi_x is not None or dpi_y is not None:
             state["dpi"] = [dpi_x or dpi_y, dpi_y or dpi_x]
-        if dpi_stage is not None and "dpi_stages" in state:
-            state["dpi_stages"]["active"] = dpi_stage
-            state["dpi"] = list(state["dpi_stages"]["stages"][dpi_stage - 1])
+        if dpi_stage is not None or dpi_stages is not None:
+            if "dpi_stages" not in state:
+                raise ValueError(f"{device['name']} does not support DPI stages")
+            current = state["dpi_stages"]
+            stages = current["stages"]
+            if dpi_stages is not None:
+                stages = check_stages(dpi_stages, device["capabilities"]["max_dpi"])
+            if dpi_stage is None:
+                dpi_stage = min(current["active"], len(stages))
+            if not 1 <= dpi_stage <= len(stages):
+                raise ValueError(f"DPI stage must be between 1 and {len(stages)}")
+            state["dpi_stages"] = {"active": dpi_stage, "stages": [list(v) for v in stages]}
+            state["dpi"] = list(stages[dpi_stage - 1])
         if poll_rate is not None:
             state["poll_rate"] = poll_rate
         return True

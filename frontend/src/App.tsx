@@ -21,6 +21,7 @@ import {
   Gamepad,
   Gamepad2,
   Plus,
+  Minus,
   Copy,
   Check,
   CircleCheck,
@@ -393,6 +394,8 @@ const SystemView = ({
 };
 
 const BINDINGS_PREFIX = 'razerctrl.bindings.';
+/** Razer mice keep up to five DPI stages. */
+const MAX_DPI_STAGES = 5;
 
 function loadBindings(key: string | null): Record<string, string> {
   if (!key) return {};
@@ -739,12 +742,61 @@ const DeviceView = ({
     setDpi(snapped);
     commitDpi(snapped);
   };
+  // DPI stages live in the mouse; its DPI button steps through them. Picking one switches to it,
+  // and the slider then sets that stage's DPI.
   const stages = deviceState?.dpi_stages;
+  const activeStage = stages ? Math.min(Math.max(stages.active, 1), stages.stages.length) : 0;
+  const stageDpi = stages ? stages.stages[activeStage - 1][0] : dpi;
+  // Every change sends the whole list with the active stage, so a newer change replaces an edit
+  // still waiting (slider moves wait 300 ms). Changes go one at a time, to reach the mouse in
+  // order, and one still waiting when the page or device changes is sent to its own device.
+  const pendingStages = useRef<{ timer: ReturnType<typeof setTimeout>; send: () => void } | null>(null);
+  const stageQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const flushStages = () => {
+    const pending = pendingStages.current;
+    pendingStages.current = null;
+    if (pending) {
+      clearTimeout(pending.timer);
+      pending.send();
+    }
+  };
+  useEffect(() => flushStages, [liveId]);
+  const sendStages = (next: [number, number][], active: number, label: string, wait = 0) => {
+    if (!live) return;
+    const serial = live.id;
+    if (pendingStages.current) clearTimeout(pendingStages.current.timer);
+    pendingStages.current = null;
+    setDpi(next[active - 1][0]);
+    setDeviceState((s) => (s ? { ...s, dpi: next[active - 1], dpi_stages: { active, stages: next } } : s));
+    const send = () => {
+      if (pendingStages.current?.send === send) pendingStages.current = null;
+      stageQueue.current = stageQueue.current.then(() =>
+        run(label, () => api.setPerformance({ serial, dpi_stages: next, dpi_stage: active })),
+      );
+    };
+    if (wait) pendingStages.current = { timer: setTimeout(send, wait), send };
+    else send();
+  };
   const selectStage = (idx: number) => {
-    if (!live || !stages) return;
-    setDpi(stages.stages[idx][0]);
-    setDeviceState((s) => (s && s.dpi_stages ? { ...s, dpi_stages: { ...s.dpi_stages, active: idx + 1 } } : s));
-    run(`DPI stage ${idx + 1}`, () => api.setPerformance({ serial: live.id, dpi_stage: idx + 1 }));
+    if (stages) sendStages(stages.stages, idx + 1, `DPI stage ${idx + 1}`);
+  };
+  const editStage = (value: number) => {
+    if (!stages) return;
+    const v = Math.min(maxDpi, Math.max(100, Math.round(value / 50) * 50));
+    const next = stages.stages.map((st, i) => (i === activeStage - 1 ? [v, v] : st) as [number, number]);
+    sendStages(next, activeStage, `Stage ${activeStage}: ${v.toLocaleString()} DPI`, 300);
+  };
+  const addStage = () => {
+    if (!stages || stages.stages.length >= MAX_DPI_STAGES) return;
+    const last = stages.stages[stages.stages.length - 1][0];
+    const v = Math.min(maxDpi, Math.round((last + 800) / 50) * 50);
+    const next: [number, number][] = [...stages.stages, [v, v]];
+    sendStages(next, next.length, `Stage ${next.length} added`);
+  };
+  const removeStage = () => {
+    if (!stages || stages.stages.length <= 1) return;
+    const next = stages.stages.filter((_, i) => i !== activeStage - 1);
+    sendStages(next, Math.min(activeStage, next.length), `Stage ${activeStage} removed`);
   };
   const changePollRate = (rate: number) => {
     setPollingRate(rate);
@@ -846,15 +898,37 @@ const DeviceView = ({
                         <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Sensitivity</h3>
                         {stages && (
                           <div className="space-y-2">
-                            <label className="text-[10px] uppercase tracking-widest text-white/40 font-bold">DPI Stages</label>
+                            <div className="flex items-center justify-between gap-2">
+                              <label className="text-[10px] uppercase tracking-widest text-white/40 font-bold">DPI Stages</label>
+                              <div className="flex gap-1">
+                                {stages.stages.length < MAX_DPI_STAGES && (
+                                  <button
+                                    onClick={addStage}
+                                    className="flex items-center gap-1 px-2 py-1 rounded border border-border text-[9px] font-bold uppercase tracking-widest text-white/50 hover:text-white hover:border-white/20 transition-all"
+                                  >
+                                    <Plus className="w-3 h-3" /> Add
+                                  </button>
+                                )}
+                                {stages.stages.length > 1 && (
+                                  <button
+                                    onClick={removeStage}
+                                    title={`Remove stage ${activeStage}`}
+                                    className="flex items-center gap-1 px-2 py-1 rounded border border-border text-[9px] font-bold uppercase tracking-widest text-white/50 hover:text-white hover:border-white/20 transition-all"
+                                  >
+                                    <Minus className="w-3 h-3" /> Remove S{activeStage}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
                             <div className="grid grid-cols-5 gap-2">
                               {stages.stages.map(([x], i) => {
-                                const isActive = x === dpi;
+                                const isActive = i === activeStage - 1;
                                 return (
                                   <button
                                     key={i}
                                     onClick={() => selectStage(i)}
                                     title={`Switch to stage ${i + 1}`}
+                                    aria-pressed={isActive}
                                     className={`aspect-square rounded border flex flex-col items-center justify-center gap-1 transition-all ${isActive ? 'bg-acid/10 border-acid text-acid' : 'bg-surface border-border text-white/30 hover:border-white/20 hover:text-white/60'}`}
                                   >
                                     <span className="text-[8px] font-bold">S{i + 1}</span>
@@ -863,17 +937,27 @@ const DeviceView = ({
                                 );
                               })}
                             </div>
+                            <p className="text-[10px] text-white/30 leading-relaxed">
+                              Pick a stage to switch to it, then set its DPI below. The DPI button on the mouse steps through
+                              these, and the mouse keeps them.
+                            </p>
                           </div>
                         )}
                         <AcidSlider
-                          label="Dots Per Inch (DPI)"
-                          value={dpi}
+                          label={stages ? `Stage ${activeStage} DPI` : 'Dots Per Inch (DPI)'}
+                          value={stages ? stageDpi : dpi}
                           min={100}
                           max={maxDpi}
                           step={50}
-                          onChange={changeDpi}
-                          displayValue={`${dpi.toLocaleString()} DPI`}
+                          onChange={stages ? editStage : changeDpi}
+                          displayValue={`${(stages ? stageDpi : dpi).toLocaleString()} DPI`}
                         />
+                        {stages && deviceState?.dpi && deviceState.dpi[0] !== stageDpi && (
+                          <p className="text-[10px] text-white/40 leading-relaxed">
+                            The mouse is at {deviceState.dpi[0].toLocaleString()} DPI right now, set apart from its stages.
+                            Picking a stage or moving the slider puts it back on stage {activeStage}.
+                          </p>
+                        )}
                       </div>
                     )}
 

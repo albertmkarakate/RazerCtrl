@@ -5,6 +5,8 @@ import logging
 from openrazer.client import DaemonNotFound, DeviceManager
 from openrazer.client import constants as razer_constants
 
+from .dpi import check_stages
+
 logger = logging.getLogger(__name__)
 
 # Polling rates to offer when the daemon can't tell us what a device supports.
@@ -289,7 +291,9 @@ class OpenRazerService:
         device.brightness = float(max(0, min(int(brightness), 100)))
         return True
 
-    def set_performance(self, serial, dpi_x, dpi_y, poll_rate, dpi_stage=None):
+    def set_performance(self, serial, dpi_x, dpi_y, poll_rate, dpi_stage=None, dpi_stages=None):
+        """Set any of: the DPI, the polling rate, the active DPI stage, and the stages
+        themselves ([[x, y], ...]; dpi_stage then picks the active one, else it stays)."""
         device = self._get_device(serial)
         if not device:
             raise LookupError("Device not found")
@@ -304,13 +308,17 @@ class OpenRazerService:
             dpi_y = max(100, min(dpi_y, max_dpi))
             device.dpi = (dpi_x, dpi_y)
 
-        if dpi_stage is not None:
+        if dpi_stage is not None or dpi_stages is not None:
             if not device.has("dpi_stages"):
                 raise ValueError(f"{device.name} does not support DPI stages")
-            _, stages = device.dpi_stages
+            active, stages = device.dpi_stages
+            if dpi_stages is not None:
+                stages = check_stages(dpi_stages, self._safe(lambda: device.max_dpi) or 30000)
+            if dpi_stage is None:
+                dpi_stage = min(active, len(stages))
             if not 1 <= dpi_stage <= len(stages):
                 raise ValueError(f"DPI stage must be between 1 and {len(stages)}")
-            device.dpi_stages = (dpi_stage, stages)
+            device.dpi_stages = (int(dpi_stage), stages)
             device.dpi = tuple(stages[dpi_stage - 1])
 
         if poll_rate is not None:

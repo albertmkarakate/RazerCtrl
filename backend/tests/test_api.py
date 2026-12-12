@@ -52,6 +52,43 @@ def test_current_lighting(client):
     assert cross_site.status_code == 403
 
 
+def test_editing_dpi_stages(client):
+    def state():
+        return client.get("/api/device/viper-mock-001").json()
+
+    def post(**body):
+        return client.post("/api/performance", json={"serial": "viper-mock-001", **body})
+
+    before = state()["dpi_stages"]
+    assert before["active"] == 2
+    try:
+        # Edited stages keep the active stage, and the mouse moves to its new DPI.
+        edited = [[400, 400], [1800, 1800], [3200, 3200]]
+        assert post(dpi_stages=edited).status_code == 200
+        assert state()["dpi_stages"] == {"active": 2, "stages": edited}
+        assert state()["dpi"] == [1800, 1800]
+        # Removing the active (last) stage moves to the new last one, unless one is chosen.
+        assert post(dpi_stages=edited[:1]).status_code == 200
+        assert state()["dpi_stages"]["active"] == 1
+        assert post(dpi_stages=edited, dpi_stage=3).status_code == 200
+        assert state()["dpi"] == [3200, 3200]
+
+        for bad in ([], [[800, 800]] * 6, [[50, 50]], [[800, 25000]], [[800]], [["a", "b"]]):
+            response = post(dpi_stages=bad)
+            assert response.status_code in (400, 422), bad
+        assert post(dpi_stages=edited, dpi_stage=4).json()["detail"] == (
+            "DPI stage must be between 1 and 3"
+        )
+        assert "between 100 and 20000" in post(dpi_stages=[[50, 50]]).json()["detail"]
+        assert state()["dpi_stages"] == {"active": 3, "stages": edited}  # unchanged
+        keyboard = client.post(
+            "/api/performance", json={"serial": "blackwidow-mock-001", "dpi_stages": edited}
+        )
+        assert keyboard.status_code == 400
+    finally:
+        post(dpi_stages=before["stages"], dpi_stage=before["active"])
+
+
 def test_profiles(client):
     body = {"name": "API test", "devices": {"viper-mock-001": {"lighting": True}}}
     assert client.post("/api/profiles", json=body).status_code == 200

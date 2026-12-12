@@ -120,13 +120,13 @@ export function lightingSummary(entry: ProfileDevice): string | null {
   return zones.length > 1 ? `${label}${where} · +${zones.length - 1} ${zones.length === 2 ? 'zone' : 'zones'}` : `${label}${where}`;
 }
 
-/** "1600 DPI · stage 2 · 1000 Hz" */
+/** "1600 DPI · stage 2 of 5 · 1000 Hz" */
 export function performanceSummary(entry: ProfileDevice): string | null {
   const p = entry.performance;
   if (!p) return null;
   const parts: string[] = [];
   if (p.dpi) parts.push(`${p.dpi[0] === p.dpi[1] ? p.dpi[0] : p.dpi.join('×')} DPI`);
-  if (p.dpi_stage) parts.push(`stage ${p.dpi_stage}`);
+  if (p.dpi_stage) parts.push(p.dpi_stages ? `stage ${p.dpi_stage} of ${p.dpi_stages.length}` : `stage ${p.dpi_stage}`);
   if (p.poll_rate) parts.push(`${p.poll_rate} Hz`);
   return parts.join(' · ') || null;
 }

@@ -59,7 +59,12 @@ def test_capture_saves_what_each_device_has(setup):
     viper, keyboard = profile["devices"]
     assert viper["lighting"]["matrix"]["colour_hex"] == "#44d62c"
     assert viper["brightness"] == 75
-    assert viper["performance"] == {"dpi": [1600, 1600], "dpi_stage": 2, "poll_rate": 1000}
+    assert viper["performance"] == {
+        "dpi": [1600, 1600],
+        "dpi_stage": 2,
+        "dpi_stages": [[800, 800], [1600, 1600], [3200, 3200], [6400, 6400], [12000, 12000]],
+        "poll_rate": 1000,
+    }
     assert viper["bindings"] == {"enabled": True, "bindings": {"BTN_SIDE": "key:KEY_F13"}}
     assert "performance" not in keyboard  # it has no DPI or polling rate
     assert store.get("Work")["devices"] == profile["devices"]
@@ -91,7 +96,7 @@ def test_apply_puts_settings_back(setup):
     manager.capture("Work", {"viper-mock-001": ALL, "blackwidow-mock-001": ALL})
     razer.set_lighting("viper-mock-001", "matrix", "spectrum", "#000000", 1, "left")
     razer.set_brightness("viper-mock-001", 10)
-    razer.set_performance("viper-mock-001", 400, 400, 125, dpi_stage=1)
+    razer.set_performance("viper-mock-001", 400, 400, 125, dpi_stage=1, dpi_stages=[[400, 400]])
     remaps.configs.clear()
 
     connected["devices"] = [d for d in razer.get_devices() if d["id"] == "viper-mock-001"]
@@ -103,6 +108,10 @@ def test_apply_puts_settings_back(setup):
     assert keyboard["status"] == "skipped"
     state = razer.get_device_state("viper-mock-001")
     assert state["dpi"] == [1600, 1600] and state["poll_rate"] == 1000 and state["brightness"] == 75
+    assert state["dpi_stages"] == {
+        "active": 2,
+        "stages": [[800, 800], [1600, 1600], [3200, 3200], [6400, 6400], [12000, 12000]],
+    }
     assert razer.get_lighting("viper-mock-001")["matrix"]["effect"] == "static"
     assert remaps.updates == [("1532:007c", True, {"BTN_SIDE": "key:KEY_F13"})]
     assert store.active()["name"] == "Work"

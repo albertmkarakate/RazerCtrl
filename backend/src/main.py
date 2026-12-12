@@ -106,6 +106,8 @@ class PerformanceRequest(BaseModel):
     dpi_y: Optional[int] = None
     poll_rate: Optional[int] = None
     dpi_stage: Optional[int] = None
+    # Edited stages, [[x, y], ...]; dpi_stage then picks the active one.
+    dpi_stages: Optional[List[List[int]]] = None
 
 
 class BrightnessRequest(BaseModel):
@@ -323,6 +325,7 @@ async def set_performance(request: PerformanceRequest):
         request.dpi_y,
         request.poll_rate,
         request.dpi_stage,
+        request.dpi_stages,
     )
 
 

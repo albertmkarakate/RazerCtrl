@@ -9,7 +9,7 @@ One file per profile in ~/.config/razerctrl/profiles/<name>.json:
 {"version": 1, "name", "saved": ISO time, "devices": [entry, ...]}, where an entry is
 {"id", "remap_id", "vid_pid", "name", "type", "notes": [...], and any of
  "lighting": {zone: {"effect", "colour_hex", "speed", "direction"}}, "brightness": 0-100,
- "performance": {"dpi": [x, y], "dpi_stage": n, "poll_rate": hz},
+ "performance": {"dpi": [x, y], "dpi_stage": n, "dpi_stages": [[x, y], ...], "poll_rate": hz},
  "bindings": {"enabled": bool, "bindings": {source: binding}}}.
 The last profile applied is kept in ~/.config/razerctrl/profile-state.json.
 """
@@ -214,6 +214,8 @@ class ProfileManager:
             stages = state.get("dpi_stages")
             if caps.get("has_dpi_stages") and stages and stages.get("active"):
                 performance["dpi_stage"] = int(stages["active"])
+                if stages.get("stages"):
+                    performance["dpi_stages"] = [[int(v) for v in s[:2]] for s in stages["stages"]]
             if caps.get("has_poll_rate") and state.get("poll_rate"):
                 performance["poll_rate"] = int(state["poll_rate"])
             if performance:
@@ -340,17 +342,19 @@ class ProfileManager:
         perf = entry.get("performance")
         if isinstance(perf, dict) and perf:
             ok = True
-            # The stage first: switching stage also sets the DPI, which the saved DPI then
+            # The stages first: switching stage also sets the DPI, which the saved DPI then
             # overrides if it was set apart from the stages.
-            if perf.get("dpi_stage"):
+            stages = perf.get("dpi_stages")
+            if perf.get("dpi_stage") or isinstance(stages, list):
                 ok &= attempt(
-                    "DPI stage",
+                    "DPI stages",
                     self.razer.set_performance,
                     serial,
                     None,
                     None,
                     None,
-                    int(perf["dpi_stage"]),
+                    int(perf["dpi_stage"]) if perf.get("dpi_stage") else None,
+                    stages if isinstance(stages, list) else None,
                 )
             dpi = perf.get("dpi")
             if isinstance(dpi, list) and len(dpi) == 2:

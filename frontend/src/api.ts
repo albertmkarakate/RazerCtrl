@@ -74,7 +74,7 @@ export interface ProfileDevice {
   type?: string | null;
   lighting?: Record<string, ProfileZone>;
   brightness?: number;
-  performance?: { dpi?: number[]; dpi_stage?: number; poll_rate?: number };
+  performance?: { dpi?: number[]; dpi_stage?: number; dpi_stages?: number[][]; poll_rate?: number };
   bindings?: { enabled: boolean; bindings: Record<string, string> };
   /** What couldn't be saved, and why. */
   notes?: string[];
@@ -334,6 +334,8 @@ export const api = {
     dpi_y?: number;
     poll_rate?: number;
     dpi_stage?: number;
+    /** Edited stages, [[x, y], ...]; dpi_stage picks the active one. */
+    dpi_stages?: [number, number][];
   }) => post('/performance', data),
 
 };
