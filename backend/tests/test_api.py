@@ -40,6 +40,18 @@ def test_the_app_itself_is_allowed(client):
     )
 
 
+def test_current_lighting(client):
+    viper = client.get("/api/lighting/viper-mock-001").json()
+    assert viper["matrix"]["effect"] == "static" and viper["matrix"]["colour_hex"] == "#44d62c"
+    assert client.get("/api/lighting/blackwidow-mock-001").json()["matrix"]["effect"] == "spectrum"
+    assert client.get("/api/lighting/nope").status_code == 404
+    assert client.get("/api/lighting/input:3554:fa08").status_code == 404
+    cross_site = client.get(
+        "/api/lighting/viper-mock-001", headers={"Origin": "https://evil.example"}
+    )
+    assert cross_site.status_code == 403
+
+
 def test_profiles(client):
     body = {"name": "API test", "devices": {"viper-mock-001": {"lighting": True}}}
     assert client.post("/api/profiles", json=body).status_code == 200

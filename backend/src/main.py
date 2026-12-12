@@ -248,6 +248,20 @@ async def get_device(serial: str):
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
+@app.get("/api/lighting/{serial}")
+def get_lighting(serial: str):
+    """What each lighting zone shows now: {zone: {effect, colour_hex, speed, direction}}, or
+    {zone: {unsupported: name}} for an effect the app can't set. (Runs in a thread.)"""
+    try:
+        lighting = None if serial.startswith("input:") else razer_service.get_lighting(serial)
+    except Exception as e:
+        logger.error(f"Error reading lighting of {serial}: {e}")
+        raise HTTPException(status_code=500, detail="Couldn't read the device's lighting")
+    if lighting is None:
+        raise HTTPException(status_code=404, detail="Device not found")
+    return lighting
+
+
 def _device_call(action: str, fn, *args):
     """Run a device write and translate service errors into HTTP errors."""
     try:

@@ -16,7 +16,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { api, type Device, type DeviceState } from '../api';
+import { api, type Device, type DeviceState, type ZoneLighting } from '../api';
 import {
   COLOR_EFFECTS,
   DIRECTION_EFFECTS,
@@ -192,6 +192,12 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
   // Only a change to the look is sent: opening Studio or picking a device or zone changes nothing.
   const unsent = useRef(false);
   const sendSeq = useRef(0);
+  // What the chosen device shows now, read from it. The editor takes that look when Studio opens
+  // and when a device or zone is picked, unless there are changes that haven't been sent.
+  const [current, setCurrent] = useState<{ id: string; zones: Record<string, ZoneLighting> } | null>(null);
+  const editSeq = useRef(0);
+  /** The device whose look the editor takes when its lighting arrives ('*': the first one). */
+  const adoptNext = useRef<string | null>('*');
   const brightnessTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
@@ -210,6 +216,12 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
   const zones = target?.capabilities.zones ?? [];
   const zone = zones.includes(targetZone) ? targetZone : zones[0] ?? 'matrix';
   const targetLabel = target ? (zone === 'matrix' ? target.name : `${target.name} (${ZONE_LABELS[zone] ?? zone})`) : '';
+  const zoneRef = useRef(zone);
+  zoneRef.current = zone;
+  const allRef = useRef(allDevices);
+  allRef.current = allDevices;
+  const targetIdRef = useRef(target?.id);
+  targetIdRef.current = target?.id;
 
   /** The devices an effect is sent to, and the zones on each (none: it can't show it). */
   const plan = (effect: string) =>
@@ -222,7 +234,38 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
 
   const change = (patch: Partial<Settings>) => {
     unsent.current = true;
+    editSeq.current += 1;
     setSettings((s) => ({ ...s, ...patch }));
+  };
+
+  /** Put a zone's current look in the editor. Changes that haven't been sent are kept unless `force`. */
+  const adopt = (look: ZoneLighting | undefined, force = false) => {
+    const effect = look?.effect;
+    if (!look || !effect || !EFFECT_LABELS[effect] || (unsent.current && !force)) return;
+    const patch: Partial<Settings> = { effect };
+    if (COLOR_EFFECTS.has(effect) && look.colour_hex && HEX.test(look.colour_hex)) patch.color = look.colour_hex.toLowerCase();
+    if (SPEED_EFFECTS.has(effect) && look.speed) patch.speed = Math.max(1, Math.min(3, Math.round(look.speed))) as Speed;
+    if (DIRECTION_EFFECTS.has(effect)) patch.direction = look.direction === 'left' ? 'left' : 'right';
+    unsent.current = false;
+    setSettings((s) => ({ ...s, ...patch }));
+  };
+
+  /** Read what a device shows now. With `take`, the editor takes the look too (see adopt). */
+  const loadCurrent = (id: string, take: boolean) => {
+    const seq = editSeq.current;
+    api
+      .getLighting(id)
+      .then((zones) => {
+        if (targetIdRef.current !== id) return; // another device was picked meanwhile
+        setCurrent({ id, zones });
+        const wanted = adoptNext.current === id || adoptNext.current === '*';
+        if (wanted) adoptNext.current = null;
+        // Nothing was changed while it was read, and the editor is for this device alone.
+        if ((take || wanted) && !allRef.current && seq === editSeq.current) adopt(zones[zoneRef.current]);
+      })
+      .catch(() => {
+        if (targetIdRef.current === id) setCurrent(null);
+      });
   };
   const addRecent = (color: string) =>
     setRecent((r) => [color, ...r.filter((c) => c.toLowerCase() !== color.toLowerCase())].slice(0, 8));
@@ -256,6 +299,8 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
       ),
     );
     if (seq !== sendSeq.current) return; // a newer change is on its way
+    const shown = targetIdRef.current;
+    if (shown && jobs.some((j) => j.device.id === shown)) loadCurrent(shown, false);
     const failed = results.flatMap((r, i) =>
       r.status === 'rejected' ? [`${jobs[i].device.name}: ${errorText(r.reason)}`] : [],
     );
@@ -290,6 +335,22 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
     if (COLOR_EFFECTS.has(settings.effect)) addRecent(settings.color);
     void send(settings);
   };
+
+  // The chosen device's current lighting: read when it's picked, and again when you come back to
+  // the window, since another app or a profile may have changed it.
+  useEffect(() => {
+    setCurrent(null);
+    if (target) loadCurrent(target.id, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target?.id]);
+  useEffect(() => {
+    const onFocus = () => {
+      if (targetIdRef.current) loadCurrent(targetIdRef.current, true);
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Battery, firmware and brightness of the chosen device.
   useEffect(() => {
@@ -355,6 +416,11 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
   const usesSpeed = SPEED_EFFECTS.has(effect);
   const usesDirection = DIRECTION_EFFECTS.has(effect);
   const supportedHere = reach(effect) > 0;
+  const shownLook = !allDevices && target && current?.id === target.id ? current.zones[zone] : undefined;
+  const lookDiffers =
+    !!shownLook?.effect &&
+    (shownLook.effect !== effect ||
+      (usesColor && (shownLook.colour_hex ?? '').toLowerCase() !== settings.color.toLowerCase()));
   const showBrightness = !allDevices && !!target?.capabilities.has_brightness && brightness !== null;
 
   const statusStyle = {
@@ -437,6 +503,9 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
                       onClick={() => {
                         setAllDevices(false);
                         setTargetId(d.id);
+                        const z = d.capabilities.zones.includes(targetZone) ? targetZone : (d.capabilities.zones[0] ?? 'matrix');
+                        if (current?.id === d.id) adopt(current.zones[z]);
+                        else adoptNext.current = d.id;
                       }}
                       className={`w-full rounded-xl border px-3 py-2 text-left transition ${
                         active
@@ -471,7 +540,10 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
                         <Choice
                           key={z}
                           active={zone === z}
-                          onClick={() => setTargetZone(z)}
+                          onClick={() => {
+                            setTargetZone(z);
+                            if (current && current.id === target?.id) adopt(current.zones[z]);
+                          }}
                         >
                           {ZONE_LABELS[z] ?? z}
                         </Choice>
@@ -791,6 +863,35 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
                       .join(' · ')}
                   </div>
                 </div>
+                {current?.id === target.id && Object.keys(current.zones).length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-3 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+                      <span>Showing now</span>
+                      {lookDiffers && (
+                        <button
+                          onClick={() => adopt(shownLook, true)}
+                          className="text-[11px] font-semibold normal-case tracking-normal text-emerald-300 hover:text-emerald-200"
+                        >
+                          Load into editor
+                        </button>
+                      )}
+                    </div>
+                    {(Object.entries(current.zones) as [string, ZoneLighting][]).map(([z, look]) => (
+                      <div key={z} className="flex items-center gap-2 text-xs">
+                        <Swatch effect={look.effect ?? 'none'} color={look.colour_hex ?? '#ffffff'} className="h-3.5 w-3.5" />
+                        <span className="min-w-0 truncate text-zinc-300">
+                          {look.effect ? (EFFECT_LABELS[look.effect] ?? look.effect) : `An effect Studio can't set (${look.unsupported})`}
+                          {look.effect && COLOR_EFFECTS.has(look.effect) && (
+                            <span className="text-zinc-500"> · {look.colour_hex}</span>
+                          )}
+                        </span>
+                        {Object.keys(current.zones).length > 1 && (
+                          <span className="ml-auto shrink-0 text-zinc-500">{ZONE_LABELS[z] ?? z}</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {deviceState?.battery != null && (
                   <div className="space-y-2">
                     <div className="flex justify-between text-[10px] font-bold uppercase tracking-widest text-zinc-500">

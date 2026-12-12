@@ -191,6 +191,15 @@ export interface SystemInfo {
   kernel: string;
 }
 
+/** A lighting zone's current look, or `unsupported`: an effect the app can't set (such as custom frames). */
+export interface ZoneLighting {
+  effect?: string;
+  colour_hex?: string;
+  speed?: number;
+  direction?: string;
+  unsupported?: string;
+}
+
 export interface DeviceState {
   serial: string;
   name: string;
@@ -297,6 +306,8 @@ export const api = {
     request<{ deleted: string }>(`/profiles/${encodeURIComponent(name)}`, { method: 'DELETE' }),
 
   getDeviceState: (serial: string) => request<DeviceState>(`/device/${encodeURIComponent(serial)}`),
+  /** What each lighting zone shows now, as the daemon last set it. */
+  getLighting: (serial: string) => request<Record<string, ZoneLighting>>(`/lighting/${encodeURIComponent(serial)}`),
 
   setLighting(data: {
     serial: string;
