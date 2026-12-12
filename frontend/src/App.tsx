@@ -30,10 +30,10 @@ import {
   Terminal,
   TriangleAlert,
 } from 'lucide-react';
-import { catalog, findCatalogEntry, formatButtonId, photoFor, svgFor } from './data/catalog';
+import { catalog, findCatalogEntry, formatButtonId } from './data/catalog';
 import { bindingGlyph, bindingLabel, hotspotLabel, isBound } from './data/bindings';
 import { DeviceViewport } from './components/DeviceViewport';
-import { DevicePhoto } from './components/DevicePhoto';
+import { DeviceArt } from './components/DeviceArt';
 import { BindingPicker } from './components/BindingPicker';
 import { MacrosPage } from './components/MacrosPage';
 import { StudioPage } from './components/StudioPage';
@@ -128,27 +128,6 @@ const SidebarItem = ({ icon: Icon, label, active, onClick, badge, alert }: any) 
 );
 
 // --- Views ---
-
-const DeviceArt = ({ name, catalogId, className = '' }: { name: string; catalogId?: string | null; className?: string }) => {
-  const entry = (catalogId && catalog.find((d) => d.id === catalogId)) || findCatalogEntry(name);
-  const photo = photoFor(entry?.id);
-  if (photo) return <DevicePhoto src={photo} alt={name} className={className} cutout={entry?.photoCutout} />;
-  const svg = svgFor(entry?.asset);
-  if (!svg) {
-    return (
-      <div className={`flex items-center justify-center text-acid/30 font-display font-black text-6xl ${className}`}>
-        {name.replace(/^Razer /, '')[0]}
-      </div>
-    );
-  }
-  return (
-    <div
-      className={`flex items-center justify-center [&>svg]:w-full [&>svg]:h-full ${className}`}
-      style={{ color: 'rgba(0, 255, 65, 0.35)' }}
-      dangerouslySetInnerHTML={{ __html: svg }}
-    />
-  );
-};
 
 const DashboardView = ({
   devices,

@@ -26,6 +26,8 @@ import {
   ZONE_LABELS,
   zoneEffects,
 } from '../data/lighting';
+import { DeviceArt } from './DeviceArt';
+import { DeviceLightingPreview } from './LightingPhoto';
 import { LightingPreview } from './LightingPreview';
 
 type Speed = 1 | 2 | 3;
@@ -354,8 +356,6 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
   const usesDirection = DIRECTION_EFFECTS.has(effect);
   const supportedHere = reach(effect) > 0;
   const showBrightness = !allDevices && !!target?.capabilities.has_brightness && brightness !== null;
-  // With All devices, preview one that can show the effect.
-  const previewDevice = allDevices ? plan(effect).find((x) => x.zones.length)?.device ?? target : target;
 
   const statusStyle = {
     ok: 'border-emerald-400/20 bg-emerald-400/5 text-emerald-300',
@@ -446,12 +446,19 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
                             : 'border-white/6 bg-white/[0.03] hover:bg-white/[0.05]'
                       }`}
                     >
-                      <div className={`truncate text-xs font-semibold ${active ? 'text-emerald-300' : 'text-zinc-200'}`}>{d.name}</div>
-                      <div className="mt-0.5 text-[10px] uppercase tracking-wider text-zinc-500">
-                        {d.type}
-                        {allDevices && !zonesFor(d, effect, null).length && (
-                          <span className="normal-case tracking-normal text-amber-300"> · can't show {effectLabel}</span>
-                        )}
+                      <div className="flex items-center gap-3">
+                        <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-black/40">
+                          <DeviceArt name={d.name} catalogId={d.catalog_id} thumb className="h-full w-full" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className={`truncate text-xs font-semibold ${active ? 'text-emerald-300' : 'text-zinc-200'}`}>{d.name}</div>
+                          <div className="mt-0.5 text-[10px] uppercase tracking-wider text-zinc-500">
+                            {d.type}
+                            {allDevices && !zonesFor(d, effect, null).length && (
+                              <span className="normal-case tracking-normal text-amber-300"> · can't show {effectLabel}</span>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     </button>
                   );
@@ -659,24 +666,44 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
           <Card
             title="Preview"
             right={
-              previewDevice && (
+              !allDevices &&
+              target && (
                 <span className="truncate text-[11px] text-zinc-500">
-                  {previewDevice.name}
-                  {!allDevices && zone !== 'matrix' ? ` · ${ZONE_LABELS[zone] ?? zone}` : ''}
+                  {target.name}
+                  {zone !== 'matrix' ? ` · ${ZONE_LABELS[zone] ?? zone}` : ''}
                 </span>
               )
             }
           >
-            <div className="rounded-2xl border border-white/5 bg-[radial-gradient(circle_at_center,_rgba(34,197,94,0.05),_transparent_70%)] px-4 py-8">
-              <LightingPreview
-                type={previewDevice?.type ?? 'keyboard'}
-                zone={allDevices ? null : zone}
-                settings={{ ...settings, brightness: allDevices ? 100 : brightness ?? 100 }}
-              />
+            <div className="rounded-2xl border border-white/5 bg-[#080808] bg-[radial-gradient(circle_at_center,_rgba(34,197,94,0.04),_transparent_70%)] px-4 py-6">
+              {allDevices ? (
+                <div className="flex flex-wrap items-end justify-center gap-x-8 gap-y-6">
+                  {plan(effect).map(({ device, zones: z }) => (
+                    <figure key={device.id} className="min-w-[150px] max-w-[260px] flex-1">
+                      <DeviceLightingPreview device={device} zones={z} settings={{ ...settings, brightness: 100 }} maxHeight={220} />
+                      <figcaption className="mt-2 truncate text-center text-[11px] text-zinc-400">
+                        {device.name}
+                        {!z.length && <span className="text-amber-300"> · can't show it</span>}
+                      </figcaption>
+                    </figure>
+                  ))}
+                </div>
+              ) : target ? (
+                <DeviceLightingPreview
+                  key={target.id}
+                  device={target}
+                  zones={plan(effect)[0]?.zones ?? []}
+                  settings={{ ...settings, brightness: brightness ?? 100 }}
+                />
+              ) : (
+                <LightingPreview type="keyboard" zone={null} settings={{ ...settings, brightness: 100 }} />
+              )}
             </div>
             <p className="mt-3 text-[11px] leading-relaxed text-zinc-500">
               {effect === 'reactive' || effect === 'ripple' ? 'Move the pointer over the preview to press keys. ' : ''}
-              A sketch of {effectLabel}: the real LEDs will look a little different.
+              {!allDevices && target && !supportedHere
+                ? `${targetLabel} can't show ${effectLabel}, so its lights are shown off.`
+                : `A preview of ${effectLabel}: the real LEDs will look a little different.`}
             </p>
           </Card>
         </div>

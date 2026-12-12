@@ -12,8 +12,8 @@ export interface PreviewSettings {
   brightness: number; // 0-100
 }
 
-type Cell = { x: number; y: number; w: number; h: number; r: number; zone: string };
-type Layout = { width: number; height: number; cells: Cell[]; body?: Path2D };
+export type Cell = { x: number; y: number; w: number; h: number; r: number; zone: string };
+export type Layout = { width: number; height: number; cells: Cell[]; body?: Path2D };
 
 const PITCH = 12;
 const KEY = 10;
@@ -96,10 +96,10 @@ const rand = (n: number) => {
   return x - Math.floor(x);
 };
 
-type Press = { cell: number; t0: number };
+export type Press = { cell: number; t0: number };
 
 /** Colour and strength (0-1) of one cell at time t (seconds). */
-function shade(
+export function shade(
   s: PreviewSettings,
   t: number,
   i: number,

@@ -47,6 +47,11 @@ export function findCatalogEntry(name: string): CatalogDevice | undefined {
     .sort((a, b) => b.name.length - a.name.length)[0];
 }
 
+/** The catalog entry for a connected device: its own catalog id, else a match on its name. */
+export function catalogEntryFor(device: { name: string; catalog_id?: string | null }): CatalogDevice | undefined {
+  return (device.catalog_id && catalog.find((d) => d.id === device.catalog_id)) || findCatalogEntry(device.name);
+}
+
 /** Names for controls whose id doesn't read well on its own (mostly controller buttons). */
 const BUTTON_NAMES: Record<string, string> = {
   'btn-a': 'A Button',
