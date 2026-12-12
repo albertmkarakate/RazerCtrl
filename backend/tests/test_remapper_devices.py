@@ -83,7 +83,7 @@ def fake_device(monkeypatch):
         )
         made.append(ui)
         time.sleep(0.2)  # let udev set the node up
-        monkeypatch.setattr(input_devices, "node_paths", lambda key: [ui.device.path])
+        monkeypatch.setattr(input_devices, "node_paths", lambda key, ids=(): [ui.device.path])
         return ui
 
     monkeypatch.setattr(remapper, "_release_wait", lambda devices: None)
@@ -207,6 +207,53 @@ def test_unplugging_ends_the_session(fake_device, session):
     s.join(3)
     assert not s.is_alive() and not s.active
     assert s.error == "Device disconnected"
+
+
+def test_bindings_follow_a_razer_mouse_from_cable_to_dongle(tmp_path, monkeypatch):
+    """A mouse bound over its cable keeps its bindings over its dongle, a different USB ID,
+    with nothing but the remapper running. The IDs are made up, so no real device matches."""
+    monkeypatch.setattr(remapper, "_release_wait", lambda devices: None)
+    model, cable, dongle = "razer:test-mouse", "1532:0ffe", "1532:0fff"
+    caps = {KEY: [e.BTN_LEFT, e.BTN_RIGHT, e.BTN_SIDE], e.EV_REL: [e.REL_X, e.REL_Y]}
+
+    def mouse(usb_id):
+        product = input_devices.parse_vid_pid(usb_id)[1]
+        ui = evdev.UInput(
+            caps,
+            name="RazerCtrl Test Mouse",
+            vendor=0x1532,
+            product=product,
+            phys="razerctrl-test/hw",
+        )
+        time.sleep(0.2)
+        return ui
+
+    manager = remapper.RemapManager(
+        path=tmp_path / "remaps.json", discover=lambda: [(model, dongle)]
+    )
+    wired = mouse(cable)
+    try:
+        manager.learn(model, cable)  # the app listed it
+        assert manager.update(model, True, {"BTN_SIDE": "key:KEY_MACRO1"})["active"]
+        out = reader(manager.sessions[model].nodes[0][1])
+        tap(wired, e.BTN_SIDE)
+        assert events(out) == [(KEY, e.KEY_MACRO1, 1), (KEY, e.KEY_MACRO1, 0)]
+    finally:
+        wired.close()
+    assert wait_for(lambda: not manager.sessions[model].is_alive(), 3)
+
+    wireless = mouse(dongle)
+    try:
+        manager.refresh()
+        state = manager.state(model)
+        assert state["active"] and state["error"] is None, state
+        assert manager.ids[model] == {cable, dongle}
+        out = reader(manager.sessions[model].nodes[0][1])
+        tap(wireless, e.BTN_SIDE)
+        assert events(out) == [(KEY, e.KEY_MACRO1, 1), (KEY, e.KEY_MACRO1, 0)]
+    finally:
+        manager.shutdown()
+        wireless.close()
 
 
 # ---- controllers -----------------------------------------------------------------------------

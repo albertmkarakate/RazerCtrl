@@ -35,7 +35,15 @@ except Exception as e:
 # Remapping changes what real keyboards and mice send, so it is off in forced mock mode.
 REMAP_ENABLED = not FORCE_MOCK and input_devices.available()
 macro_store = MacroStore()
-remap_manager = RemapManager(macros=macro_store)
+
+
+def _razer_connections():
+    """(remap key, USB ID) of each connected Razer device, so a remap follows its device to
+    another connection (a mouse from its cable to its dongle) while the app isn't open."""
+    return [(input_devices.razer_key(name), usb_id) for name, usb_id in razer_service.connections()]
+
+
+remap_manager = RemapManager(macros=macro_store, discover=_razer_connections)
 if REMAP_ENABLED:
     # A device whose bindings use an edited macro restarts with the new version.
     macro_store.listeners.append(remap_manager.refresh)
@@ -212,7 +220,10 @@ def _all_devices():
         except ValueError:
             ids = None
         dev["capabilities"]["has_remap"] = ids in present
-        dev["remap_id"] = dev.get("vid_pid")
+        # By model, so the bindings are the same over a cable, a dongle or Bluetooth.
+        dev["remap_id"] = input_devices.razer_key(dev.get("name")) or dev.get("vid_pid")
+        if REMAP_ENABLED and ids:
+            remap_manager.learn(dev["remap_id"], dev["vid_pid"])
     extra = _input_devices()
     for dev in extra:
         dev["capabilities"]["has_remap"] = REMAP_ENABLED

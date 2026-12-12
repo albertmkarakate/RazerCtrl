@@ -106,6 +106,14 @@ class OpenRazerService:
         self._require_daemon()
         return [self._describe(device) for device in self.manager.devices]
 
+    def connections(self):
+        """(name, "vvvv:pppp") of each connected device: a quick get_devices."""
+        self.refresh()
+        self._require_daemon()
+        return [
+            (device.name, f"{device._vid:04x}:{device._pid:04x}") for device in self.manager.devices
+        ]
+
     def _zone_effects(self, device):
         """Effects per lighting zone: the main LED matrix and extra zones such as a mouse's logo
         or scroll wheel, which often support fewer effects."""

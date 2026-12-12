@@ -1,6 +1,7 @@
 """Bindings, controls and saved remaps, without any device."""
 
 import json
+import threading
 
 import pytest
 
@@ -105,7 +106,7 @@ class Macros:
 
 
 def test_manager_saves_bindings_and_reports_what_it_cant_send(tmp_path, monkeypatch):
-    monkeypatch.setattr(input_devices, "node_paths", lambda key: [])
+    monkeypatch.setattr(input_devices, "node_paths", lambda key, ids=(): [])
     path = tmp_path / "remaps.json"
     manager = remapper.RemapManager(path=path, macros=Macros())
     state = manager.update(
@@ -142,3 +143,171 @@ def test_manager_rejects_bad_keys_and_ignores_broken_files(tmp_path):
     assert manager.state("1234:9999")["bindings"] == {}
     with pytest.raises(ValueError):
         manager.update("not a device", True, {})
+
+
+# ---- Razer devices: one remap per model, whichever way it is connected -------------------------
+
+BASILISK = "razer:basilisk-v3-pro"
+WIRED, DONGLE = "1532:00aa", "1532:00ab"
+
+
+@pytest.mark.parametrize(
+    "name, key",
+    [
+        ("Razer Basilisk V3 Pro (Wired)", BASILISK),
+        ("Razer Basilisk V3 Pro (Wireless)", BASILISK),
+        ("Razer Orochi V2 (Receiver)", "razer:orochi-v2"),
+        ("Razer Orochi V2 (Bluetooth)", "razer:orochi-v2"),
+        ("Razer Tartarus V2", "razer:tartarus-v2"),
+        ("Razer DeathAdder Essential (White Edition)", "razer:deathadder-essential-white-edition"),
+        ("", None),
+    ],
+)
+def test_razer_key(name, key):
+    assert input_devices.razer_key(name) == key
+
+
+def test_razer_keys_are_checked():
+    input_devices.check_key(BASILISK)
+    for bad in ("razer:", "razer:Basilisk V3", "razer:-x", "razer:" + "a" * 61):
+        with pytest.raises(ValueError):
+            input_devices.check_key(bad)
+
+
+def fake_groups(monkeypatch, *usb_ids):
+    """Pretend these USB IDs are connected, each with one event node named after it."""
+    groups = {
+        input_devices.parse_vid_pid(i): {"paths": [f"/dev/input/{i}"], "bustype": 3, "pad": False}
+        for i in usb_ids
+    }
+    monkeypatch.setattr(input_devices, "_groups", lambda: groups)
+
+
+def test_a_razer_model_covers_the_ids_it_was_seen_with(monkeypatch):
+    fake_groups(monkeypatch, WIRED, DONGLE, "1532:022b")
+    assert input_devices.node_paths(BASILISK, [DONGLE]) == [f"/dev/input/{DONGLE}"]
+    assert input_devices.node_paths(BASILISK, [WIRED, DONGLE]) == [
+        f"/dev/input/{WIRED}",
+        f"/dev/input/{DONGLE}",
+    ]
+    assert input_devices.node_paths(BASILISK) == []
+
+
+def test_learning_moves_a_remap_saved_under_the_usb_id(tmp_path, monkeypatch):
+    monkeypatch.setattr(input_devices, "node_paths", lambda key, ids=(): [])
+    path = tmp_path / "remaps.json"
+    old = {"enabled": True, "bindings": {"BTN_SIDE": "key:KEY_F13"}}
+    path.write_text(json.dumps({"version": 1, "devices": {WIRED: old}}))
+    manager = remapper.RemapManager(path=path)
+
+    assert manager.learn(BASILISK, WIRED)
+    assert not manager.learn(BASILISK, WIRED)  # nothing new
+    assert manager.learn(BASILISK, DONGLE.upper())
+    assert not manager.learn("1532:00aa", WIRED) and not manager.learn(BASILISK, "nope")
+    saved = json.loads(path.read_text())
+    assert saved["devices"] == {BASILISK: old}
+    assert saved["ids"] == {BASILISK: [WIRED, DONGLE]}
+
+    reloaded = remapper.RemapManager(path=path)
+    assert reloaded.ids == {BASILISK: {WIRED, DONGLE}}
+    assert reloaded.state(BASILISK)["bindings"] == old["bindings"]
+
+
+def test_learning_keeps_the_models_own_remap(tmp_path, monkeypatch):
+    monkeypatch.setattr(input_devices, "node_paths", lambda key, ids=(): [])
+    path = tmp_path / "remaps.json"
+    mine = {"enabled": True, "bindings": {"BTN_EXTRA": "key:KEY_F14"}}
+    old = {"enabled": True, "bindings": {"BTN_SIDE": "key:KEY_F13"}}
+    path.write_text(json.dumps({"version": 1, "devices": {BASILISK: mine, WIRED: old}}))
+    manager = remapper.RemapManager(path=path)
+    manager.learn(BASILISK, WIRED)
+    assert manager.configs == {BASILISK: mine}
+
+
+class FakeSession:
+    started = []
+
+    def __init__(self, key, bindings, macros, on_panic, ids=()):
+        self.key, self.ids, self.error, self.missing = key, set(ids), None, {}
+        self.bindings, self.macros, self.active = bindings, macros, True
+        self.ready = threading.Event()
+        self.ready.set()
+
+    def start(self):
+        FakeSession.started.append(self)
+
+    def is_alive(self):
+        return True
+
+    def stop(self, wait=True):
+        pass
+
+
+def test_a_remap_follows_its_device_to_another_connection(tmp_path, monkeypatch):
+    """Bound over the cable, then the mouse is used over its dongle with the app closed."""
+    monkeypatch.setattr(remapper, "Session", FakeSession)
+    FakeSession.started = []
+    asked = []
+
+    def discover():
+        asked.append(1)
+        return [(BASILISK, DONGLE), ("razer:tartarus-v2", "1532:022b")]
+
+    manager = remapper.RemapManager(path=tmp_path / "remaps.json", discover=discover)
+    fake_groups(monkeypatch, WIRED)
+    manager.learn(BASILISK, WIRED)
+    manager.update(BASILISK, True, {"BTN_SIDE": "key:KEY_F13"})
+    assert FakeSession.started[-1].ids == {WIRED}
+
+    manager.sessions.clear()  # unplugged: the session ended
+    fake_groups(monkeypatch, DONGLE)
+    manager._reconcile(BASILISK)
+    assert len(asked) == 1
+    assert FakeSession.started[-1].key == BASILISK and FakeSession.started[-1].ids == {
+        WIRED,
+        DONGLE,
+    }
+    assert manager.ids["razer:tartarus-v2"] == {"1532:022b"}
+
+    # Only asked again for a Razer device it hasn't seen, and not more often than every 5 s.
+    manager.sessions.clear()
+    fake_groups(monkeypatch)
+    manager._reconcile(BASILISK)
+    fake_groups(monkeypatch, "1532:0fff")
+    manager._reconcile(BASILISK)
+    assert len(asked) == 1
+    manager.discover_at = 0
+    manager._reconcile(BASILISK)
+    assert len(asked) == 2
+    manager.discover_at = 0
+    manager._reconcile(BASILISK)
+    assert len(asked) == 2  # OpenRazer didn't know it 5 s ago
+    assert manager.state(BASILISK)["error"] == "Device is not connected"
+
+    # It may have been plugged in just now, so it's asked about again soon, a few times, then
+    # once a minute (a Razer device OpenRazer doesn't handle).
+    waits = []
+    for _ in range(4):
+        misses, at = manager.unresolved["1532:0fff"]
+        waits.append(round(at - remapper.time.monotonic()))
+        manager.unresolved["1532:0fff"] = (misses, 0)
+        manager.discover_at = 0
+        manager._reconcile(BASILISK)
+    assert waits == [5, 5, 60, 60] and len(asked) == 6
+
+
+def test_old_usb_id_remap_moves_when_discovered(tmp_path, monkeypatch):
+    monkeypatch.setattr(remapper, "Session", FakeSession)
+    FakeSession.started = []
+    path = tmp_path / "remaps.json"
+    old = {"enabled": True, "bindings": {"BTN_SIDE": "key:KEY_F13"}}
+    path.write_text(json.dumps({"version": 1, "devices": {WIRED: old}}))
+    manager = remapper.RemapManager(path=path, discover=lambda: [(BASILISK, WIRED)])
+    fake_groups(monkeypatch)  # nothing connected yet
+    manager._reconcile(WIRED)
+    fake_groups(monkeypatch, WIRED)
+    manager.refresh()  # the old key still finds its device; nothing to discover
+    assert FakeSession.started[-1].key == WIRED
+    manager.learn(BASILISK, WIRED)  # the app lists the device
+    manager.refresh()
+    assert WIRED not in manager.sessions and manager.sessions[BASILISK].ids == {WIRED}

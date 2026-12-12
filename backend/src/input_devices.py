@@ -7,6 +7,7 @@ remapping.
 """
 
 import logging
+import re
 
 try:
     import evdev
@@ -24,6 +25,13 @@ VIRTUAL_PHYS = "razerctrl/remap"
 IGNORED_IDS = {(0x28DE, 0x11FF)}
 
 BUS_NAMES = {0x03: "USB", 0x05: "Bluetooth"}
+
+RAZER_VENDOR = 0x1532
+# OpenRazer names a device that connects more than one way after the connection, and each
+# way has its own USB ID: "Razer Basilisk V3 Pro (Wired)" is 1532:00aa, "(Wireless)" (its
+# dongle) 1532:00ab. Others say "(Receiver)" or "(Bluetooth)".
+CONNECTION_SUFFIX = re.compile(r"\s*\((?:wired|wireless|receiver|bluetooth)\)\s*$", re.I)
+RAZER_KEY = re.compile(r"^razer:[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 KNOWN_DEVICES = [
     {
@@ -121,24 +129,42 @@ def _known_matches(known, ids, pad):
     return ids[0] in known["vendors"] and pad == known.get("gamepad", False)
 
 
+def razer_key(name):
+    """The remap key of a Razer device: its model, the same over a cable, a dongle or
+    Bluetooth, so bindings follow the device ("Razer Basilisk V3 Pro (Wired)" ->
+    "razer:basilisk-v3-pro"). None for an empty name."""
+    base = CONNECTION_SUFFIX.sub("", name or "").strip()
+    base = re.sub(r"^razer\s+", "", base, flags=re.I)
+    slug = re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")[:60].strip("-")
+    return f"razer:{slug}" if slug else None
+
+
+def is_razer_key(key):
+    return bool(RAZER_KEY.match(key or "")) and len(key) <= 66
+
+
 def check_key(key):
-    """A remap key is a known device's catalog id (all its connections) or a plain
-    "vvvv:pppp" ID. ValueError if it is neither."""
-    if any(key == known["catalog"] for known in KNOWN_DEVICES):
+    """A remap key is a known device's catalog id (all its connections), a Razer model
+    (razer_key) or a plain "vvvv:pppp" ID. ValueError if it is none of these."""
+    if is_razer_key(key) or any(key == known["catalog"] for known in KNOWN_DEVICES):
         return
     parse_vid_pid(key)
 
 
-def node_paths(key):
-    """Event node paths of every interface of the device(s) behind a remap key."""
+def node_paths(key, ids=()):
+    """Event node paths of every interface of the device(s) behind a remap key. A Razer
+    model covers the USB IDs ("vvvv:pppp") it has been seen with, given as ids."""
     check_key(key)
     known = next((k for k in KNOWN_DEVICES if k["catalog"] == key), None)
+    model_ids = {parse_vid_pid(i) for i in ids} if is_razer_key(key) else None
     paths = []
-    for ids, group in _groups().items():
+    for found, group in _groups().items():
         if known is not None:
-            match = _known_matches(known, ids, group["pad"])
+            match = _known_matches(known, found, group["pad"])
+        elif model_ids is not None:
+            match = found in model_ids
         else:
-            match = ids == parse_vid_pid(key)
+            match = found == parse_vid_pid(key)
         if match:
             paths += group["paths"]
     return sorted(paths)

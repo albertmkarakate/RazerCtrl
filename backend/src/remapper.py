@@ -20,6 +20,10 @@ On a controller, key and mouse output goes to a separate virtual keyboard/mouse,
 virtual pad stays a plain gamepad that games recognise. Rumble passes through: effects a game
 uploads to the virtual pad are uploaded to the real one, and played, changed and erased there.
 
+Remaps are saved per device: a Razer device by its model (input_devices.razer_key), which
+covers every USB ID the model has been seen with, so its bindings follow it from its cable to
+its dongle; other devices by catalog id or USB ID.
+
 Safety: keys are only grabbed while none are held; Left Ctrl + Left Alt + Backspace on a
 remapped keyboard, or View + Menu + Xbox together on a remapped controller, switches all
 remapping off; if this process dies the kernel drops the grabs with it.
@@ -32,6 +36,7 @@ import json
 import logging
 import math
 import os
+import re
 import select
 import threading
 import time
@@ -50,6 +55,13 @@ MACRO_PREFIX = "macro:"
 MACRO_MIN_PASS_SECONDS = 0.02  # a repeating macro never loops faster than this
 SUPERVISE_SECONDS = 2.0
 RETRY_SECONDS = 10.0
+DISCOVER_SECONDS = 5.0
+# A Razer USB ID OpenRazer didn't name a few times running (one it doesn't handle, say) is
+# asked about only this often. The first misses retry sooner: OpenRazer can take a moment to
+# add a device after it is plugged in.
+UNRESOLVED_SECONDS = 60.0
+UNRESOLVED_AFTER = 3
+USB_ID = re.compile(r"^[0-9a-fA-F]{4}:[0-9a-fA-F]{4}$")
 RELEASE_WAIT_SECONDS = 3.0
 NOT_ON_DEVICE = "The device doesn't send this control"
 
@@ -284,9 +296,10 @@ def _release_wait(devices):
 class Session(threading.Thread):
     """Runs one device's remap until stopped, unplugged or panicked."""
 
-    def __init__(self, key, bindings, macros, on_panic):
+    def __init__(self, key, bindings, macros, on_panic, ids=()):
         super().__init__(name=f"remap-{key}", daemon=True)
         self.key = key
+        self.ids = tuple(ids)  # USB IDs of a Razer model (see input_devices.node_paths)
         self.bindings = dict(bindings)
         self.macros = macros  # the saved macros its bindings use, by id
         self.on_panic = on_panic
@@ -506,7 +519,7 @@ class Session(threading.Thread):
                 pass
 
     def _open(self):
-        paths = input_devices.node_paths(self.key)
+        paths = input_devices.node_paths(self.key, self.ids)
         if not paths:
             raise LookupError("Device is not connected")
         devs, caps = [], {}
@@ -911,14 +924,26 @@ class _Panic(Exception):
     pass
 
 
-class RemapManager:
-    """Keeps one Session per enabled device in step with the saved configuration."""
+def _is_usb_id(value):
+    return isinstance(value, str) and bool(USB_ID.match(value))
 
-    def __init__(self, path=CONFIG_PATH, macros=None):
+
+class RemapManager:
+    """Keeps one Session per enabled device in step with the saved configuration.
+
+    discover, if given, returns [(remap key, "vvvv:pppp")] for the connected Razer devices
+    (from OpenRazer). It is asked when a Razer device's remap can't find the device and a
+    Razer USB ID it hasn't seen is connected: the same mouse over its dongle, say.
+    """
+
+    def __init__(self, path=CONFIG_PATH, macros=None, discover=None):
         self.path = Path(path)
         self.macro_store = macros  # MacroStore
+        self.discover = discover
         self.lock = threading.RLock()
-        self.configs = self._load()
+        self.configs, self.ids = self._load()  # ids: Razer model key -> {"vvvv:pppp"}
+        self.unresolved = {}  # Razer USB ID discover didn't name -> (misses, ask again at)
+        self.discover_at = 0.0
         self.sessions = {}
         self.errors = {}
         self.retry_at = {}
@@ -932,21 +957,86 @@ class RemapManager:
         try:
             data = json.loads(self.path.read_text())
             devices = data.get("devices", {})
-            return {
+            configs = {
                 k: {"enabled": bool(v.get("enabled")), "bindings": dict(v.get("bindings", {}))}
                 for k, v in devices.items()
             }
         except FileNotFoundError:
-            return {}
+            return {}, {}
         except Exception as e:
             logger.warning("Ignoring unreadable %s: %s", self.path, e)
-            return {}
+            return {}, {}
+        ids = {}
+        for key, values in (data.get("ids") or {}).items():
+            if input_devices.is_razer_key(key) and isinstance(values, list):
+                ids[key] = {v.lower() for v in values if _is_usb_id(v)}
+        return configs, ids
 
     def _save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"version": 1, "devices": self.configs}, indent=2))
+        data = {
+            "version": 1,
+            "devices": self.configs,
+            "ids": {k: sorted(v) for k, v in sorted(self.ids.items()) if v},
+        }
+        tmp.write_text(json.dumps(data, indent=2))
         tmp.replace(self.path)
+
+    def learn(self, key, usb_id):
+        """Note that a Razer model is connected with this USB ID ("vvvv:pppp"), so its remap
+        covers that connection from now on. A remap saved under the USB ID, as older versions
+        did, moves to the model. Returns whether anything changed."""
+        if not input_devices.is_razer_key(key) or not _is_usb_id(usb_id):
+            return False
+        usb_id = usb_id.lower()
+        if usb_id in self.ids.get(key, ()) and usb_id not in self.configs:
+            return False  # nothing new: the usual case, without waiting for the lock
+        with self.lock:
+            self.ids.setdefault(key, set()).add(usb_id)
+            self.unresolved.pop(usb_id, None)
+            old = self.configs.pop(usb_id, None)
+            current = self.configs.get(key)
+            if old is not None and (
+                current is None or not (current["bindings"] or current["enabled"])
+            ):
+                self.configs[key] = old
+                self.retry_at.pop(key, None)
+            self._save()
+        return True
+
+    def _discover(self, key):
+        """Learn the USB IDs of the connected Razer devices when key's device can't be found
+        and a Razer device not seen before is connected. Returns whether anything changed."""
+        razer = input_devices.is_razer_key(key) or key.startswith(
+            f"{input_devices.RAZER_VENDOR:04x}:"
+        )
+        now = time.monotonic()
+        if self.discover is None or not razer or now < self.discover_at:
+            return False
+        waiting = {i for i, (_, at) in self.unresolved.items() if now < at}
+        seen = set().union(*self.ids.values()) | waiting
+        unseen = {
+            input_devices.vid_pid(*ids)
+            for ids in input_devices.present_ids()
+            if ids[0] == input_devices.RAZER_VENDOR
+        } - seen
+        if not unseen:
+            return False
+        self.discover_at = now + DISCOVER_SECONDS
+        try:
+            found = self.discover()
+        except Exception as e:
+            logger.info("Couldn't ask OpenRazer which devices are connected: %s", e)
+            return False
+        changed = False
+        for model, usb_id in found:
+            changed |= self.learn(model, usb_id)
+        for usb_id in unseen - set().union(*self.ids.values()):
+            misses = self.unresolved.get(usb_id, (0, 0))[0] + 1
+            wait = UNRESOLVED_SECONDS if misses >= UNRESOLVED_AFTER else DISCOVER_SECONDS
+            self.unresolved[usb_id] = (misses, now + wait)
+        return changed
 
     # ---- lifecycle ---------------------------------------------------------------------
 
@@ -970,7 +1060,7 @@ class RemapManager:
             try:
                 with self.lock:
                     macros = self._macros()
-                    for key in list(self.configs):
+                    for key in set(self.configs) | set(self.sessions):
                         self._reconcile(key, macros=macros)
             except Exception:
                 logger.exception("Remap supervisor error")
@@ -1014,11 +1104,16 @@ class RemapManager:
             return
         if not now and time.monotonic() < self.retry_at.get(key, 0):
             return
-        if not input_devices.node_paths(key):
-            self.errors[key] = "Device is not connected"
+        if not input_devices.node_paths(key, self.ids.get(key, ())) and not (
+            self._discover(key)
+            and key in self.configs  # else it moved to its model's key
+            and input_devices.node_paths(key, self.ids.get(key, ()))
+        ):
+            if key in self.configs:
+                self.errors[key] = "Device is not connected"
             return
         self.errors.pop(key, None)
-        session = Session(key, wanted, used, self._panic)
+        session = Session(key, wanted, used, self._panic, self.ids.get(key, ()))
         self.sessions[key] = session
         session.start()
         if now:
@@ -1031,7 +1126,7 @@ class RemapManager:
         """Restart the remaps whose macros changed, so edits take effect straight away."""
         with self.lock:
             macros = self._macros()
-            for key in list(self.configs):
+            for key in set(self.configs) | set(self.sessions):
                 self._reconcile(key, now=True, macros=macros)
 
     def _panic(self):

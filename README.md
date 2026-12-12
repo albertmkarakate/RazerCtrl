@@ -132,7 +132,9 @@ everything you didn't bind works as usual.
 
 - Works for connected Razer devices, the Redragon K587 PRO (Bluetooth or USB) and Xbox-style
   controllers (Xbox pads and the many pads that use the same driver, such as GameSir).
-- Saved in `~/.config/razerctrl/remaps.json` and restored when the backend starts.
+- Saved in `~/.config/razerctrl/remaps.json` and restored when the backend starts. Razer devices are
+  saved by model, so bindings made with a mouse on its cable still apply on its wireless dongle, and
+  the other way round.
 - **Left Ctrl + Left Alt + Backspace** on a remapped keyboard switches all remapping off; stopping the
   backend releases every device too.
 - Controls a device handles itself (DPI buttons, the K587's G-keys and Fn) are shown dashed and can't

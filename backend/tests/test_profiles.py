@@ -138,3 +138,16 @@ def test_store_ignores_broken_files_and_forgets_deleted_active(setup, tmp_path):
     store.set_active("Work")
     assert store.delete("Work") and store.active() is None
     assert not store.delete("Work")
+
+
+def test_a_profile_finds_a_mouse_on_its_other_connection():
+    """Saved over the cable, applied with the mouse on its dongle: another USB ID and serial,
+    the same model key."""
+    entry = {"id": "PM-WIRED", "remap_id": "razer:basilisk-v3-pro", "vid_pid": "1532:00aa"}
+    other = {"id": "tartarus", "remap_id": "razer:tartarus-v2", "vid_pid": "1532:022b"}
+    dongle = {"id": "PM-DONGLE", "remap_id": "razer:basilisk-v3-pro", "vid_pid": "1532:00ab"}
+    assert ProfileManager._match(entry, [other, dongle]) is dongle
+    # Saved by an older version, keyed by the cable's USB ID: found over the cable.
+    old = {"id": "PM-WIRED", "remap_id": "1532:00aa", "vid_pid": "1532:00aa"}
+    wired = dict(dongle, id="PM-2", vid_pid="1532:00aa")
+    assert ProfileManager._match(old, [other, wired]) is wired

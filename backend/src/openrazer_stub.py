@@ -102,6 +102,9 @@ class OpenRazerService:
     def get_devices(self):
         return self._mock_devices
 
+    def connections(self):
+        return [(d["name"], d["vid_pid"]) for d in self._mock_devices]
+
     def _find(self, serial):
         for dev in self._mock_devices:
             if dev["id"] == serial:
