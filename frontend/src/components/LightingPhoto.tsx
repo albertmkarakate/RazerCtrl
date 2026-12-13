@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type Key, type PointerEvent } from 'react';
+import type { ProfileLed } from '../api';
 import { catalogEntryFor, photoFor, type CatalogDevice } from '../data/catalog';
-import { LIGHT_MAPS, type Area, type LightMap } from '../data/lightMaps';
+import { LIGHT_MAPS, type Area, type Led, type LightMap } from '../data/lightMaps';
 import { featherStyle } from './DevicePhoto';
 import { LightingPreview, shade, type Cell, type Layout, type PreviewSettings, type Press } from './LightingPreview';
 
@@ -19,7 +20,16 @@ const PAD = 0.12;
 /** Lit pixels are the strongly coloured ones: their brightest and dimmest channels differ by more than this. */
 const LIT_FROM = 14;
 
-type Light = Cell & { mask: HTMLCanvasElement; left: number; top: number };
+/** A lit part of the render; `key` is the hotspot it grew from, if any. Its centre (`cx`, `cy`, in
+ * working px) is weighted by how brightly each of its pixels is lit, so a faint speck of glow
+ * doesn't pull it off the light. */
+type Light = Cell & { mask: HTMLCanvasElement; left: number; top: number; key?: string; cx: number; cy: number };
+
+/** An indicator light of the render (a profile light): its lit pixels, and which light it is. */
+type Badge = { mask: HTMLCanvasElement; left: number; top: number; led: ProfileLed; colour: string };
+
+/** Which of the device's profile lights are on. */
+export type Indicators = Partial<Record<ProfileLed, boolean>>;
 
 interface Scene {
   width: number;
@@ -27,6 +37,7 @@ interface Scene {
   /** The render with its lights off. */
   base: HTMLCanvasElement;
   lights: Light[];
+  indicators: Badge[];
   layout: Layout;
 }
 
@@ -74,6 +85,18 @@ function contentBox(img: HTMLImageElement): Area {
   return { x: pct(left), y: pct(top), w: pct(right - left), h: pct(bottom - top) };
 }
 
+/** Give each light its LED in the device's matrix, for per-key colours: a key's own LED, or the
+ * LED of its zone. (A zone with several LEDs, a strip, gets one light per LED as the scene is
+ * built.) */
+function assignLeds(lights: Light[], map: LightMap) {
+  const leds = map.leds ?? [];
+  for (const light of lights) {
+    if (light.led) continue;
+    const led = light.key ? leds.find((l) => l.key === light.key) : leds.find((l) => !l.key && l.zone === light.zone);
+    if (led) light.led = [led.row, led.col];
+  }
+}
+
 function buildScene(img: HTMLImageElement, entry: CatalogDevice, map: LightMap): Scene {
   const crop = contentBox(img);
   const sx = (crop.x / 100) * img.naturalWidth;
@@ -99,12 +122,12 @@ function buildScene(img: HTMLImageElement, entry: CatalogDevice, map: LightMap):
   const zoneAt = (x: number, y: number) => map.regions?.find((r) => inside(x, y, r))?.zone ?? fallbackZone;
 
   // Each light grows from a seed: a key's hotspot, or a point of a grid.
-  type Seed = { x: number; y: number; zone: string };
+  type Seed = { x: number; y: number; zone: string; key?: string; led?: [number, number] };
   let seeds: Seed[];
   if (map.keys) {
     seeds = entry.hotspots
       .filter((h) => map.keys!.includes(h.id))
-      .map((h) => ({ x: toX(h.x), y: toY(h.y), zone: zoneAt(h.x, h.y) }));
+      .map((h) => ({ x: toX(h.x), y: toY(h.y), zone: zoneAt(h.x, h.y), key: h.id }));
   } else {
     seeds = [];
     const n = 8;
@@ -116,9 +139,24 @@ function buildScene(img: HTMLImageElement, entry: CatalogDevice, map: LightMap):
     if (!seeds.some((s) => s.zone === r.zone)) seeds.push({ x: toX(r.x + r.w / 2), y: toY(r.y + r.h / 2), zone: r.zone });
   }
 
-  // Find the lit pixels, turn them off in the base, and give each to the nearest seed of its zone.
+  // Find the lit pixels, turn them off in the base, and give each to the nearest seed of its zone
+  // (or to its indicator).
   const lit = new Float32Array(width * height);
   const owner = new Int16Array(width * height).fill(-1);
+  const indicators = map.indicators ?? [];
+  const indicatorAt = (X: number, Y: number) => indicators.findIndex((d) => (X - d.x) ** 2 + (Y - d.y) ** 2 <= d.r ** 2);
+  const badge = new Int8Array(width * height).fill(-1);
+  // A zone with several LEDs of its own is a strip (a mouse's underglow): its pixels are kept
+  // aside here and cut into one light per LED below.
+  const stripLeds = new Map<string, Led[]>();
+  const stripOf = (zone: string) => {
+    if (!stripLeds.has(zone)) {
+      const zoneLeds = (map.leds ?? []).filter((l) => !l.key && l.zone === zone);
+      stripLeds.set(zone, zoneLeds.length > 1 ? zoneLeds : []);
+    }
+    return stripLeds.get(zone)!;
+  };
+  const stripPixels = new Map<string, number[]>();
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = y * width + x;
@@ -131,7 +169,8 @@ function buildScene(img: HTMLImageElement, entry: CatalogDevice, map: LightMap):
       if (spread <= 3) continue;
       const X = pctX(x);
       const Y = pctY(y);
-      if (map.exclude?.some((e) => inside(X, Y, e))) continue;
+      const indicator = indicatorAt(X, Y);
+      if (indicator < 0 && map.exclude?.some((e) => inside(X, Y, e))) continue;
       // Lights off: take the colour out, down to the faint spill around the LEDs, and dim the lit parts.
       const strength = clamp01((spread - LIT_FROM) / 150);
       const fade = clamp01((spread - 3) / 30);
@@ -141,7 +180,16 @@ function buildScene(img: HTMLImageElement, entry: CatalogDevice, map: LightMap):
       px[o + 2] = b + (grey - b) * fade;
       if (strength < 0.02) continue;
       lit[i] = strength * (px[o + 3] / 255);
+      if (indicator >= 0) {
+        badge[i] = indicator;
+        continue;
+      }
       const zone = zoneAt(X, Y);
+      if (stripOf(zone).length) {
+        if (!stripPixels.has(zone)) stripPixels.set(zone, []);
+        stripPixels.get(zone)!.push(i);
+        continue;
+      }
       let best = -1;
       let bestDistance = Infinity;
       seeds.forEach((s, n) => {
@@ -157,14 +205,40 @@ function buildScene(img: HTMLImageElement, entry: CatalogDevice, map: LightMap):
   }
   ctx.putImageData(image, 0, 0);
 
+  // Cut each strip into one light per LED, in equal shares of its light, in the order the strip
+  // runs around its centre (from where the map says it starts).
+  stripPixels.forEach((pixels, zone) => {
+    const zoneLeds = stripOf(zone);
+    const total = pixels.reduce((t, i) => t + lit[i], 0) || 1;
+    const cx = pixels.reduce((t, i) => t + (i % width) * lit[i], 0) / total;
+    const cy = pixels.reduce((t, i) => t + Math.floor(i / width) * lit[i], 0) / total;
+    const strip = map.strips?.[zone] ?? { from: 180, clockwise: true };
+    const along = (i: number) => {
+      const angle = (Math.atan2(Math.floor(i / width) - cy, (i % width) - cx) * 180) / Math.PI;
+      const d = strip.clockwise ? angle - strip.from : strip.from - angle;
+      return ((d % 360) + 360) % 360;
+    };
+    const first = seeds.length;
+    for (const l of zoneLeds) seeds.push({ x: cx, y: cy, zone, led: [l.row, l.col] });
+    let before = 0;
+    for (const [, i] of pixels.map((i) => [along(i), i] as const).sort((a, b) => a[0] - b[0])) {
+      owner[i] = first + Math.min(zoneLeds.length - 1, Math.floor(((before + lit[i] / 2) / total) * zoneLeds.length));
+      before += lit[i];
+    }
+  });
+
   const unit = UNITS / width;
   const lights: Light[] = [];
-  const boxes = seeds.map(() => ({ x0: Infinity, y0: Infinity, x1: -1, y1: -1 }));
+  const boxes = seeds.map(() => ({ x0: Infinity, y0: Infinity, x1: -1, y1: -1, weight: 0, sx: 0, sy: 0 }));
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const n = owner[y * width + x];
       if (n < 0) continue;
       const box = boxes[n];
+      const k = lit[y * width + x];
+      box.weight += k;
+      box.sx += x * k;
+      box.sy += y * k;
       box.x0 = Math.min(box.x0, x);
       box.y0 = Math.min(box.y0, y);
       box.x1 = Math.max(box.x1, x);
@@ -188,16 +262,23 @@ function buildScene(img: HTMLImageElement, entry: CatalogDevice, map: LightMap):
       }
     }
     mctx.putImageData(md, 0, 0);
+    const cx = box.sx / box.weight;
+    const cy = box.sy / box.weight;
     lights.push({
       mask,
       left: box.x0,
       top: box.y0,
-      x: box.x0 * unit,
-      y: box.y0 * unit,
+      cx,
+      cy,
+      // Effects place a light by the middle of its cell: make that its weighted centre.
+      x: (cx - w / 2) * unit,
+      y: (cy - h / 2) * unit,
       w: w * unit,
       h: h * unit,
       r: 0,
       zone: seeds[n].zone,
+      key: seeds[n].key,
+      led: seeds[n].led,
     });
   });
 
@@ -213,10 +294,59 @@ function buildScene(img: HTMLImageElement, entry: CatalogDevice, map: LightMap):
     mctx.fillRect(0, 0, mask.width, mask.height);
     const left = toX(spot.x) - radius;
     const top = toY(spot.y) - radius;
-    lights.push({ mask, left, top, x: left * unit, y: top * unit, w: mask.width * unit, h: mask.height * unit, r: 0, zone: spot.zone });
+    lights.push({
+      mask,
+      left,
+      top,
+      cx: left + radius,
+      cy: top + radius,
+      x: left * unit,
+      y: top * unit,
+      w: mask.width * unit,
+      h: mask.height * unit,
+      r: 0,
+      zone: spot.zone,
+    });
   }
+  assignLeds(lights, map);
 
-  return { width, height, base, lights, layout: { width: UNITS, height: height * unit, cells: lights } };
+  // Each indicator's lit pixels, within its circle.
+  const badges: Badge[] = [];
+  indicators.forEach((d, n) => {
+    const x0 = Math.max(0, Math.floor(toX(d.x - d.r)));
+    const x1 = Math.min(width - 1, Math.ceil(toX(d.x + d.r)));
+    const y0 = Math.max(0, Math.floor(toY(d.y - d.r)));
+    const y1 = Math.min(height - 1, Math.ceil(toY(d.y + d.r)));
+    if (x1 < x0 || y1 < y0) return;
+    const w = x1 - x0 + 1;
+    const h = y1 - y0 + 1;
+    const mask = canvasOf(w, h);
+    const mctx = context(mask);
+    const md = mctx.createImageData(w, h);
+    let any = false;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const i = y * width + x;
+        if (badge[i] !== n) continue;
+        any = true;
+        const o = ((y - y0) * w + (x - x0)) * 4;
+        md.data[o] = md.data[o + 1] = md.data[o + 2] = 255;
+        md.data[o + 3] = Math.round(lit[i] * 255);
+      }
+    }
+    if (!any) return;
+    mctx.putImageData(md, 0, 0);
+    badges.push({ mask, left: x0, top: y0, led: d.led, colour: d.colour });
+  });
+
+  return {
+    width,
+    height,
+    base,
+    lights,
+    indicators: badges,
+    layout: { width: UNITS, height: height * unit, cells: lights },
+  };
 }
 
 /** Whether a light in `zone` shows the effect, when it's sent to `zones` (null: all of them). */
@@ -229,9 +359,15 @@ interface PhotoProps {
   settings: PreviewSettings;
   maxHeight: number;
   onFail: () => void;
+  onPaint?: PaintHandler;
+  indicators?: Indicators;
 }
 
-function LightingPhoto({ src, entry, zones, settings, maxHeight, onFail }: PhotoProps) {
+/** A light's LED was clicked or dragged over while painting per-key colours; `pick` asks for
+ * its colour instead (Alt-click or right-click). */
+export type PaintHandler = (led: [number, number], pick: boolean) => void;
+
+function LightingPhoto({ src, entry, zones, settings, maxHeight, onFail, onPaint, indicators }: PhotoProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [scene, setScene] = useState<Scene | null>(null);
@@ -239,6 +375,8 @@ function LightingPhoto({ src, entry, zones, settings, maxHeight, onFail }: Photo
   settingsRef.current = settings;
   const zonesRef = useRef(zones);
   zonesRef.current = zones;
+  const indicatorsRef = useRef(indicators);
+  indicatorsRef.current = indicators;
   const presses = useRef<Press[]>([]);
   const lastPointer = useRef(-10);
   const epoch = useRef(performance.now());
@@ -271,7 +409,7 @@ function LightingPhoto({ src, entry, zones, settings, maxHeight, onFail }: Photo
     if (!ctx) return;
     const glow = canvasOf(scene.width, scene.height);
     const glowCtx = glow.getContext('2d')!;
-    const largest = scene.lights.reduce((m, l) => Math.max(m, l.mask.width, l.mask.height), 1);
+    const largest = [...scene.lights, ...scene.indicators].reduce((m, l) => Math.max(m, l.mask.width, l.mask.height), 1);
     const tint = canvasOf(largest, largest);
     const tintCtx = tint.getContext('2d')!;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -317,6 +455,20 @@ function LightingPhoto({ src, entry, zones, settings, maxHeight, onFail }: Photo
         glowCtx.globalCompositeOperation = 'lighter';
         glowCtx.drawImage(tint, 0, 0, w, h, light.left, light.top, w, h);
       });
+      // The profile lights the device has on, in their own colours, whatever the effect.
+      const on = indicatorsRef.current;
+      scene.indicators.forEach((badge) => {
+        if (!on?.[badge.led]) return;
+        const { width: w, height: h } = badge.mask;
+        tintCtx.globalCompositeOperation = 'copy';
+        tintCtx.drawImage(badge.mask, 0, 0);
+        tintCtx.globalCompositeOperation = 'source-in';
+        tintCtx.fillStyle = badge.colour;
+        tintCtx.fillRect(0, 0, w, h);
+        glowCtx.globalAlpha = 1;
+        glowCtx.globalCompositeOperation = 'lighter';
+        glowCtx.drawImage(tint, 0, 0, w, h, badge.left, badge.top, w, h);
+      });
       glowCtx.globalAlpha = 1;
       glowCtx.globalCompositeOperation = 'source-over';
 
@@ -357,24 +509,55 @@ function LightingPhoto({ src, entry, zones, settings, maxHeight, onFail }: Photo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene, maxHeight]);
 
-  useEffect(() => redraw.current?.(), [settings, zones]);
+  useEffect(() => redraw.current?.(), [settings, zones, indicators]);
 
-  const onPointer = (e: PointerEvent<HTMLCanvasElement>) => {
-    const s = settingsRef.current;
-    if (!scene || (s.effect !== 'reactive' && s.effect !== 'ripple')) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * scene.width;
-    const y = ((e.clientY - rect.top) / rect.height) * scene.height;
+  const painting = !!onPaint && settings.effect === 'custom';
+  // While painting: the last point painted, and the LED there.
+  const lastPaint = useRef<{ x: number; y: number; led: string } | null>(null);
+
+  /** The light nearest a point of the scene, or -1 when none is close. */
+  const nearest = (x: number, y: number, needLed: boolean) => {
     let best = -1;
-    let bestDistance = (scene.width * 0.06) ** 2;
-    scene.lights.forEach((l, i) => {
-      if (!reaches(zonesRef.current, l.zone)) return;
-      const d = (l.left + l.mask.width / 2 - x) ** 2 + (l.top + l.mask.height / 2 - y) ** 2;
+    let bestDistance = (scene!.width * 0.06) ** 2;
+    scene!.lights.forEach((l, i) => {
+      if (!reaches(zonesRef.current, l.zone) || (needLed && !l.led)) return;
+      const d = (l.cx - x) ** 2 + (l.cy - y) ** 2;
       if (d < bestDistance) {
         bestDistance = d;
         best = i;
       }
     });
+    return best;
+  };
+
+  const onPointer = (e: PointerEvent<HTMLCanvasElement>) => {
+    const s = settingsRef.current;
+    const paint = s.effect === 'custom' && onPaint;
+    if (!scene || (!paint && s.effect !== 'reactive' && s.effect !== 'ripple')) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * scene.width;
+    const y = ((e.clientY - rect.top) / rect.height) * scene.height;
+    if (paint) {
+      const down = e.type === 'pointerdown';
+      if (!down && (!(e.buttons & 1) || !lastPaint.current)) return; // only while pressed
+      const pick = e.altKey || e.button === 2;
+      // Every light along the way since the last event, so a quick drag skips none.
+      const from = down ? { x, y } : lastPaint.current!;
+      const steps = Math.max(1, Math.ceil(Math.hypot(x - from.x, y - from.y) / (scene.width * 0.01)));
+      let last = down ? null : lastPaint.current!.led;
+      for (let k = 1; k <= steps; k++) {
+        const best = nearest(from.x + ((x - from.x) * k) / steps, from.y + ((y - from.y) * k) / steps, true);
+        if (best < 0) continue;
+        const led = scene.lights[best].led!;
+        if (led.join(',') === last) continue;
+        last = led.join(',');
+        onPaint(led, pick);
+        if (pick) break;
+      }
+      lastPaint.current = pick ? null : { x, y, led: last ?? '' };
+      return;
+    }
+    const best = nearest(x, y, false);
     if (best < 0) return;
     const t = now();
     lastPointer.current = t;
@@ -387,7 +570,8 @@ function LightingPhoto({ src, entry, zones, settings, maxHeight, onFail }: Photo
         ref={canvas}
         onPointerMove={onPointer}
         onPointerDown={onPointer}
-        className="touch-none"
+        onContextMenu={painting ? (e) => e.preventDefault() : undefined}
+        className={`touch-none ${painting ? 'cursor-crosshair' : ''}`}
         style={entry.photoCutout ? undefined : featherStyle}
         role="img"
         aria-label={`${entry.name} lighting preview`}
@@ -403,10 +587,14 @@ interface Props {
   zones: string[] | null;
   settings: PreviewSettings;
   maxHeight?: number;
+  /** Paint per-key colours by clicking the render's lights (renders only). */
+  onPaint?: PaintHandler;
+  /** Which profile lights the device has on; unknown ones are drawn off. */
+  indicators?: Indicators;
 }
 
 /** The effect on the device's own render, or on a sketch of its shape when there's no render. */
-export function DeviceLightingPreview({ device, zones, settings, maxHeight = 260 }: Props) {
+export function DeviceLightingPreview({ device, zones, settings, maxHeight = 260, onPaint, indicators }: Props) {
   const entry = catalogEntryFor(device);
   const photo = photoFor(entry?.id);
   const [failed, setFailed] = useState<string | null>(null);
@@ -420,6 +608,8 @@ export function DeviceLightingPreview({ device, zones, settings, maxHeight = 260
         settings={shown}
         maxHeight={maxHeight}
         onFail={() => setFailed(photo)}
+        onPaint={onPaint}
+        indicators={indicators}
       />
     );
   }

@@ -11,9 +11,14 @@ export const EFFECT_LABELS: Record<string, string> = {
   starlight: 'Starlight',
   starlight_random: 'Starlight Random',
   ripple: 'Ripple',
+  // Studio's per-key colours (a frame), set one device at a time rather than as an effect.
+  custom: 'Per-key',
   none: 'Off',
 };
 export const EFFECT_ORDER = Object.keys(EFFECT_LABELS);
+
+/** Whether a device's LEDs can each take their own colour. */
+export const hasPerKey = (caps: Device['capabilities']) => !!caps.matrix && caps.matrix[0] > 0 && caps.matrix[1] > 0;
 
 /** Effects that use the chosen colour. */
 export const COLOR_EFFECTS = new Set(['static', 'breath', 'reactive', 'starlight', 'ripple']);

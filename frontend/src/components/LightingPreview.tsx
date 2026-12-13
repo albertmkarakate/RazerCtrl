@@ -10,9 +10,12 @@ export interface PreviewSettings {
   speed: number; // 1 short ... 3 long
   direction: 'left' | 'right';
   brightness: number; // 0-100
+  /** Per-key colours (effect "custom"): rows of "#rrggbb", one per LED of the device's matrix. */
+  frame?: string[][];
 }
 
-export type Cell = { x: number; y: number; w: number; h: number; r: number; zone: string };
+/** A light. `led` is its [row, column] in a per-key frame, when that's known. */
+export type Cell = { x: number; y: number; w: number; h: number; r: number; zone: string; led?: [number, number] };
 export type Layout = { width: number; height: number; cells: Cell[]; body?: Path2D };
 
 const PITCH = 12;
@@ -138,6 +141,17 @@ export function shade(
       let k = 0;
       for (const p of presses) if (p.cell === i) k = Math.max(k, 1 - (t - p.t0) / glow);
       return [...base, Math.max(0, k)];
+    }
+    case 'custom': {
+      const frame = s.frame;
+      const cols = frame?.[0]?.length ?? 0;
+      if (!frame || !cols) return [0, 0, 0, 0];
+      // A light whose LED isn't known takes the frame's colours in reading order.
+      const [row, col] = cell.led ?? [Math.floor(i / cols) % frame.length, i % cols];
+      const colour = frame[row]?.[col];
+      if (!colour) return [0, 0, 0, 0];
+      const rgb = hexToRgb(colour);
+      return [...rgb, Math.max(...rgb) > 0 ? 1 : 0];
     }
     case 'ripple': {
       let k = 0;

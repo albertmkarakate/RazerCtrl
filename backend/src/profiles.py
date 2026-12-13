@@ -8,7 +8,8 @@ paths as the device pages use.
 One file per profile in ~/.config/razerctrl/profiles/<name>.json:
 {"version": 1, "name", "saved": ISO time, "devices": [entry, ...]}, where an entry is
 {"id", "remap_id", "vid_pid", "name", "type", "notes": [...], and any of
- "lighting": {zone: {"effect", "colour_hex", "speed", "direction"}}, "brightness": 0-100,
+ "lighting": {zone: {"effect", "colour_hex", "speed", "direction"}}, or for per-key colours
+   {"matrix": {"effect": "custom", "frame": [[colour, ...], ...]}}, "brightness": 0-100,
  "performance": {"dpi": [x, y], "dpi_stage": n, "dpi_stages": [[x, y], ...], "poll_rate": hz},
  "bindings": {"enabled": bool, "bindings": {source: binding}}}.
 The last profile applied is kept in ~/.config/razerctrl/profile-state.json.
@@ -319,6 +320,9 @@ class ProfileManager:
             ok = 0
             for zone, s in lighting.items():
                 if not isinstance(s, dict):
+                    continue
+                if s.get("effect") == "custom":
+                    ok += attempt("Per-key colours", self.razer.set_frame, serial, s.get("frame"))
                     continue
                 ok += attempt(
                     ZONE_NAMES.get(zone, zone.title()),

@@ -117,6 +117,20 @@ def test_apply_puts_settings_back(setup):
     assert store.active()["name"] == "Work"
 
 
+def test_a_profile_keeps_per_key_colours(setup):
+    manager, store, razer, *_ = setup
+    frame = [["#ff0000"] * 6 for _ in range(4)]
+    razer.set_frame("tartarus-mock-001", frame)
+    manager.capture("Pad", {"tartarus-mock-001": {"lighting": True}})
+    saved = store.get("Pad")["devices"][0]["lighting"]
+    assert saved == {"matrix": {"effect": "custom", "frame": frame}}
+
+    razer.set_lighting("tartarus-mock-001", "matrix", "spectrum", "#000000", 2, "right")
+    report = manager.apply("Pad")
+    assert report["applied"] and report["results"][0]["done"] == ["lighting", "brightness"]
+    assert razer.get_lighting("tartarus-mock-001")["matrix"] == {"effect": "custom", "frame": frame}
+
+
 def test_apply_reports_problems(setup):
     manager, store, *_ = setup
     manager.capture("Work", {"viper-mock-001": {"lighting": True}})

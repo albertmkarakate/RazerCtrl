@@ -1,5 +1,6 @@
 import logging
 import os
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, HTTPException
@@ -49,11 +50,30 @@ if REMAP_ENABLED:
     macro_store.listeners.append(remap_manager.refresh)
 
 
+# How often to check that per-key colours are still showing (see frames.py).
+FRAME_CHECK_SECONDS = 5
+_stop_frames = threading.Event()
+
+
+def _keep_frames():
+    """Draw per-key colours again when the daemon has put the old effect back, after the
+    device was plugged in again or the daemon restarted."""
+    while not _stop_frames.wait(FRAME_CHECK_SECONDS):
+        try:
+            for serial in razer_service.restore_frames():
+                logger.info("Drew the per-key colours of %s again", serial)
+        except Exception as e:
+            logger.debug("Checking per-key colours failed: %s", e)
+
+
 @asynccontextmanager
 async def lifespan(_app):
     if REMAP_ENABLED:
         remap_manager.start()
+    if BACKEND_MODE == "openrazer":
+        threading.Thread(target=_keep_frames, name="frames", daemon=True).start()
     yield
+    _stop_frames.set()
     remap_manager.shutdown()
 
 
@@ -98,6 +118,11 @@ class LightingRequest(BaseModel):
     colour_hex: str = "#00ff41"
     speed: int = 2
     direction: str = "right"
+
+
+class FrameRequest(BaseModel):
+    # One "#rrggbb" colour per LED of the device's matrix: rows of columns.
+    frame: List[List[str]]
 
 
 class PerformanceRequest(BaseModel):
@@ -263,8 +288,9 @@ async def get_device(serial: str):
 
 @app.get("/api/lighting/{serial}")
 def get_lighting(serial: str):
-    """What each lighting zone shows now: {zone: {effect, colour_hex, speed, direction}}, or
-    {zone: {unsupported: name}} for an effect the app can't set. (Runs in a thread.)"""
+    """What each lighting zone shows now: {zone: {effect, colour_hex, speed, direction}},
+    {"matrix": {effect: "custom", frame}} for per-key colours, or {zone: {unsupported: name}}
+    for an effect the app can't set. (Runs in a thread.)"""
     try:
         lighting = None if serial.startswith("input:") else razer_service.get_lighting(serial)
     except Exception as e:
@@ -306,6 +332,12 @@ async def set_lighting(request: LightingRequest):
         request.speed,
         request.direction,
     )
+
+
+@app.put("/api/lighting/{serial}/frame")
+def set_frame(serial: str, request: FrameRequest):
+    """Give each LED its own colour (per-key lighting). (Runs in a thread.)"""
+    return _device_call("per-key lighting", razer_service.set_frame, serial, request.frame)
 
 
 @app.post("/api/brightness")

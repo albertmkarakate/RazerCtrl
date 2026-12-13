@@ -103,6 +103,7 @@ export function profileColours(profile: Profile): string[] {
   for (const entry of profile.devices) {
     for (const zone of Object.values(entry.lighting ?? {})) {
       if (zone.effect === 'none') colours.push('#1a1c21');
+      else if (zone.effect === 'custom' && zone.frame) colours.push(...zone.frame.flat().map((c) => c.toLowerCase()));
       else if (COLOR_EFFECTS.has(zone.effect)) colours.push(zone.colour_hex);
       else colours.push(...RAINBOW);
     }

@@ -1,4 +1,5 @@
 from .dpi import check_stages
+from .frames import check_frame
 
 
 class OpenRazerService:
@@ -25,6 +26,7 @@ class OpenRazerService:
                     "poll_rates": [125, 500, 1000],
                     "effects": ["static", "spectrum", "breath", "none"],
                     "zones": ["matrix"],
+                    "matrix": None,
                 },
             },
             {
@@ -54,6 +56,39 @@ class OpenRazerService:
                         "none",
                     ],
                     "zones": ["matrix"],
+                    "matrix": [6, 22],
+                },
+            },
+            {
+                "id": "tartarus-mock-001",
+                "name": "Razer Tartarus V2",
+                "type": "keypad",
+                "vid_pid": "1532:022b",
+                "firmware": "v1.00",
+                "capabilities": {
+                    "has_lighting": True,
+                    "has_dpi": False,
+                    "has_dpi_stages": False,
+                    "has_poll_rate": False,
+                    "has_matrix": True,
+                    "has_brightness": True,
+                    "has_battery": False,
+                    "max_dpi": None,
+                    "poll_rates": [],
+                    "effects": [
+                        "static",
+                        "spectrum",
+                        "wave",
+                        "breath",
+                        "breath_random",
+                        "reactive",
+                        "starlight",
+                        "starlight_random",
+                        "ripple",
+                        "none",
+                    ],
+                    "zones": ["matrix"],
+                    "matrix": [4, 6],
                 },
             },
         ]
@@ -76,6 +111,12 @@ class OpenRazerService:
                 },
             },
             "blackwidow-mock-001": {"battery": None, "charging": None, "brightness": 75},
+            "tartarus-mock-001": {
+                "battery": None,
+                "charging": None,
+                "brightness": 100,
+                "profile_leds": {"red": False, "green": False, "blue": True},
+            },
         }
         self._lighting = {
             "viper-mock-001": {
@@ -94,7 +135,17 @@ class OpenRazerService:
                     "direction": "right",
                 }
             },
+            "tartarus-mock-001": {
+                "matrix": {
+                    "effect": "static",
+                    "colour_hex": "#44d62c",
+                    "speed": 2,
+                    "direction": "right",
+                }
+            },
         }
+        # Per-key colours drawn on each device, while no effect has replaced them.
+        self._frames = {}
 
     def check_daemon(self):
         return True
@@ -132,7 +183,24 @@ class OpenRazerService:
             self._find(serial)
         except LookupError:
             return None
-        return {zone: dict(s) for zone, s in self._lighting[serial].items()}
+        lighting = {zone: dict(s) for zone, s in self._lighting[serial].items()}
+        if serial in self._frames:
+            lighting["matrix"] = {
+                "effect": "custom",
+                "frame": [list(r) for r in self._frames[serial]],
+            }
+        return lighting
+
+    def set_frame(self, serial, frame):
+        dev = self._find(serial)
+        size = dev["capabilities"].get("matrix")
+        if not size:
+            raise ValueError(f"{dev['name']} has no per-key lighting")
+        self._frames[serial] = check_frame(frame, *size)
+        return True
+
+    def restore_frames(self):
+        return []
 
     def set_lighting(self, serial, zone, effect, colour_hex, speed, direction):
         dev = self._find(serial)
@@ -144,6 +212,8 @@ class OpenRazerService:
             "speed": max(1, min(int(speed), 3)),
             "direction": "left" if direction in ("left", "up") else "right",
         }
+        if (zone or "matrix") == "matrix":
+            self._frames.pop(serial, None)
         return True
 
     def set_brightness(self, serial, brightness):

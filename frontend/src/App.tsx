@@ -41,7 +41,7 @@ import { StudioPage } from './components/StudioPage';
 import { ActiveProfileCard, ProfilesPage } from './components/ProfilesPage';
 import { AudioPage } from './components/AudioPage';
 import { SystemStatsCard } from './components/SystemStatsCard';
-import { COLOR_EFFECTS, EFFECT_LABELS, ZONE_LABELS, zoneEffects } from './data/lighting';
+import { COLOR_EFFECTS, EFFECT_LABELS, ZONE_LABELS, hasPerKey, zoneEffects } from './data/lighting';
 import { useMacros } from './data/macros';
 import { Glyph } from './components/Glyph';
 import type { Hotspot } from './components/types';
@@ -1068,7 +1068,12 @@ const DeviceView = ({
                       )}
                     </div>
 
-                    <div className="pt-8 border-t border-border">
+                    <div className="pt-8 border-t border-border space-y-3">
+                      {caps && hasPerKey(caps) && (
+                        <p className="text-[11px] text-white/40 leading-relaxed">
+                          Each key can have its own colour: pick Per-key in Chroma Studio.
+                        </p>
+                      )}
                       <button
                         onClick={onOpenStudio}
                         className="w-full py-4 rounded-lg bg-acid/10 border border-acid/30 text-acid text-[10px] font-bold uppercase tracking-widest hover:bg-acid/20 transition-all flex items-center justify-center gap-2"

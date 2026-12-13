@@ -1,11 +1,14 @@
 """Thin wrapper around the OpenRazer D-Bus client used by the FastAPI app."""
 
+import glob
 import logging
 
+import dbus
 from openrazer.client import DaemonNotFound, DeviceManager
 from openrazer.client import constants as razer_constants
 
 from .dpi import check_stages
+from .frames import FrameStore, check_frame, to_rgb
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +36,8 @@ EFFECT_ALIASES = {
 }
 
 # The daemon's name for a zone's current effect -> the app's effect name. Effects missing here
-# (dual-colour breathing, custom frames...) can't be set by the app, so profiles can't save them.
+# (dual-colour breathing...) can't be set by the app, so profiles can't save them. The daemon
+# doesn't report per-key colours at all: see frames.py.
 DAEMON_EFFECTS = {
     "static": "static",
     "spectrum": "spectrum",
@@ -59,8 +63,9 @@ MISC_ZONES = {
 
 
 class OpenRazerService:
-    def __init__(self):
+    def __init__(self, frames=None):
         self.manager = None
+        self.frames = frames if frames is not None else FrameStore()
         self._connect()
 
     # ---- daemon / device lookup -------------------------------------------------
@@ -156,6 +161,8 @@ class OpenRazerService:
                 "has_dpi_stages": device.has("dpi_stages"),
                 "has_poll_rate": has_poll,
                 "has_matrix": device.has("lighting_led_matrix"),
+                # [rows, columns] of LEDs that take per-key colours, or None.
+                "matrix": self._matrix_size(device),
                 "has_brightness": device.has("brightness"),
                 "has_battery": device.has("battery"),
                 "max_dpi": self._safe(lambda: device.max_dpi) if has_dpi else None,
@@ -165,6 +172,13 @@ class OpenRazerService:
                 "zone_effects": zone_effects,
             },
         }
+
+    def _matrix_size(self, device):
+        advanced = getattr(getattr(device, "fx", None), "advanced", None)
+        if advanced is None or not device.has("lighting_led_matrix"):
+            return None
+        size = self._safe(lambda: [int(advanced.rows), int(advanced.cols)])
+        return size if size and all(n > 0 for n in size) else None
 
     def _poll_rates(self, device):
         rates = self._safe(lambda: list(device.supported_poll_rates))
@@ -198,6 +212,12 @@ class OpenRazerService:
             state["poll_rate"] = self._safe(lambda: int(device.poll_rate))
         if device.has("brightness"):
             state["brightness"] = self._safe(lambda: round(float(device.brightness)))
+        if device.has("lighting_profile_led_red"):
+            # The single-colour lights that show a keypad's profile (the Tartarus's three).
+            state["profile_leds"] = {
+                colour: self._safe(lambda c=colour: bool(getattr(device, f"profile_led_{c}")))
+                for colour in ("red", "green", "blue")
+            }
 
         return state
 
@@ -229,7 +249,102 @@ class OpenRazerService:
                 "speed": max(1, min(speed, 3)),
                 "direction": "left" if wave_dir == razer_constants.WAVE_LEFT else "right",
             }
+        frame = self._showing_frame(device)
+        if frame is not None:
+            lighting["matrix"] = {"effect": "custom", "frame": frame}
         return lighting
+
+    # ---- per-key colours (see frames.py) -------------------------------------------
+
+    def _look(self, device):
+        """What the daemon reports for the main LEDs, as plain JSON values."""
+        fx = device.fx
+        return [
+            self._safe(lambda: str(fx.effect)),
+            list(self._safe(lambda: bytes(fx.colors)) or b""),
+            self._safe(lambda: int(fx.speed)),
+            self._safe(lambda: int(fx.wave_dir)),
+        ]
+
+    def _marker(self, device):
+        """What changes when the device is plugged in again (its HID device names) or the
+        daemon restarts (its D-Bus name)."""
+        try:
+            owner = str(dbus.SessionBus().get_name_owner("org.razer"))
+        except Exception:
+            owner = None
+        hid = sorted(
+            path.rsplit("/", 1)[-1]
+            for path in glob.glob(f"/sys/bus/hid/devices/*:{device._vid:04X}:{device._pid:04X}.*")
+        )
+        return {"daemon": owner, "hid": hid}
+
+    def _showing_frame(self, device):
+        if device.serial not in self.frames.serials():
+            return None
+        look = self._look(device)
+        if look[0] is None:
+            return None  # the daemon can't be read now: judge the frame another time
+        if self.frames.check(device.serial, look, self._marker(device)) != "showing":
+            return None
+        return self.frames.get(device.serial)["frame"]
+
+    def _known_device(self, serial):
+        """The device from the last listing, without listing them again."""
+        devices = self.manager.devices if self.manager is not None else []
+        return next((d for d in devices if d.serial == serial), None)
+
+    def _draw(self, device, frame):
+        advanced = device.fx.advanced
+        for row, colours in enumerate(frame):
+            for col, colour in enumerate(colours):
+                advanced.matrix[row, col] = to_rgb(colour)
+        advanced.draw()
+
+    def set_frame(self, serial, frame):
+        """Give each LED of the device's matrix its own colour (see frames.py)."""
+        device = self._get_device(serial)
+        if not device:
+            raise LookupError("Device not found")
+        size = self._matrix_size(device)
+        if not size:
+            raise ValueError(f"{device.name} has no per-key lighting")
+        frame = check_frame(frame, *size)
+        self._draw(device, frame)
+        self.frames.remember(serial, frame, self._look(device), self._marker(device))
+        return True
+
+    def restore_frames(self):
+        """Draw again each remembered frame the daemon replaced with the old effect when its
+        device was plugged in again or the daemon restarted. Returns the serials drawn."""
+        drawn = []
+        for serial in self.frames.serials():
+            entry = self.frames.get(serial)
+            device = self._known_device(serial) if entry else None
+            if device is None:
+                continue
+            marker = self._marker(device)
+            if marker["daemon"] and entry["marker"].get("daemon") != marker["daemon"]:
+                # A restarted daemon: the old connection's proxies no longer reach it.
+                self.refresh()
+                device = self._known_device(serial)
+                if device is None:
+                    continue
+            if not marker["hid"]:
+                continue  # unplugged: drawn again once it's back
+            look = self._look(device)
+            if look[0] is None:
+                continue  # the daemon can't be read now
+            if self.frames.check(serial, look, marker) != "lost":
+                continue
+            try:
+                self._draw(device, entry["frame"])
+            except Exception as e:
+                logger.warning("Couldn't draw %s's per-key colours again: %s", device.name, e)
+                continue
+            self.frames.moved_on(serial, marker)
+            drawn.append(serial)
+        return drawn
 
     # ---- writes -----------------------------------------------------------------
 
@@ -279,6 +394,8 @@ class OpenRazerService:
         else:  # none
             ok = target.none()
 
+        if ok is not False and zone in (None, "", "matrix", "all"):
+            self.frames.forget(serial)  # the effect replaces the per-key colours
         # Some fx methods return None on success.
         return ok is not False
 

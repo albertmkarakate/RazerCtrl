@@ -52,6 +52,36 @@ def test_current_lighting(client):
     assert cross_site.status_code == 403
 
 
+def test_the_profile_lights_are_listed(client):
+    state = client.get("/api/device/tartarus-mock-001").json()
+    assert state["profile_leds"] == {"red": False, "green": False, "blue": True}
+    assert "profile_leds" not in client.get("/api/device/viper-mock-001").json()
+
+
+def test_per_key_colours(client):
+    sizes = {d["id"]: d["capabilities"]["matrix"] for d in client.get("/api/devices").json()}
+    assert sizes["tartarus-mock-001"] == [4, 6] and sizes["viper-mock-001"] is None
+
+    frame = [["#FF0000"] + ["#44d62c"] * 5 for _ in range(4)]
+    url = "/api/lighting/tartarus-mock-001/frame"
+    assert client.put(url, json={"frame": frame}).status_code == 200
+    shown = client.get("/api/lighting/tartarus-mock-001").json()["matrix"]
+    assert shown == {"effect": "custom", "frame": [[c.lower() for c in row] for row in frame]}
+
+    too_small = client.put(url, json={"frame": frame[:3]})
+    assert too_small.status_code == 400 and "4 rows of 6 colours" in too_small.json()["detail"]
+    no_leds = client.put("/api/lighting/viper-mock-001/frame", json={"frame": [["#ffffff"]]})
+    assert no_leds.status_code == 400 and "no per-key lighting" in no_leds.json()["detail"]
+    assert client.put("/api/lighting/nope/frame", json={"frame": frame}).status_code == 404
+    cross_site = client.put(url, json={"frame": frame}, headers={"Origin": "https://evil.example"})
+    assert cross_site.status_code == 403
+
+    # An effect on the main LEDs replaces the per-key colours.
+    body = {"serial": "tartarus-mock-001", "effect": "spectrum"}
+    assert client.post("/api/lighting", json=body).status_code == 200
+    assert client.get("/api/lighting/tartarus-mock-001").json()["matrix"]["effect"] == "spectrum"
+
+
 def test_editing_dpi_stages(client):
     def state():
         return client.get("/api/device/viper-mock-001").json()

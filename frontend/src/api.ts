@@ -15,6 +15,8 @@ export interface DeviceCapabilities {
   zones: string[];
   /** Effects per zone ("matrix", "logo", "scroll"...); extra zones often support fewer. */
   zone_effects?: Record<string, string[]>;
+  /** [rows, columns] of LEDs that each take their own colour (per-key lighting), or null. */
+  matrix?: [number, number] | null;
   /** The backend can remap this device's keys and buttons. */
   has_remap?: boolean;
 }
@@ -63,6 +65,8 @@ export interface ProfileZone {
   colour_hex: string;
   speed: number;
   direction: 'left' | 'right';
+  /** Per-key colours (effect "custom"): rows of "#rrggbb", one per LED. */
+  frame?: string[][];
 }
 
 /** One device's settings in a profile; only the parts that were saved are present. */
@@ -197,6 +201,8 @@ export interface ZoneLighting {
   colour_hex?: string;
   speed?: number;
   direction?: string;
+  /** Per-key colours (effect "custom"): rows of "#rrggbb", one per LED. */
+  frame?: string[][];
   unsupported?: string;
 }
 
@@ -211,7 +217,12 @@ export interface DeviceState {
   dpi_stages?: { active: number; stages: [number, number][] };
   poll_rate?: number;
   brightness?: number;
+  /** Which of a keypad's single-colour profile lights are on (the Tartarus has a red, a green
+   *  and a blue one). */
+  profile_leds?: Partial<Record<ProfileLed, boolean>>;
 }
+
+export type ProfileLed = 'red' | 'green' | 'blue';
 
 export interface Health {
   status: string;
@@ -325,6 +336,14 @@ export const api = {
       ...data,
     });
   },
+
+  /** Give each LED its own colour: rows of "#rrggbb", the device's matrix size. */
+  setFrame: (serial: string, frame: string[][]) =>
+    request<{ status: string }>(`/lighting/${encodeURIComponent(serial)}/frame`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ frame }),
+    }),
 
   setBrightness: (data: { serial: string; brightness: number }) => post('/brightness', data),
 

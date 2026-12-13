@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type Key, type ReactNode } from 'react';
 import {
   Check,
+  Eraser,
+  Grid3x3,
   HeartPulse,
+  PaintBucket,
   Palette,
   Play,
   PowerOff,
@@ -17,6 +20,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { api, type Device, type DeviceState, type ZoneLighting } from '../api';
+import { catalogEntryFor } from '../data/catalog';
 import {
   COLOR_EFFECTS,
   DIRECTION_EFFECTS,
@@ -24,8 +28,10 @@ import {
   EFFECT_ORDER,
   SPEED_EFFECTS,
   ZONE_LABELS,
+  hasPerKey,
   zoneEffects,
 } from '../data/lighting';
+import { LIGHT_MAPS, type Led } from '../data/lightMaps';
 import { DeviceArt } from './DeviceArt';
 import { DeviceLightingPreview } from './LightingPhoto';
 import { LightingPreview } from './LightingPreview';
@@ -45,12 +51,48 @@ const EFFECT_ICONS: Record<string, LucideIcon> = {
   starlight: Sparkles,
   starlight_random: Sparkle,
   ripple: Radio,
+  custom: Grid3x3,
   none: PowerOff,
 };
 
 const SWATCHES = ['#ff2a2a', '#ff7a1a', '#ffd400', '#44d62c', '#00e5ff', '#2a7fff', '#7c3aed', '#ff2fd0', '#ffffff'];
 const SPEED_LABELS: Record<Speed, string> = { 1: 'Short', 2: 'Medium', 3: 'Long' };
 const HEX = /^#[0-9a-f]{6}$/i;
+const OFF = '#000000';
+
+/** Per-key colours: rows of "#rrggbb", one per LED of a device's matrix. */
+type Frame = string[][];
+const filled = ([rows, cols]: [number, number], colour: string): Frame =>
+  Array.from({ length: rows }, () => Array<string>(cols).fill(colour));
+const fits = (frame: unknown, [rows, cols]: [number, number]): frame is Frame =>
+  Array.isArray(frame) &&
+  frame.length === rows &&
+  frame.every((row) => Array.isArray(row) && row.length === cols && row.every((c) => typeof c === 'string' && HEX.test(c)));
+const sameFrame = (a?: Frame, b?: Frame) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
+/** The distinct colours of a frame, most used first. */
+function frameColours(frame: Frame): string[] {
+  const counts = new Map<string, number>();
+  frame.flat().forEach((c) => counts.set(c.toLowerCase(), (counts.get(c.toLowerCase()) ?? 0) + 1));
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+}
+/** Dark text on light colours, light text on dark ones. */
+const inkOn = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.8)';
+};
+
+/** Each cell of a device's LED matrix: its LED (named when the app knows the device), or null
+ * where the matrix has no LED. */
+function ledGrid(device: Device, [rows, cols]: [number, number]): (Led | null)[][] {
+  const known = LIGHT_MAPS[catalogEntryFor(device)?.id ?? '']?.leds;
+  return Array.from({ length: rows }, (_, row) =>
+    Array.from({ length: cols }, (_, col) =>
+      known
+        ? (known.find((l) => l.row === row && l.col === col) ?? null)
+        : { row, col, label: `${row + 1}·${col + 1}` },
+    ),
+  );
+}
 
 const preset = (id: string, name: string, s: Partial<Settings>): Preset => ({
   id,
@@ -83,6 +125,8 @@ type Saved = {
   liveSync: boolean;
   recent: string[];
   presets: Preset[];
+  /** Per-key colours being edited, by device. */
+  frames: Record<string, Frame>;
 };
 const DEFAULTS: Saved = {
   settings: { effect: 'static', color: '#44d62c', speed: 2, direction: 'right' },
@@ -92,6 +136,7 @@ const DEFAULTS: Saved = {
   liveSync: true,
   recent: [],
   presets: [],
+  frames: {},
 };
 function loadSaved(): Saved {
   try {
@@ -111,13 +156,36 @@ const listNames = (names: string[]) =>
  * show it, otherwise every zone that can. Empty when it can't show the effect at all. */
 function zonesFor(device: Device, effect: string, zone: string | null): string[] {
   const caps = device.capabilities;
+  // Per-key colours cover every LED, whatever zone they're in.
+  if (effect === 'custom') return hasPerKey(caps) ? ['matrix'] : [];
   if (zone) return zoneEffects(caps, zone).includes(effect) ? [zone] : [];
   if (caps.zones.includes('matrix') && zoneEffects(caps, 'matrix').includes(effect)) return ['matrix'];
   return caps.zones.filter((z) => zoneEffects(caps, z).includes(effect));
 }
 
 /** A small preview of what a preset or effect looks like. */
-function Swatch({ effect, color, className = 'h-6 w-6' }: { effect: string; color: string; className?: string }) {
+function Swatch({
+  effect,
+  color,
+  colors,
+  className = 'h-6 w-6',
+}: {
+  effect: string;
+  color: string;
+  /** Per-key colours, for effect "custom". */
+  colors?: string[];
+  className?: string;
+}) {
+  if (effect === 'custom') {
+    const c = colors?.length ? colors : [color];
+    return (
+      <span className={`grid shrink-0 grid-cols-2 overflow-hidden rounded-md border border-white/10 ${className}`}>
+        {[0, 1, 2, 3].map((i) => (
+          <span key={i} style={{ background: c[i % c.length] }} />
+        ))}
+      </span>
+    );
+  }
   const style =
     effect === 'none'
       ? { background: '#16181d' }
@@ -184,6 +252,7 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
   const [liveSync, setLiveSync] = useState(initial.liveSync);
   const [recent, setRecent] = useState<string[]>(initial.recent);
   const [userPresets, setUserPresets] = useState<Preset[]>(initial.presets);
+  const [frames, setFrames] = useState<Record<string, Frame>>(initial.frames ?? {});
   const [hexInput, setHexInput] = useState(initial.settings.color);
   const [presetName, setPresetName] = useState('');
   const [status, setStatus] = useState<Status>(null);
@@ -203,9 +272,9 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
   useEffect(() => {
     localStorage.setItem(
       STORE,
-      JSON.stringify({ settings, targetId, zone: targetZone, allDevices, liveSync, recent, presets: userPresets }),
+      JSON.stringify({ settings, targetId, zone: targetZone, allDevices, liveSync, recent, presets: userPresets, frames }),
     );
-  }, [settings, targetId, targetZone, allDevices, liveSync, recent, userPresets]);
+  }, [settings, targetId, targetZone, allDevices, liveSync, recent, userPresets, frames]);
   useEffect(() => setHexInput(settings.color), [settings.color]);
 
   const lightingDevices = useMemo(
@@ -214,7 +283,8 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
   );
   const target = lightingDevices.find((d) => d.id === targetId) ?? lightingDevices[0] ?? null;
   const zones = target?.capabilities.zones ?? [];
-  const zone = zones.includes(targetZone) ? targetZone : zones[0] ?? 'matrix';
+  // Per-key colours cover the whole device, so they ignore the zone picked for effects.
+  const zone = settings.effect === 'custom' ? 'matrix' : zones.includes(targetZone) ? targetZone : (zones[0] ?? 'matrix');
   const targetLabel = target ? (zone === 'matrix' ? target.name : `${target.name} (${ZONE_LABELS[zone] ?? zone})`) : '';
   const zoneRef = useRef(zone);
   zoneRef.current = zone;
@@ -226,7 +296,8 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
   /** The devices an effect is sent to, and the zones on each (none: it can't show it). */
   const plan = (effect: string) =>
     allDevices
-      ? lightingDevices.map((device) => ({ device, zones: zonesFor(device, effect, null) }))
+      ? // Per-key colours are drawn for one device at a time.
+        lightingDevices.map((device) => ({ device, zones: effect === 'custom' ? [] : zonesFor(device, effect, null) }))
       : target
         ? [{ device: target, zones: zonesFor(target, effect, zone) }]
         : [];
@@ -238,10 +309,71 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
     setSettings((s) => ({ ...s, ...patch }));
   };
 
+  const sizeOf = (d: Device | null) => (d && hasPerKey(d.capabilities) ? d.capabilities.matrix! : null);
+  /** A device's per-key colours in the editor: the ones being edited, else what it shows now. */
+  const frameFor = (d: Device | null): Frame | null => {
+    const size = sizeOf(d);
+    if (!d || !size) return null;
+    if (fits(frames[d.id], size)) return frames[d.id];
+    const look = current?.id === d.id ? current.zones.matrix : undefined;
+    if (look?.effect === 'custom' && fits(look.frame, size)) return look.frame;
+    const shown = look?.effect && COLOR_EFFECTS.has(look.effect) && look.colour_hex && HEX.test(look.colour_hex);
+    return filled(size, shown ? look!.colour_hex!.toLowerCase() : settings.color.toLowerCase());
+  };
+  const targetFrame = frameFor(target);
+  const editFrame = (next: (frame: Frame) => Frame) => {
+    if (!target || !targetFrame) return;
+    const { id } = target;
+    unsent.current = true;
+    editSeq.current += 1;
+    setFrames((fs) => ({ ...fs, [id]: next((fs[id] ?? targetFrame).map((row) => [...row])) }));
+  };
+  /** Paint an LED with the chosen colour, or (`pick`) take its colour. */
+  const paintLed = ([row, col]: [number, number], pick: boolean) => {
+    const colour = targetFrame?.[row]?.[col];
+    if (!colour) return;
+    if (pick) {
+      setSettings((st) => ({ ...st, color: colour }));
+      return;
+    }
+    const brush = settings.color.toLowerCase();
+    if (colour.toLowerCase() === brush) return;
+    editFrame((f) => {
+      f[row][col] = brush;
+      return f;
+    });
+  };
+  const fillFrame = (colour: string) => editFrame((f) => f.map((row) => row.map(() => colour.toLowerCase())));
+  // A drag across the key grid: where the pointer last was, and the key there.
+  const stroke = useRef<{ x: number; y: number; led: string } | null>(null);
+  /** Paint (or pick) the keys under the pointer, and every key along the way since the last
+   * event, so a quick drag skips none. */
+  const strokeTo = (x: number, y: number, pick: boolean) => {
+    const from = stroke.current ?? { x, y, led: '' };
+    const steps = Math.max(1, Math.ceil(Math.hypot(x - from.x, y - from.y) / 6));
+    let last = from.led;
+    for (let k = 1; k <= steps; k++) {
+      const at = document.elementFromPoint(from.x + ((x - from.x) * k) / steps, from.y + ((y - from.y) * k) / steps);
+      const id = at?.closest<HTMLElement>('[data-led]')?.dataset.led;
+      if (!id || id === last) continue;
+      last = id;
+      const [row, col] = id.split(',').map(Number);
+      paintLed([row, col], pick);
+      if (pick) break;
+    }
+    stroke.current = pick ? null : { x, y, led: last };
+  };
+
   /** Put a zone's current look in the editor. Changes that haven't been sent are kept unless `force`. */
-  const adopt = (look: ZoneLighting | undefined, force = false) => {
+  const adopt = (look: ZoneLighting | undefined, force = false, id = targetIdRef.current) => {
     const effect = look?.effect;
     if (!look || !effect || !EFFECT_LABELS[effect] || (unsent.current && !force)) return;
+    if (effect === 'custom') {
+      const size = sizeOf(lightingDevices.find((d) => d.id === id) ?? null);
+      if (!id || !size || !fits(look.frame, size)) return;
+      const frame = look.frame;
+      setFrames((fs) => ({ ...fs, [id]: frame }));
+    }
     const patch: Partial<Settings> = { effect };
     if (COLOR_EFFECTS.has(effect) && look.colour_hex && HEX.test(look.colour_hex)) patch.color = look.colour_hex.toLowerCase();
     if (SPEED_EFFECTS.has(effect) && look.speed) patch.speed = Math.max(1, Math.min(3, Math.round(look.speed))) as Speed;
@@ -272,6 +404,31 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
 
   const send = async (s: Settings) => {
     const seq = ++sendSeq.current;
+    if (s.effect === 'custom') {
+      const frame = allDevices ? null : frameFor(target);
+      if (!target || !frame) {
+        setStatus({
+          kind: 'info',
+          text: !lightingDevices.length
+            ? 'No device with lighting is connected.'
+            : allDevices
+              ? 'Per-key colours are set one device at a time: pick a device under Output.'
+              : `${target?.name ?? 'This device'} has no per-key lighting, so nothing was sent.`,
+        });
+        return;
+      }
+      const { id, name } = target;
+      setStatus({ kind: 'busy', text: 'Sending per-key colours…' });
+      try {
+        await api.setFrame(id, frame);
+        if (seq !== sendSeq.current) return;
+        if (targetIdRef.current === id) loadCurrent(id, false);
+        setStatus({ kind: 'ok', text: `${name} is showing your per-key colours.` });
+      } catch (e) {
+        if (seq === sendSeq.current) setStatus({ kind: 'error', text: `${name}: ${errorText(e)}` });
+      }
+      return;
+    }
     const label = EFFECT_LABELS[s.effect] ?? s.effect;
     const planned = plan(s.effect);
     const jobs = planned.flatMap(({ device, zones }) => zones.map((z) => ({ device, zone: z })));
@@ -320,6 +477,7 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
 
   // Live Sync: send shortly after each change (and any unsent ones when it's switched on).
   const settingsKey = JSON.stringify(settings);
+  const frameKey = settings.effect === 'custom' && target ? JSON.stringify(frames[target.id] ?? null) : '';
   useEffect(() => {
     if (!liveSync || !unsent.current) return;
     const timer = setTimeout(() => {
@@ -328,7 +486,15 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
     }, 250);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settingsKey, liveSync]);
+  }, [settingsKey, frameKey, liveSync]);
+
+  // Per-key colours start from what the device shows (or the chosen colour) the first time
+  // they're picked for it, and then keep the editor's changes.
+  useEffect(() => {
+    if (settings.effect !== 'custom' || !target || !targetFrame || frames[target.id] === targetFrame) return;
+    if (!fits(frames[target.id], sizeOf(target)!)) setFrames((fs) => ({ ...fs, [target.id]: targetFrame }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.effect, target?.id, frameKey]);
 
   const apply = () => {
     unsent.current = false;
@@ -345,7 +511,16 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
   }, [target?.id]);
   useEffect(() => {
     const onFocus = () => {
-      if (targetIdRef.current) loadCurrent(targetIdRef.current, true);
+      const id = targetIdRef.current;
+      if (!id) return;
+      loadCurrent(id, true);
+      // The profile lights change with the keypad's profile button.
+      api
+        .getDeviceState(id)
+        .then((state) => {
+          if (targetIdRef.current === id) setDeviceState(state);
+        })
+        .catch(() => {});
     };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
@@ -420,7 +595,16 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
   const lookDiffers =
     !!shownLook?.effect &&
     (shownLook.effect !== effect ||
-      (usesColor && (shownLook.colour_hex ?? '').toLowerCase() !== settings.color.toLowerCase()));
+      (usesColor && (shownLook.colour_hex ?? '').toLowerCase() !== settings.color.toLowerCase()) ||
+      (effect === 'custom' && !sameFrame(shownLook.frame, targetFrame ?? undefined)));
+  const perKey = effect === 'custom' && !allDevices && !!target && !!targetFrame;
+  const grid = perKey ? ledGrid(target!, sizeOf(target)!) : [];
+  const cantShow = (id: string) =>
+    id === 'custom'
+      ? allDevices
+        ? 'Per-key colours are set one device at a time: pick a device under Output.'
+        : `${target?.name ?? 'This device'} has no per-key lighting.`
+      : `${allDevices ? 'No connected device' : targetLabel} can’t show ${EFFECT_LABELS[id]}.`;
   const showBrightness = !allDevices && !!target?.capabilities.has_brightness && brightness !== null;
 
   const statusStyle = {
@@ -503,8 +687,13 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
                       onClick={() => {
                         setAllDevices(false);
                         setTargetId(d.id);
-                        const z = d.capabilities.zones.includes(targetZone) ? targetZone : (d.capabilities.zones[0] ?? 'matrix');
-                        if (current?.id === d.id) adopt(current.zones[z]);
+                        const z =
+                          effect === 'custom'
+                            ? 'matrix'
+                            : d.capabilities.zones.includes(targetZone)
+                              ? targetZone
+                              : (d.capabilities.zones[0] ?? 'matrix');
+                        if (current?.id === d.id) adopt(current.zones[z], false, d.id);
                         else adoptNext.current = d.id;
                       }}
                       className={`w-full rounded-xl border px-3 py-2 text-left transition ${
@@ -532,7 +721,7 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
                     </button>
                   );
                 })}
-                {!allDevices && zones.length > 1 && (
+                {!allDevices && zones.length > 1 && effect !== 'custom' && (
                   <div className="pt-2">
                     <div className="mb-2 text-[10px] font-bold uppercase tracking-widest text-zinc-500">Zone</div>
                     <div className="flex flex-wrap gap-2">
@@ -588,7 +777,7 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
           >
             {lightingDevices.length > 0 && !supportedHere && (
               <p className="mb-3 rounded-xl border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-xs text-amber-200">
-                {allDevices ? 'No connected device' : targetLabel} can’t show {effectLabel}. Pick another effect.
+                {cantShow(effect)} {effect === 'custom' && allDevices ? '' : 'Pick another effect.'}
               </p>
             )}
             <div className="grid grid-cols-2 gap-2 @lg:grid-cols-3 @3xl:grid-cols-5">
@@ -603,7 +792,7 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
                     onClick={() => change({ effect: id })}
                     disabled={!available}
                     aria-pressed={active}
-                    title={available ? undefined : `${allDevices ? 'No connected device' : targetLabel} can’t show ${EFFECT_LABELS[id]}`}
+                    title={available ? undefined : cantShow(id)}
                     className={`flex items-center gap-2 rounded-2xl border p-3 text-left transition ${
                       active && available
                         ? 'border-emerald-400/40 bg-emerald-400/10'
@@ -640,8 +829,8 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
           </Card>
 
           <div className="grid gap-5 @3xl:grid-cols-2">
-            <Card title="Colour">
-              {usesColor ? (
+            <Card title={effect === 'custom' ? 'Brush colour' : 'Colour'}>
+              {usesColor || effect === 'custom' ? (
                 <div className="space-y-4">
                   <div className="flex items-center gap-3">
                     <label className="relative h-12 w-12 shrink-0 cursor-pointer overflow-hidden rounded-2xl border border-white/10">
@@ -705,8 +894,33 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
               )}
             </Card>
 
-            <Card title={usesDirection ? 'Direction' : 'Speed'}>
-              {usesSpeed ? (
+            <Card title={usesDirection ? 'Direction' : effect === 'custom' ? 'Paint' : 'Speed'}>
+              {effect === 'custom' ? (
+                perKey ? (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        onClick={() => fillFrame(settings.color)}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-emerald-400/30 hover:bg-emerald-400/5"
+                      >
+                        <PaintBucket className="h-3.5 w-3.5" /> Fill all
+                      </button>
+                      <button
+                        onClick={() => fillFrame(OFF)}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-emerald-400/30 hover:bg-emerald-400/5"
+                      >
+                        <Eraser className="h-3.5 w-3.5" /> All off
+                      </button>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-zinc-500">
+                      Click or drag over the keys below or on the preview to paint them in the chosen colour. Alt-click or
+                      right-click a key to pick up its colour. Black turns a key off.
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-xs leading-relaxed text-zinc-500">{cantShow('custom')}</p>
+                )
+              ) : usesSpeed ? (
                 <>
                   <div className="grid grid-cols-3 gap-2">
                     {([1, 2, 3] as Speed[]).map((s) => (
@@ -734,6 +948,61 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
               )}
             </Card>
           </div>
+
+          {perKey && (
+            <Card
+              title="Keys"
+              hint={
+                LIGHT_MAPS[catalogEntryFor(target!)?.id ?? '']?.leds
+                  ? `Each of ${target!.name}'s LEDs, laid out as the device numbers them.`
+                  : `${target!.name}'s LEDs by row and column, as the device numbers them.`
+              }
+            >
+              <div className="overflow-x-auto pb-1 custom-scrollbar">
+                <div
+                  className="grid touch-none gap-1.5"
+                  style={{ gridTemplateColumns: `repeat(${grid[0]?.length ?? 1}, minmax(2.5rem, 1fr))` }}
+                  onContextMenu={(e) => e.preventDefault()}
+                  onPointerDown={(e) => {
+                    if (!(e.target as HTMLElement).closest('[data-led]')) return;
+                    e.preventDefault();
+                    stroke.current = null;
+                    strokeTo(e.clientX, e.clientY, e.altKey || e.button === 2);
+                  }}
+                  onPointerMove={(e) => {
+                    if (e.buttons & 1 && stroke.current && !e.altKey) strokeTo(e.clientX, e.clientY, false);
+                  }}
+                  onPointerUp={() => (stroke.current = null)}
+                  onPointerLeave={() => (stroke.current = null)}
+                >
+                  {grid.flatMap((row, r) =>
+                    row.map((led, c) => {
+                      if (!led) return <div key={`${r}-${c}`} aria-hidden />;
+                      const colour = targetFrame![r][c];
+                      return (
+                        <button
+                          key={`${r}-${c}`}
+                          data-led={`${r},${c}`}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              paintLed([r, c], e.altKey);
+                            }
+                          }}
+                          aria-label={`${/^\d+$/.test(led.label) ? `Key ${led.label}` : led.label}: ${colour}`}
+                          title={`${led.label} · ${colour}`}
+                          className="flex h-10 min-w-0 select-none items-center justify-center rounded-lg border border-white/10 text-[10px] font-bold transition hover:scale-105 hover:border-white/40"
+                          style={{ background: colour, color: inkOn(colour) }}
+                        >
+                          <span className="truncate px-1">{led.label}</span>
+                        </button>
+                      );
+                    }),
+                  )}
+                </div>
+              </div>
+            </Card>
+          )}
 
           <Card
             title="Preview"
@@ -765,7 +1034,9 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
                   key={target.id}
                   device={target}
                   zones={plan(effect)[0]?.zones ?? []}
-                  settings={{ ...settings, brightness: brightness ?? 100 }}
+                  settings={{ ...settings, brightness: brightness ?? 100, frame: targetFrame ?? undefined }}
+                  onPaint={perKey ? paintLed : undefined}
+                  indicators={deviceState?.profile_leds}
                 />
               ) : (
                 <LightingPreview type="keyboard" zone={null} settings={{ ...settings, brightness: 100 }} />
@@ -773,6 +1044,7 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
             </div>
             <p className="mt-3 text-[11px] leading-relaxed text-zinc-500">
               {effect === 'reactive' || effect === 'ripple' ? 'Move the pointer over the preview to press keys. ' : ''}
+              {perKey ? 'Click or drag over the lights to paint them. ' : ''}
               {!allDevices && target && !supportedHere
                 ? `${targetLabel} can't show ${effectLabel}, so its lights are shown off.`
                 : `A preview of ${effectLabel}: the real LEDs will look a little different.`}
@@ -833,7 +1105,8 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
               />
               <button
                 type="submit"
-                disabled={!presetName.trim()}
+                disabled={!presetName.trim() || effect === 'custom'}
+                title={effect === 'custom' ? 'Per-key colours are kept for each device, not as presets' : undefined}
                 className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/10 disabled:opacity-30"
               >
                 Save
@@ -878,9 +1151,18 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
                     </div>
                     {(Object.entries(current.zones) as [string, ZoneLighting][]).map(([z, look]) => (
                       <div key={z} className="flex items-center gap-2 text-xs">
-                        <Swatch effect={look.effect ?? 'none'} color={look.colour_hex ?? '#ffffff'} className="h-3.5 w-3.5" />
+                        <Swatch
+                          effect={look.effect ?? 'none'}
+                          color={look.colour_hex ?? '#ffffff'}
+                          colors={look.frame ? frameColours(look.frame) : undefined}
+                          className="h-3.5 w-3.5"
+                        />
                         <span className="min-w-0 truncate text-zinc-300">
-                          {look.effect ? (EFFECT_LABELS[look.effect] ?? look.effect) : `An effect Studio can't set (${look.unsupported})`}
+                          {look.effect === 'custom' && look.frame
+                            ? `Per-key colours · ${frameColours(look.frame).length} colour${frameColours(look.frame).length === 1 ? '' : 's'}`
+                            : look.effect
+                              ? (EFFECT_LABELS[look.effect] ?? look.effect)
+                              : `An effect Studio can't set (${look.unsupported})`}
                           {look.effect && COLOR_EFFECTS.has(look.effect) && (
                             <span className="text-zinc-500"> · {look.colour_hex}</span>
                           )}
@@ -908,7 +1190,10 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
                     Effects{zone !== 'matrix' ? ` · ${ZONE_LABELS[zone] ?? zone}` : ''}
                   </div>
                   <div className="text-xs leading-relaxed text-zinc-300">
-                    {zoneEffects(target.capabilities, zone)
+                    {[
+                      ...zoneEffects(target.capabilities, zone),
+                      ...(zone === 'matrix' && hasPerKey(target.capabilities) ? ['custom'] : []),
+                    ]
                       .map((e) => EFFECT_LABELS[e] ?? e)
                       .join(', ')}
                   </div>
