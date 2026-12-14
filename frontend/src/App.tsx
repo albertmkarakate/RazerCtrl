@@ -530,6 +530,13 @@ function useDeviceRemap(
   return { state, error, busy, codes, pushBindings, setEnabled };
 }
 
+/** A sleep timer in seconds as "5 min" or "1 min 30 s". */
+const formatSleep = (seconds: number) => {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return rest ? `${minutes} min ${rest} s` : `${minutes} min`;
+};
+
 /** Debounce a callback (always calls the latest version of fn). */
 function useDebounced<A extends unknown[]>(fn: (...args: A) => void, delay: number) {
   const fnRef = useRef(fn);
@@ -641,7 +648,8 @@ const DeviceView = ({
     ? (catalog.find((d) => d.id === live.catalog_id) ?? findCatalogEntry(live.name))
     : previews[Math.min(selectedIdx, Math.max(previews.length - 1, 0))];
   const caps = live?.capabilities;
-  const hasPerformance = !!caps && (caps.has_dpi || caps.has_poll_rate);
+  const hasPower = !!caps && (!!caps.has_idle_time || !!caps.has_low_battery_threshold);
+  const hasPerformance = !!caps && (caps.has_dpi || caps.has_poll_rate || hasPower);
   const pills = live
     ? connected.map((d) => ({ key: d.id, label: d.name }))
     : previews.map((d) => ({ key: d.id, label: d.name }));
@@ -653,6 +661,8 @@ const DeviceView = ({
   const [dpi, setDpi] = useState(1600);
   const [brightness, setBrightness] = useState(75);
   const [pollingRate, setPollingRate] = useState<number | null>(null);
+  const [idleTime, setIdleTime] = useState<number | null>(null);
+  const [lowBattery, setLowBattery] = useState<number | null>(null);
   const [effect, setEffect] = useState<string | null>(null);
   const [color, setColor] = useState('#00ff41');
   const [zone, setZone] = useState('matrix');
@@ -686,6 +696,8 @@ const DeviceView = ({
     setEffect(null);
     setZone('matrix');
     setPollingRate(null);
+    setIdleTime(null);
+    setLowBattery(null);
     if (!liveId) return;
     let cancelled = false;
     api
@@ -696,6 +708,8 @@ const DeviceView = ({
         if (state.dpi) setDpi(state.dpi[0]);
         if (state.poll_rate) setPollingRate(state.poll_rate);
         if (state.brightness != null) setBrightness(state.brightness);
+        if (state.idle_time != null) setIdleTime(state.idle_time);
+        if (state.low_battery_threshold != null) setLowBattery(state.low_battery_threshold);
       })
       .catch((e) => !cancelled && setLoadError(e instanceof Error ? e.message : String(e)));
     return () => {
@@ -801,6 +815,23 @@ const DeviceView = ({
   const changePollRate = (rate: number) => {
     setPollingRate(rate);
     if (live) run(`${rate} Hz polling`, () => api.setPerformance({ serial: live.id, poll_rate: rate }));
+  };
+
+  // --- Power ---
+  // Sent 300 ms after the slider stops, to the device it was moved for.
+  const commitIdleTime = useDebounced((serial: string, seconds: number) => {
+    run(`Sleep after ${formatSleep(seconds)}`, () => api.setPower({ serial, idle_time: seconds }));
+  }, 300);
+  const changeIdleTime = (seconds: number) => {
+    setIdleTime(seconds);
+    if (live) commitIdleTime(live.id, seconds);
+  };
+  const commitLowBattery = useDebounced((serial: string, percent: number) => {
+    run(`Low-battery warning at ${percent}%`, () => api.setPower({ serial, low_battery_threshold: percent }));
+  }, 300);
+  const changeLowBattery = (percent: number) => {
+    setLowBattery(percent);
+    if (live) commitLowBattery(live.id, percent);
   };
 
   // --- Lighting ---
@@ -962,7 +993,7 @@ const DeviceView = ({
                     )}
 
                     {caps?.has_poll_rate && (
-                      <div className="space-y-4 pt-8 border-t border-border">
+                      <div className={`space-y-4 ${caps.has_dpi ? 'pt-8 border-t border-border' : ''}`}>
                         <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Polling Rate</h3>
                         <div className="grid grid-cols-3 gap-2">
                           {caps.poll_rates.map((rate) => (
@@ -975,6 +1006,39 @@ const DeviceView = ({
                             </button>
                           ))}
                         </div>
+                      </div>
+                    )}
+
+                    {hasPower && (idleTime != null || lowBattery != null) && (
+                      <div
+                        className={`space-y-6 ${caps?.has_dpi || caps?.has_poll_rate ? 'pt-8 border-t border-border' : ''}`}
+                      >
+                        <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Power</h3>
+                        {caps?.has_idle_time && idleTime != null && (
+                          <AcidSlider
+                            label="Sleep after"
+                            value={idleTime}
+                            min={60}
+                            max={900}
+                            step={60}
+                            onChange={changeIdleTime}
+                            displayValue={formatSleep(idleTime)}
+                          />
+                        )}
+                        {caps?.has_low_battery_threshold && lowBattery != null && (
+                          <AcidSlider
+                            label="Low-battery warning at"
+                            value={lowBattery}
+                            min={5}
+                            max={25}
+                            onChange={changeLowBattery}
+                            displayValue={`${lowBattery}%`}
+                          />
+                        )}
+                        <p className="text-[10px] text-white/30 leading-relaxed">
+                          On battery, the {type.toLowerCase()} goes to sleep after this long without use, and wakes when
+                          you use it. It blinks to warn you when the battery drops to the warning level.
+                        </p>
                       </div>
                     )}
                   </>
@@ -1279,6 +1343,8 @@ const DeviceView = ({
                     ['DPI', deviceState?.dpi ? `${dpi.toLocaleString()}` : null],
                     ['Polling', pollingRate ? `${pollingRate} Hz` : null],
                     ['Brightness', caps?.has_brightness ? `${brightness}%` : null],
+                    ['Sleeps after', caps?.has_idle_time && idleTime != null ? formatSleep(idleTime) : null],
+                    ['Low battery', caps?.has_low_battery_threshold && lowBattery != null ? `${lowBattery}%` : null],
                   ]
                     .filter(([, v]) => v)
                     .map(([k, v]) => (

@@ -1,5 +1,6 @@
 from .dpi import check_stages
 from .frames import check_frame
+from .power import check_idle_time, check_low_battery
 
 
 class OpenRazerService:
@@ -22,6 +23,8 @@ class OpenRazerService:
                     "has_matrix": True,
                     "has_brightness": True,
                     "has_battery": True,
+                    "has_idle_time": True,
+                    "has_low_battery_threshold": True,
                     "max_dpi": 20000,
                     "poll_rates": [125, 500, 1000],
                     "effects": ["static", "spectrum", "breath", "none"],
@@ -43,6 +46,8 @@ class OpenRazerService:
                     "has_matrix": True,
                     "has_brightness": True,
                     "has_battery": False,
+                    "has_idle_time": False,
+                    "has_low_battery_threshold": False,
                     "max_dpi": None,
                     "poll_rates": [],
                     "effects": [
@@ -73,6 +78,8 @@ class OpenRazerService:
                     "has_matrix": True,
                     "has_brightness": True,
                     "has_battery": False,
+                    "has_idle_time": False,
+                    "has_low_battery_threshold": False,
                     "max_dpi": None,
                     "poll_rates": [],
                     "effects": [
@@ -96,6 +103,8 @@ class OpenRazerService:
             "viper-mock-001": {
                 "battery": 85,
                 "charging": False,
+                "idle_time": 300,
+                "low_battery_threshold": 10,
                 "dpi": [1600, 1600],
                 "poll_rate": 1000,
                 "brightness": 75,
@@ -214,6 +223,25 @@ class OpenRazerService:
         }
         if (zone or "matrix") == "matrix":
             self._frames.pop(serial, None)
+        return True
+
+    def set_power(self, serial, idle_time=None, low_battery_threshold=None):
+        device = self._find(serial)
+        caps = device["capabilities"]
+        if idle_time is None and low_battery_threshold is None:
+            raise ValueError("Nothing to change: give a sleep timer or a low-battery level")
+        if idle_time is not None:
+            if not caps.get("has_idle_time"):
+                raise ValueError(f"{device['name']} has no sleep timer")
+            idle_time = check_idle_time(idle_time)
+        if low_battery_threshold is not None:
+            if not caps.get("has_low_battery_threshold"):
+                raise ValueError(f"{device['name']} has no low-battery level")
+            low_battery_threshold = check_low_battery(low_battery_threshold)
+        if idle_time is not None:
+            self._state[serial]["idle_time"] = idle_time
+        if low_battery_threshold is not None:
+            self._state[serial]["low_battery_threshold"] = low_battery_threshold
         return True
 
     def set_brightness(self, serial, brightness):

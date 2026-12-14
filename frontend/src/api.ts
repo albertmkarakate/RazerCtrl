@@ -8,6 +8,9 @@ export interface DeviceCapabilities {
   has_matrix: boolean;
   has_brightness: boolean;
   has_battery: boolean;
+  /** A wireless device's sleep timer, and the battery level at which it blinks to warn it's low. */
+  has_idle_time?: boolean;
+  has_low_battery_threshold?: boolean;
   max_dpi: number | null;
   poll_rates: number[];
   /** Effects of the main LED matrix. */
@@ -217,6 +220,10 @@ export interface DeviceState {
   dpi_stages?: { active: number; stages: [number, number][] };
   poll_rate?: number;
   brightness?: number;
+  /** Seconds without use before a wireless device sleeps (60-900). */
+  idle_time?: number;
+  /** Battery percent at which it blinks to warn it's low (5-25). */
+  low_battery_threshold?: number;
   /** Which of a keypad's single-colour profile lights are on (the Tartarus has a red, a green
    *  and a blue one). */
   profile_leds?: Partial<Record<ProfileLed, boolean>>;
@@ -346,6 +353,9 @@ export const api = {
     }),
 
   setBrightness: (data: { serial: string; brightness: number }) => post('/brightness', data),
+
+  /** A wireless device's sleep timer (seconds) and low-battery level (percent); either can be left out. */
+  setPower: (data: { serial: string; idle_time?: number; low_battery_threshold?: number }) => post('/power', data),
 
   setPerformance: (data: {
     serial: string;

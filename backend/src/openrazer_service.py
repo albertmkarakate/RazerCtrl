@@ -9,6 +9,7 @@ from openrazer.client import constants as razer_constants
 
 from .dpi import check_stages
 from .frames import FrameStore, check_frame, to_rgb
+from .power import check_idle_time, check_low_battery
 
 logger = logging.getLogger(__name__)
 
@@ -165,6 +166,9 @@ class OpenRazerService:
                 "matrix": self._matrix_size(device),
                 "has_brightness": device.has("brightness"),
                 "has_battery": device.has("battery"),
+                # A wireless device's sleep timer and low-battery level, kept by the device.
+                "has_idle_time": device.has("set_idle_time"),
+                "has_low_battery_threshold": device.has("set_low_battery_threshold"),
                 "max_dpi": self._safe(lambda: device.max_dpi) if has_dpi else None,
                 "poll_rates": self._poll_rates(device) if has_poll else [],
                 "effects": effects,
@@ -212,6 +216,12 @@ class OpenRazerService:
             state["poll_rate"] = self._safe(lambda: int(device.poll_rate))
         if device.has("brightness"):
             state["brightness"] = self._safe(lambda: round(float(device.brightness)))
+        if device.has("get_idle_time"):
+            state["idle_time"] = self._safe(lambda: int(device.get_idle_time()))
+        if device.has("get_low_battery_threshold"):
+            state["low_battery_threshold"] = self._safe(
+                lambda: int(device.get_low_battery_threshold())
+            )
         if device.has("lighting_profile_led_red"):
             # The single-colour lights that show a keypad's profile (the Tartarus's three).
             state["profile_leds"] = {
@@ -406,6 +416,29 @@ class OpenRazerService:
         if not device.has("brightness"):
             raise ValueError(f"{device.name} does not support brightness control")
         device.brightness = float(max(0, min(int(brightness), 100)))
+        return True
+
+    def set_power(self, serial, idle_time=None, low_battery_threshold=None):
+        """Set a wireless device's sleep timer (seconds without use) and the battery percent at
+        which it blinks to warn it's low. The device keeps both. Both are checked before either
+        is sent."""
+        device = self._get_device(serial)
+        if not device:
+            raise LookupError("Device not found")
+        if idle_time is None and low_battery_threshold is None:
+            raise ValueError("Nothing to change: give a sleep timer or a low-battery level")
+        if idle_time is not None:
+            if not device.has("set_idle_time"):
+                raise ValueError(f"{device.name} has no sleep timer")
+            idle_time = check_idle_time(idle_time)
+        if low_battery_threshold is not None:
+            if not device.has("set_low_battery_threshold"):
+                raise ValueError(f"{device.name} has no low-battery level")
+            low_battery_threshold = check_low_battery(low_battery_threshold)
+        if idle_time is not None:
+            device.set_idle_time(idle_time)
+        if low_battery_threshold is not None:
+            device.set_low_battery_threshold(low_battery_threshold)
         return True
 
     def set_performance(self, serial, dpi_x, dpi_y, poll_rate, dpi_stage=None, dpi_stages=None):

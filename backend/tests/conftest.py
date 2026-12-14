@@ -8,5 +8,16 @@
 import os
 import tempfile
 
+import pytest
+
 os.environ["RAZERCTRL_MOCK"] = "1"
 os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp(prefix="razerctrl-tests-")
+
+
+@pytest.fixture
+def razer(tmp_path, monkeypatch):
+    """The OpenRazer service, loaded with stand-ins for OpenRazer and D-Bus, and the fake daemon
+    behind it: (service, daemon). Nothing reaches a real device."""
+    from backend.tests.fake_openrazer import load_service
+
+    yield from load_service(tmp_path, monkeypatch)

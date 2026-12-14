@@ -140,6 +140,14 @@ class BrightnessRequest(BaseModel):
     brightness: int
 
 
+class PowerRequest(BaseModel):
+    serial: str
+    # Seconds without use before a wireless device sleeps (60-900), and the battery percent at
+    # which it blinks to warn it's low (5-25). Either can be left out.
+    idle_time: Optional[int] = None
+    low_battery_threshold: Optional[int] = None
+
+
 class RemapUpdate(BaseModel):
     enabled: bool
     bindings: Dict[str, str]
@@ -344,6 +352,17 @@ def set_frame(serial: str, request: FrameRequest):
 async def set_brightness(request: BrightnessRequest):
     return _device_call(
         "brightness", razer_service.set_brightness, request.serial, request.brightness
+    )
+
+
+@app.post("/api/power")
+async def set_power(request: PowerRequest):
+    return _device_call(
+        "power",
+        razer_service.set_power,
+        request.serial,
+        request.idle_time,
+        request.low_battery_threshold,
     )
 
 
