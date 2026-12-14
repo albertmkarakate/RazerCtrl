@@ -31,11 +31,12 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { catalog, findCatalogEntry, formatButtonId } from './data/catalog';
-import { bindingGlyph, bindingLabel, hotspotLabel, isBound } from './data/bindings';
+import { bindingGlyph, bindingLabel, codeLabel, hotspotLabel, isBound, isStickCode } from './data/bindings';
 import { DeviceViewport } from './components/DeviceViewport';
 import { DeviceArt } from './components/DeviceArt';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BindingPicker } from './components/BindingPicker';
+import { DETECT_SECONDS, DetectControl } from './components/DetectControl';
 import { MacrosPage } from './components/MacrosPage';
 import { StudioPage } from './components/StudioPage';
 import { ActiveProfileCard, ProfilesPage } from './components/ProfilesPage';
@@ -448,8 +449,29 @@ function useDeviceBindings(deviceId: string | undefined) {
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
+ * The code each control's binding is keyed by on the backend: what it really sends when that was
+ * detected (a mapping stored on the device), else its usual code. Controls with neither stay local.
+ */
+function controlCodes(hotspots: Hotspot[] | undefined, sends: Record<string, string>): Record<string, string> {
+  const codes: Record<string, string> = {};
+  for (const h of hotspots ?? []) {
+    const code = sends[h.id] ?? h.code;
+    if (code) codes[h.id] = code;
+  }
+  return codes;
+}
+
+/** Bindings by hotspot id -> by code. Controls that send the same code share one; `prefer` wins. */
+function bindingsByCode(map: Record<string, string>, codes: Record<string, string>, prefer?: string) {
+  const out: Record<string, string> = {};
+  const ids = Object.keys(map).sort((a, b) => Number(a === prefer) - Number(b === prefer));
+  for (const id of ids) if (codes[id] && isBound(map[id])) out[codes[id]] = map[id];
+  return out;
+}
+
+/**
  * Keep a device's bindings in step with the backend remapper. Bindings are keyed by hotspot id
- * here and by the evdev code the control sends on the backend; controls without a code stay local.
+ * here and by the code the control sends on the backend; controls without a code stay local.
  */
 function useDeviceRemap(
   remapId: string | null,
@@ -460,21 +482,28 @@ function useDeviceRemap(
   const [state, setState] = useState<RemapState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const codes = useMemo<Record<string, string>>(
-    () => Object.fromEntries((hotspots ?? []).filter((h) => h.code).map((h) => [h.id, h.code as string])),
-    [hotspots],
-  );
-  const toCodes = (map: Record<string, string>) =>
-    Object.fromEntries(
-      Object.entries(map)
-        .filter(([id, b]) => codes[id] && isBound(b))
-        .map(([id, b]) => [codes[id], b]),
-    );
+  const [sends, setSends] = useState<Record<string, string>>({});
+  const codes = useMemo(() => controlCodes(hotspots, sends), [hotspots, sends]);
+
+  /** Show the backend's bindings: they replace this browser's copy for controls it knows. */
+  const adopt = (s: RemapState, keepEmpty: boolean) => {
+    const loaded = controlCodes(hotspots, s.sends ?? {});
+    if (keepEmpty && !Object.keys(s.bindings).length) return;
+    replaceBindings((map) => {
+      const next: Record<string, string> = Object.fromEntries(Object.entries(map).filter(([id]) => !loaded[id]));
+      for (const id of Object.keys(loaded)) {
+        const binding = s.bindings[loaded[id]];
+        if (binding) next[id] = binding;
+      }
+      return next;
+    });
+  };
 
   // Load the saved remap; when the backend has bindings they replace this browser's copy.
   useEffect(() => {
     setState(null);
     setError(null);
+    setSends({});
     if (!remapId) return;
     let cancelled = false;
     api
@@ -482,24 +511,15 @@ function useDeviceRemap(
       .then((s) => {
         if (cancelled) return;
         setState(s);
-        if (!Object.keys(s.bindings).length) return;
-        replaceBindings((map) => {
-          const next: Record<string, string> = Object.fromEntries(
-            Object.entries(map).filter(([id]) => !codes[id]),
-          );
-          for (const id of Object.keys(codes)) {
-            const binding = s.bindings[codes[id]];
-            if (binding) next[id] = binding;
-          }
-          return next;
-        });
+        setSends(s.sends ?? {});
+        adopt(s, true);
       })
       .catch((e) => !cancelled && setError(errorText(e)));
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remapId, codes]);
+  }, [remapId, hotspots]);
 
   // While Customize is open, follow changes made elsewhere (panic combo, unplugging).
   useEffect(() => {
@@ -510,24 +530,52 @@ function useDeviceRemap(
     return () => clearInterval(t);
   }, [remapId, poll]);
 
-  const save = (enabled: boolean, map: Record<string, string>) => {
-    if (!remapId) return Promise.resolve();
+  const save = (enabled: boolean, map: Record<string, string>, nextSends = sends, prefer?: string) => {
+    if (!remapId) return Promise.resolve(null);
     return api
-      .putRemap(remapId, { enabled, bindings: toCodes(map) })
+      .putRemap(remapId, {
+        enabled,
+        bindings: bindingsByCode(map, controlCodes(hotspots, nextSends), prefer),
+        sends: nextSends,
+      })
       .then((s) => {
         setState(s);
+        setSends(s.sends ?? {});
         setError(null);
+        return s;
       })
-      .catch((e) => setError(errorText(e)));
+      .catch((e) => {
+        setError(errorText(e));
+        throw e;
+      });
   };
   const pushBindings = useDebounced((map: Record<string, string>) => {
-    if (state) save(state.enabled, map);
+    if (state) save(state.enabled, map).catch(() => {});
   }, 350);
   const setEnabled = (enabled: boolean, map: Record<string, string>) => {
     setBusy(true);
-    save(enabled, map).finally(() => setBusy(false));
+    save(enabled, map)
+      .catch(() => {})
+      .finally(() => setBusy(false));
   };
-  return { state, error, busy, codes, pushBindings, setEnabled };
+  /**
+   * Save what a control really sends (null: its usual code again). Its binding moves to that
+   * code; a control that now sends the same code as another shares that one's binding.
+   */
+  const setSent = (id: string, code: string | null, map: Record<string, string>) => {
+    if (!state) return Promise.resolve();
+    const next = { ...sends };
+    const usual = hotspots?.find((h) => h.id === id)?.code;
+    if (!code || code === usual) delete next[id];
+    else next[id] = code;
+    return save(state.enabled, map, next, id).then((s) => {
+      if (s) adopt(s, false);
+    });
+  };
+  /** Controls that send the same code as `id` (itself included): they share one binding. */
+  const sharing = (id: string) =>
+    codes[id] ? Object.keys(codes).filter((other) => codes[other] === codes[id]) : [id];
+  return { state, error, busy, codes, sends, pushBindings, setEnabled, setSent, sharing };
 }
 
 /** A sleep timer in seconds as "5 min" or "1 min 30 s". */
@@ -679,19 +727,42 @@ const DeviceView = ({
   const remap = useDeviceRemap(remapId, catalogEntry?.hotspots, replaceBindings, activeSubTab === 'Customize');
   const changeBinding = (id: string, binding: string) => {
     const next = { ...remaps };
-    if (isBound(binding)) next[id] = binding;
-    else delete next[id];
-    setBinding(id, binding);
+    // Controls that send the same code can't be told apart: they share the binding.
+    for (const same of remap.sharing(id)) {
+      if (isBound(binding)) next[same] = binding;
+      else delete next[same];
+      setBinding(same, binding);
+    }
     remap.pushBindings(next);
   };
   const selectedSpot = catalogEntry?.hotspots.find((h) => h.id === selectedHotspot);
+  const selectedCode = selectedSpot ? remap.codes[selectedSpot.id] : undefined;
   const pickerNote = !selectedSpot || !remapId
     ? undefined
     : selectedSpot.id === 'left-click'
       ? "Left click can't be remapped, so a mistake can't leave you without a click."
-      : !selectedSpot.code
-        ? `The ${live?.name} handles this control itself, so it can't be remapped from here.`
-        : remap.state?.not_applied[selectedSpot.code];
+      : !selectedCode
+        ? `The ${live?.name} handles this control itself, so it can't be remapped from here unless Detect finds it sends a key.`
+        : remap.state?.not_applied[selectedCode];
+  // What the selected control sends can be detected on a connected device (not a whole stick,
+  // and not left click, which is never remapped).
+  const detect =
+    remapId && live && selectedSpot && selectedSpot.id !== 'left-click' && !isStickCode(selectedSpot.code) ? (
+      <DetectControl
+        controlId={selectedSpot.id}
+        controlName={formatButtonId(selectedSpot.id)}
+        deviceName={live.name}
+        usual={selectedSpot.code}
+        sent={remap.sends[selectedSpot.id]}
+        twins={remap
+          .sharing(selectedSpot.id)
+          .filter((id) => id !== selectedSpot.id)
+          .map(formatButtonId)}
+        onDetect={() => api.detectControl(remapId, DETECT_SECONDS)}
+        onSent={(code) => remap.setSent(selectedSpot.id, code, remaps)}
+        disabled={!remap.state}
+      />
+    ) : undefined;
 
   const liveId = live?.id;
 
@@ -1235,7 +1306,15 @@ const DeviceView = ({
                               >
                                 {hotspotLabel(h.id, h.code)}
                               </span>
-                              <span className="truncate">{formatButtonId(h.id)}</span>
+                              <span className="truncate shrink-0 max-w-[55%]">{formatButtonId(h.id)}</span>
+                              {remap.sends[h.id] && (
+                                <span
+                                  className="min-w-0 truncate font-mono text-[9px] text-amber-200/70"
+                                  title={`Sends ${codeLabel(remap.sends[h.id])} (set on the device itself)`}
+                                >
+                                  →{codeLabel(remap.sends[h.id])}
+                                </span>
+                              )}
                               {bound && (
                                 <span className="ml-auto flex items-center gap-1.5 min-w-0 text-[10px] text-acid/80">
                                   {glyph && 'icon' in glyph && <Glyph glyph={glyph} />}
@@ -1334,6 +1413,7 @@ const DeviceView = ({
               onChange={(binding) => selectedHotspot && changeBinding(selectedHotspot, binding)}
               code={selectedSpot?.code}
               note={pickerNote}
+              detect={detect}
             />
             {!remapId && (
               <p className="text-[10px] text-white/30 leading-relaxed px-1">

@@ -16,9 +16,11 @@ class FakeRemaps:
     def state(self, key):
         return dict(self.configs.get(key, {"enabled": False, "bindings": {}}))
 
-    def update(self, key, enabled, bindings):
-        self.updates.append((key, enabled, bindings))
+    def update(self, key, enabled, bindings, sends=None):
+        self.updates.append((key, enabled, bindings) + ((sends,) if sends is not None else ()))
         self.configs[key] = {"enabled": enabled, "bindings": bindings}
+        if sends:
+            self.configs[key]["sends"] = sends
         return self.state(key)
 
 
@@ -115,6 +117,22 @@ def test_apply_puts_settings_back(setup):
     assert razer.get_lighting("viper-mock-001")["matrix"]["effect"] == "static"
     assert remaps.updates == [("1532:007c", True, {"BTN_SIDE": "key:KEY_F13"})]
     assert store.active()["name"] == "Work"
+
+
+def test_a_profile_keeps_what_controls_really_send(setup):
+    """Bindings of a control that sends another code than usual are keyed by that code, so the
+    profile keeps what it sends with them."""
+    manager, _, razer, remaps, connected = setup
+    sends = {"side-btn-2": "KEY_V"}
+    remaps.configs["1532:007c"] = {"enabled": True, "bindings": {"KEY_V": "key:KEY_F13"}}
+    remaps.configs["1532:007c"]["sends"] = sends
+    profile = manager.capture("Game", {"viper-mock-001": {"bindings": True}})
+    saved = {"enabled": True, "bindings": {"KEY_V": "key:KEY_F13"}, "sends": sends}
+    assert profile["devices"][0]["bindings"] == saved
+    remaps.configs.clear()
+    connected["devices"] = [d for d in razer.get_devices() if d["id"] == "viper-mock-001"]
+    assert manager.apply("Game")["applied"]
+    assert remaps.updates == [("1532:007c", True, {"KEY_V": "key:KEY_F13"}, sends)]
 
 
 def test_a_profile_keeps_per_key_colours(setup):

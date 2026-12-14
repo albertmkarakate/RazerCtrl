@@ -256,6 +256,92 @@ def test_bindings_follow_a_razer_mouse_from_cable_to_dongle(tmp_path, monkeypatc
         wireless.close()
 
 
+# ---- what a control really sends -------------------------------------------------------------
+
+MACRO_KEYS = {KEY: [e.KEY_MACRO1, e.KEY_MACRO2, e.KEY_MACRO3, e.KEY_MACRO4]}
+
+
+def later(seconds, fn, *args):
+    """Run fn(*args) in a moment, while detect is listening."""
+    timer = threading.Timer(seconds, fn, args)
+    timer.start()
+    return timer
+
+
+def test_detect_hears_a_control_without_grabbing_it(fake_device):
+    """A control that sends another code than usual, as a mapping stored on the device makes
+    it: detect hears it, and so do other programs (the device isn't grabbed)."""
+    hw = fake_device(MACRO_KEYS, "RazerCtrl Test Keyboard")
+    raw = reader(hw)
+    later(0.3, tap, hw, e.KEY_MACRO2)
+    started = time.monotonic()
+    found = remapper.detect_press([hw.device.path], 3)
+    assert found == {"code": "KEY_MACRO2", "presses": ["KEY_MACRO2"]}
+    assert time.monotonic() - started < 1.5  # done once the control was let go
+    assert events(raw) == [(KEY, e.KEY_MACRO2, 1), (KEY, e.KEY_MACRO2, 0)]
+
+
+def test_detect_hears_a_macro_stored_on_the_device(fake_device):
+    hw = fake_device(MACRO_KEYS, "RazerCtrl Test Keyboard")
+
+    def play():
+        for code in (e.KEY_MACRO3, e.KEY_MACRO1, e.KEY_MACRO3):
+            tap(hw, code)
+            time.sleep(0.05)
+
+    later(0.2, play)
+    assert remapper.detect_press([hw.device.path], 3) == {
+        "code": "KEY_MACRO3",
+        "presses": ["KEY_MACRO3", "KEY_MACRO1", "KEY_MACRO3"],
+    }
+
+
+def test_detect_gives_up_when_nothing_is_pressed(fake_device):
+    hw = fake_device(MACRO_KEYS, "RazerCtrl Test Keyboard")
+    assert remapper.detect_press([hw.device.path], 0.3) == {"code": None, "presses": []}
+
+
+def test_detect_hears_a_remapped_device_through_its_remap(fake_device, session):
+    """A remapped device's nodes are grabbed, so detect hears them through the remap: what the
+    control sends before it is remapped. The remap carries on meanwhile."""
+    caps = {KEY: [e.KEY_MACRO1, e.KEY_MACRO2], e.EV_REL: [e.REL_HWHEEL]}
+    hw = fake_device(caps, "RazerCtrl Test Mouse")
+    s = session({"KEY_MACRO1": "key:KEY_MACRO3", "REL_HWHEEL-": "key:KEY_MACRO4"})
+    out = reader(s.nodes[0][1])
+    later(0.2, tap, hw, e.KEY_MACRO1)
+    assert remapper.detect_press([hw.device.path], 3, s)["code"] == "KEY_MACRO1"
+    later(0.2, send, hw, (e.EV_REL, e.REL_HWHEEL, -1))
+    assert remapper.detect_press([hw.device.path], 3, s)["code"] == "REL_HWHEEL-"
+    assert not s.taps
+    assert events(out) == [
+        (KEY, e.KEY_MACRO3, 1),
+        (KEY, e.KEY_MACRO3, 0),
+        (KEY, e.KEY_MACRO4, 1),
+        (KEY, e.KEY_MACRO4, 0),
+    ]
+
+
+def test_a_binding_on_what_a_control_really_sends_fires(fake_device, tmp_path):
+    """The whole flow: a control (here "g2") that sends KEY_MACRO2 is detected, saved as sending
+    it, and the binding keyed by that code fires."""
+    hw = fake_device(MACRO_KEYS, "RazerCtrl Test Keyboard")
+    manager = remapper.RemapManager(path=tmp_path / "remaps.json")
+    try:
+        later(0.2, tap, hw, e.KEY_MACRO2)
+        code = manager.detect("1234:5678", 3)["code"]
+        assert code == "KEY_MACRO2"
+        state = manager.update("1234:5678", True, {code: "key:KEY_MACRO4"}, {"g2": code})
+        assert state["active"] and state["sends"] == {"g2": "KEY_MACRO2"}, state
+        out = reader(manager.sessions["1234:5678"].nodes[0][1])
+        tap(hw, e.KEY_MACRO2)
+        assert events(out) == [(KEY, e.KEY_MACRO4, 1), (KEY, e.KEY_MACRO4, 0)]
+        # Detecting again while it is remapped still hears the control itself.
+        later(0.2, tap, hw, e.KEY_MACRO2)
+        assert manager.detect("1234:5678", 3)["code"] == "KEY_MACRO2"
+    finally:
+        manager.shutdown()
+
+
 # ---- controllers -----------------------------------------------------------------------------
 
 

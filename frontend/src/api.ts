@@ -61,10 +61,23 @@ export interface RemapState {
   enabled: boolean;
   /** evdev source code -> binding ("key:KEY_A+KEY_B" or an action name). */
   bindings: Record<string, string>;
+  /**
+   * Control (hotspot id) -> the code it really sends, for controls that don't send their usual
+   * one: vendor software can store a mapping on the device itself. Their bindings are keyed by it.
+   */
+  sends: Record<string, string>;
   active: boolean;
   error: string | null;
   /** Bound controls that won't change, with the reason. */
   not_applied: Record<string, string>;
+}
+
+/** What a control sent when it was pressed, from detectControl. */
+export interface DetectedControl {
+  /** The code to key its binding by; null when nothing was pressed in time. */
+  code: string | null;
+  /** Every control pressed, in order: more than one for a combo, or a macro stored on the device. */
+  presses: string[];
 }
 
 /** A lighting zone as a profile saved it. */
@@ -302,12 +315,19 @@ export const api = {
 
   getRemap: (remapId: string) => request<RemapState>(`/remap/${encodeURIComponent(remapId)}`),
 
-  putRemap: (remapId: string, data: { enabled: boolean; bindings: Record<string, string> }) =>
+  putRemap: (
+    remapId: string,
+    data: { enabled: boolean; bindings: Record<string, string>; sends?: Record<string, string> },
+  ) =>
     request<RemapState>(`/remap/${encodeURIComponent(remapId)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     }),
+
+  /** Listen (read-only) until one of the device's controls is pressed, or for `seconds`. */
+  detectControl: (remapId: string, seconds = 5) =>
+    post<DetectedControl>(`/remap/${encodeURIComponent(remapId)}/detect`, { seconds }),
 
   // Macros are saved here and played by the remapper when a key bound to one is pressed.
   listMacros: () => request<{ macros: Macro[] }>('/macros').then((r) => r.macros),

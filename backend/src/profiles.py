@@ -11,7 +11,7 @@ One file per profile in ~/.config/razerctrl/profiles/<name>.json:
  "lighting": {zone: {"effect", "colour_hex", "speed", "direction"}}, or for per-key colours
    {"matrix": {"effect": "custom", "frame": [[colour, ...], ...]}}, "brightness": 0-100,
  "performance": {"dpi": [x, y], "dpi_stage": n, "dpi_stages": [[x, y], ...], "poll_rate": hz},
- "bindings": {"enabled": bool, "bindings": {source: binding}}}.
+ "bindings": {"enabled": bool, "bindings": {source: binding}, "sends": {control: code}}}.
 The last profile applied is kept in ~/.config/razerctrl/profile-state.json.
 """
 
@@ -230,6 +230,9 @@ class ProfileManager:
                     "enabled": bool(remap["enabled"]),
                     "bindings": dict(remap["bindings"]),
                 }
+                # Bindings of controls that send another code than usual are keyed by it.
+                if remap.get("sends"):
+                    entry["bindings"]["sends"] = dict(remap["sends"])
 
         if not any(key in entry for key in ("lighting", "brightness", "performance", "bindings")):
             return None
@@ -388,6 +391,8 @@ class ProfileManager:
                 remap_id,
                 bool(bindings.get("enabled")),
                 dict(bindings.get("bindings") or {}),
+                # A profile saved before "sends" existed keeps the device's current ones.
+                *([dict(bindings["sends"])] if isinstance(bindings.get("sends"), dict) else []),
             ):
                 done.append("bindings")
 

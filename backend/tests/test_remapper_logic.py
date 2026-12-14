@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("evdev")
 
-from evdev import ecodes as e  # noqa: E402
+from evdev import AbsInfo, InputEvent, ecodes as e  # noqa: E402
 
 from backend.src import input_devices, remapper  # noqa: E402
 from backend.src.remapper import axis_layout, parse_source, resolve  # noqa: E402
@@ -311,3 +311,174 @@ def test_old_usb_id_remap_moves_when_discovered(tmp_path, monkeypatch):
     manager.learn(BASILISK, WIRED)  # the app lists the device
     manager.refresh()
     assert WIRED not in manager.sessions and manager.sessions[BASILISK].ids == {WIRED}
+
+
+# ---- what a control really sends -------------------------------------------------------------
+
+
+class FakeNode:
+    """An event node's path and capabilities, for _Presses.watch_axes."""
+
+    def __init__(self, path, caps):
+        self.path, self.caps = path, caps
+
+    def capabilities(self, absinfo=True):
+        return self.caps
+
+
+def _ev(ev_type, code, value):
+    return InputEvent(0, 0, ev_type, code, value)
+
+
+def presses(*events, axes=None):
+    """Feed events to a detector, one every 0.01 s; returns it."""
+    watch = remapper._Presses()
+    if axes is not None:
+        watch.watch_axes(axes)
+    for i, (ev_type, code, value) in enumerate(events):
+        watch.feed(getattr(axes, "path", "/dev/input/event99"), _ev(ev_type, code, value), i / 100)
+    return watch
+
+
+def test_detect_names_keys_and_buttons_as_the_catalog_does():
+    watch = presses((e.EV_KEY, e.BTN_SOUTH, 1), (e.EV_KEY, e.BTN_SOUTH, 0))
+    assert watch.result() == {"code": "BTN_A", "presses": ["BTN_A"]}
+    watch = presses((e.EV_KEY, e.KEY_MUTE, 1), (e.EV_KEY, e.KEY_MUTE, 2), (e.EV_KEY, e.KEY_MUTE, 0))
+    assert watch.result() == {"code": "KEY_MUTE", "presses": ["KEY_MUTE"]}  # repeats don't count
+
+
+def test_detect_ignores_left_click_and_movement():
+    watch = presses(
+        (e.EV_KEY, e.BTN_LEFT, 1),
+        (e.EV_REL, e.REL_X, 5),
+        (e.EV_KEY, e.BTN_LEFT, 0),
+        (e.EV_KEY, e.BTN_SIDE, 1),
+    )
+    assert watch.result() == {"code": "BTN_SIDE", "presses": ["BTN_SIDE"]}
+
+
+def test_detect_wheels_and_tilts():
+    watch = presses(
+        (e.EV_REL, e.REL_HWHEEL_HI_RES, -120),
+        (e.EV_REL, e.REL_HWHEEL, -1),
+        (e.EV_REL, e.REL_HWHEEL, -1),  # a held tilt repeats
+        (e.EV_REL, e.REL_WHEEL, 1),
+    )
+    assert watch.result() == {"code": "REL_HWHEEL-", "presses": ["REL_HWHEEL-", "REL_WHEEL+"]}
+
+
+def test_detect_combos_and_macros_stored_on_the_device():
+    ctrl_v = presses(
+        (e.EV_KEY, e.KEY_LEFTCTRL, 1),
+        (e.EV_KEY, e.KEY_V, 1),
+        (e.EV_KEY, e.KEY_V, 0),
+        (e.EV_KEY, e.KEY_LEFTCTRL, 0),
+    )
+    assert ctrl_v.result() == {"code": "KEY_V", "presses": ["KEY_LEFTCTRL", "KEY_V"]}
+    shift = presses((e.EV_KEY, e.KEY_LEFTSHIFT, 1), (e.EV_KEY, e.KEY_LEFTSHIFT, 0))
+    assert shift.result()["code"] == "KEY_LEFTSHIFT"
+    typed = [(e.EV_KEY, k, v) for k in (e.KEY_H, e.KEY_I, e.KEY_I) for v in (1, 0)]
+    assert presses(*typed).result() == {"code": "KEY_H", "presses": ["KEY_H", "KEY_I", "KEY_I"]}
+
+
+def test_detect_controller_axes_by_their_xpad_names():
+    stick, trigger, hat = (
+        AbsInfo(0, -32768, 32767, 16, 128, 0),
+        AbsInfo(0, 0, 1023, 0, 0, 0),
+        AbsInfo(0, -1, 1, 0, 0, 0),
+    )
+    # Bluetooth layout: the right trigger is ABS_GAS.
+    pad = FakeNode(
+        "/dev/input/event98",
+        {
+            e.EV_KEY: [e.BTN_A, e.BTN_B],
+            e.EV_ABS: [
+                (e.ABS_X, stick),
+                (e.ABS_Y, stick),
+                (e.ABS_Z, stick),
+                (e.ABS_RZ, stick),
+                (e.ABS_GAS, trigger),
+                (e.ABS_BRAKE, trigger),
+                (e.ABS_HAT0X, hat),
+                (e.ABS_HAT0Y, hat),
+            ],
+        },
+    )
+    watch = presses(
+        (e.EV_ABS, e.ABS_X, -9000),  # a light touch isn't a press
+        (e.EV_ABS, e.ABS_GAS, 1000),
+        (e.EV_ABS, e.ABS_GAS, 0),
+        (e.EV_ABS, e.ABS_HAT0Y, -1),
+        (e.EV_ABS, e.ABS_HAT0Y, 0),
+        (e.EV_ABS, e.ABS_X, -30000),
+        axes=pad,
+    )
+    assert watch.result() == {"code": "ABS_RZ+", "presses": ["ABS_RZ+", "ABS_HAT0Y-", "ABS_X-"]}
+    # A keyboard's or mouse's axes (if it has any) are left alone.
+    mouse = FakeNode("/dev/input/event97", {e.EV_KEY: [e.BTN_LEFT], e.EV_ABS: [(e.ABS_X, stick)]})
+    assert presses((e.EV_ABS, e.ABS_X, -30000), axes=mouse).result()["code"] is None
+
+
+def test_detect_listens_until_the_control_is_let_go():
+    watch = remapper._Presses()
+    assert watch.ends_at(5.0) == 5.0  # nothing pressed: until the deadline
+    watch.feed("/dev/input/event99", _ev(e.EV_KEY, e.KEY_LEFTCTRL, 1), 1.0)
+    held = 1.0 + remapper.DETECT_FOLLOW_SECONDS
+    assert watch.ends_at(5.0) == held  # held: a while longer, for the rest of a combo
+    watch.feed("/dev/input/event99", _ev(e.EV_KEY, e.KEY_LEFTCTRL, 0), 1.1)
+    assert watch.ends_at(5.0) == pytest.approx(1.1 + remapper.DETECT_QUIET_SECONDS)
+
+
+def test_sends_are_checked_saved_and_kept(tmp_path, monkeypatch):
+    monkeypatch.setattr(input_devices, "node_paths", lambda key, ids=(): [])
+    path = tmp_path / "remaps.json"
+    manager = remapper.RemapManager(path=path)
+    sends = {"side-btn-2": "KEY_V", "scroll-tilt-left": "KEY_1", "g2": "REL_WHEEL+"}
+    state = manager.update("1234:9999", True, {"KEY_V": "key:KEY_B"}, sends)
+    assert state["sends"] == sends
+    assert json.loads(path.read_text())["devices"]["1234:9999"]["sends"] == sends
+    assert remapper.RemapManager(path=path).state("1234:9999")["sends"] == sends
+
+    # Saving bindings alone keeps them; an empty map resets every control to its usual code.
+    assert manager.update("1234:9999", True, {})["sends"] == sends
+    assert manager.update("1234:9999", True, {}, {})["sends"] == {}
+    assert "sends" not in json.loads(path.read_text())["devices"]["1234:9999"]
+    assert manager.state("4321:9999")["sends"] == {}
+
+
+@pytest.mark.parametrize(
+    "sends",
+    [
+        {"Side Btn 2": "KEY_V"},
+        {"side-btn-2": "KEY_NOPE"},
+        {"side-btn-2": "STICK_LEFT"},
+        {"side-btn-2": "REL_X+"},
+        {"side-btn-2": 5},
+        {f"b{i}": "KEY_A" for i in range(remapper.MAX_SENDS + 1)},
+        ["KEY_V"],
+    ],
+)
+def test_bad_sends_are_refused(tmp_path, monkeypatch, sends):
+    monkeypatch.setattr(input_devices, "node_paths", lambda key, ids=(): [])
+    manager = remapper.RemapManager(path=tmp_path / "remaps.json")
+    manager.update("1234:9999", False, {}, {"side-btn-2": "KEY_V"})
+    with pytest.raises(ValueError):
+        manager.update("1234:9999", True, {"KEY_A": "key:KEY_B"}, sends)
+    assert manager.state("1234:9999")["sends"] == {"side-btn-2": "KEY_V"}  # nothing changed
+
+
+def test_broken_sends_in_the_file_are_dropped(tmp_path):
+    path = tmp_path / "remaps.json"
+    sends = {"side-btn-2": "KEY_V", "Bad Id": "KEY_A", "g1": "KEY_NOPE", "g2": "STICK_LEFT"}
+    config = {"enabled": False, "bindings": {}, "sends": sends}
+    path.write_text(json.dumps({"version": 1, "devices": {"1234:9999": config}}))
+    assert remapper.RemapManager(path=path).state("1234:9999")["sends"] == {"side-btn-2": "KEY_V"}
+
+
+def test_detect_needs_the_device_connected(tmp_path, monkeypatch):
+    monkeypatch.setattr(input_devices, "node_paths", lambda key, ids=(): [])
+    manager = remapper.RemapManager(path=tmp_path / "remaps.json")
+    with pytest.raises(LookupError):
+        manager.detect("1234:9999", 0.1)
+    with pytest.raises(ValueError):
+        manager.detect("not a device", 0.1)

@@ -146,3 +146,48 @@ def test_system_readings(client):
     stats = client.get("/api/system/stats").json()
     assert {"cpu", "gpus", "fans", "drives", "memory", "power"} <= set(stats)
     assert "hostname" in client.get("/api/system/info").json()
+
+
+def test_remapping_is_off_in_mock_mode(client):
+    assert client.get("/api/remap/1234:5678").status_code == 503
+    assert client.post("/api/remap/1234:5678/detect", json={}).status_code == 503
+
+
+@pytest.fixture
+def remapping(monkeypatch, tmp_path):
+    """Remapping switched on, with a remapper of its own that finds no devices."""
+    pytest.importorskip("evdev")
+    from backend.src import input_devices, remapper
+
+    monkeypatch.setattr(input_devices, "node_paths", lambda key, ids=(): [])
+    manager = remapper.RemapManager(path=tmp_path / "remaps.json")
+    monkeypatch.setattr(main, "REMAP_ENABLED", True)
+    monkeypatch.setattr(main, "remap_manager", manager)
+    return manager
+
+
+def test_detect_what_a_control_sends(client, remapping, monkeypatch):
+    calls = []
+
+    def detect(key, seconds):
+        calls.append((key, seconds))
+        return {"code": "KEY_V", "presses": ["KEY_V"]}
+
+    # Nothing connected: the real detect says so.
+    assert client.post("/api/remap/1234:5678/detect", json={}).status_code == 404
+    monkeypatch.setattr(remapping, "detect", detect)
+    found = client.post("/api/remap/1234:5678/detect", json={"seconds": 2})
+    assert found.json() == {"code": "KEY_V", "presses": ["KEY_V"]}
+    assert calls == [("1234:5678", 2.0)]
+    assert client.post("/api/remap/1234:5678/detect", json={"seconds": 60}).status_code == 422
+    assert client.post("/api/remap/not-a-device/detect", json={}).status_code == 400
+
+
+def test_what_controls_send_is_saved_with_the_remap(client, remapping):
+    body = {"enabled": False, "bindings": {"KEY_V": "key:KEY_B"}, "sends": {"side-btn-2": "KEY_V"}}
+    assert client.put("/api/remap/1234:5678", json=body).json()["sends"] == {"side-btn-2": "KEY_V"}
+    kept = client.put("/api/remap/1234:5678", json={"enabled": False, "bindings": {}})
+    assert kept.json()["sends"] == {"side-btn-2": "KEY_V"}
+    bad = dict(body, sends={"side-btn-2": "STICK_LEFT"})
+    assert client.put("/api/remap/1234:5678", json=bad).status_code == 400
+    assert client.get("/api/remap/1234:5678").json()["sends"] == {"side-btn-2": "KEY_V"}

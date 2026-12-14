@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Keyboard, ListVideo, Search, X } from 'lucide-react';
 import { Glyph } from './Glyph';
 import { COMBO_MODIFIERS, KEYS, KEY_GROUPS, keyByCode, type KeyDef } from '../data/keys';
@@ -39,13 +39,15 @@ interface Props {
   code?: string;
   /** Shown under the control, e.g. why its binding won't reach the device. */
   note?: string;
+  /** Shown under the control's name: what it sends, and finding that out (DetectControl). */
+  detect?: ReactNode;
 }
 
 /**
  * Choose what a control does: a captured key press, any keyboard key or combo, or an action.
  * A controller stick instead gets a stick mode (mouse pointer, scroll, WASD, arrow keys).
  */
-export function BindingPicker({ buttonId, binding, onChange, code, note }: Props) {
+export function BindingPicker({ buttonId, binding, onChange, code, note, detect }: Props) {
   const [category, setCategory] = useState(KEYBOARD);
   const [query, setQuery] = useState('');
   const [mods, setMods] = useState<string[]>([]);
@@ -282,6 +284,7 @@ export function BindingPicker({ buttonId, binding, onChange, code, note }: Props
             </button>
           )}
         </div>
+        {detect}
         <button
           onClick={() => setCapturing((c) => !c)}
           className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-lg border text-[11px] font-bold uppercase tracking-widest transition-colors ${

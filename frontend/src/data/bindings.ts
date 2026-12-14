@@ -109,6 +109,69 @@ export function bindingLabel(binding: string | null | undefined): string {
     .join(' + ');
 }
 
+// --- What a control sends ---------------------------------------------------------------------
+
+/** Names of the codes a control can send that aren't keyboard keys (see remapper.parse_source). */
+const CODE_LABELS: Record<string, string> = {
+  BTN_LEFT: 'Left click',
+  BTN_RIGHT: 'Right click',
+  BTN_MIDDLE: 'Middle click',
+  BTN_SIDE: 'Mouse button 4',
+  BTN_EXTRA: 'Mouse button 5',
+  BTN_FORWARD: 'Mouse forward',
+  BTN_BACK: 'Mouse back',
+  'REL_WHEEL+': 'Scroll up',
+  'REL_WHEEL-': 'Scroll down',
+  'REL_HWHEEL-': 'Scroll left',
+  'REL_HWHEEL+': 'Scroll right',
+  BTN_TL: 'LB',
+  BTN_TR: 'RB',
+  BTN_SELECT: 'View',
+  BTN_START: 'Menu',
+  BTN_MODE: 'Home',
+  BTN_THUMBL: 'Left stick click',
+  BTN_THUMBR: 'Right stick click',
+  'ABS_Z+': 'LT',
+  'ABS_RZ+': 'RT',
+  'ABS_HAT0Y-': 'D-pad up',
+  'ABS_HAT0Y+': 'D-pad down',
+  'ABS_HAT0X-': 'D-pad left',
+  'ABS_HAT0X+': 'D-pad right',
+  'ABS_X-': 'Left stick left',
+  'ABS_X+': 'Left stick right',
+  'ABS_Y-': 'Left stick up',
+  'ABS_Y+': 'Left stick down',
+  'ABS_RX-': 'Right stick left',
+  'ABS_RX+': 'Right stick right',
+  'ABS_RY-': 'Right stick up',
+  'ABS_RY+': 'Right stick down',
+  KEY_MUTE: 'Mute',
+  KEY_VOLUMEUP: 'Volume up',
+  KEY_VOLUMEDOWN: 'Volume down',
+  KEY_PLAYPAUSE: 'Play / Pause',
+  KEY_NEXTSONG: 'Next track',
+  KEY_PREVIOUSSONG: 'Previous track',
+};
+
+/** Human-readable code a control sends: "V", "Mouse button 4", "Scroll left", "BTN_A" -> "A". */
+export function codeLabel(code: string): string {
+  return CODE_LABELS[code] ?? keyByEvdev(code)?.label ?? code.replace(/^(KEY|BTN)_/, '');
+}
+
+/** Whether presses are a combo: modifiers held with one other key (Ctrl + V). */
+export const isCombo = (presses: string[]) =>
+  presses.length > 1 &&
+  new Set(presses).size === presses.length &&
+  presses.filter((p) => !isModifier(p)).length === 1;
+
+/** "Ctrl + V" for a combo, "H, I, I" for keys pressed one after another. */
+export function pressesLabel(presses: string[]): string {
+  if (!isCombo(presses)) return presses.map(codeLabel).join(', ');
+  const mods = presses.filter(isModifier).sort((a, b) => modifierRank(a) - modifierRank(b));
+  const key = presses.filter((p) => !isModifier(p));
+  return [...mods.map((m) => MODIFIER_FAMILIES[modifierRank(m)].short), ...key.map(codeLabel)].join(' + ');
+}
+
 // --- Actions ----------------------------------------------------------------------------------
 
 const ACTION_ICONS: Record<string, LucideIcon> = {

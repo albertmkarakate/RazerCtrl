@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
 
 from . import input_devices, system_check
@@ -163,6 +163,13 @@ class PowerRequest(BaseModel):
 class RemapUpdate(BaseModel):
     enabled: bool
     bindings: Dict[str, str]
+    # Control id -> the code it really sends (found with /detect); None keeps the saved ones.
+    sends: Optional[Dict[str, str]] = None
+
+
+class DetectRequest(BaseModel):
+    # How long to wait for a control to be pressed.
+    seconds: float = Field(default=5.0, ge=0.5, le=15.0)
 
 
 class MacroBody(BaseModel):
@@ -446,10 +453,29 @@ def get_remap(remap_id: str):
 def put_remap(remap_id: str, request: RemapUpdate):
     key = _remap_key(remap_id)
     try:
-        return remap_manager.update(key, request.enabled, request.bindings)
+        return remap_manager.update(key, request.enabled, request.bindings, request.sends)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except OSError as e:
         logger.error(f"Saving remap for {key} failed: {e}")
         raise HTTPException(status_code=500, detail=f"Could not save the remap: {e}")
+
+
+# Listens to the device, without grabbing it or sending it anything, until one of its controls
+# is pressed: what it sends can differ from its usual code when the vendor's software stored a
+# mapping on the device itself.
+@app.post("/api/remap/{remap_id}/detect")
+def detect_control(remap_id: str, request: DetectRequest):
+    key = _remap_key(remap_id)
+    try:
+        return remap_manager.detect(key, request.seconds)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except OSError as e:
+        logger.error(f"Listening to {key} failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Could not listen to the device: {e}")
 
 
 # Macros are saved here and played only by the remapper, when a control bound to one is

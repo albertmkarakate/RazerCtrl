@@ -24,11 +24,18 @@ Remaps are saved per device: a Razer device by its model (input_devices.razer_ke
 covers every USB ID the model has been seen with, so its bindings follow it from its cable to
 its dongle; other devices by catalog id or USB ID.
 
+A control doesn't always send its usual code: vendor software on Windows can store a mapping on
+the device itself (a mouse's side button that sends V, say), and Linux can't read or change it.
+detect_press listens, without grabbing, for what a control really sends; a device's "sends" map
+(control id -> code it sends, as found by detect) is saved with its remap, and the app keys
+that control's binding by that code.
+
 Safety: keys are only grabbed while none are held; Left Ctrl + Left Alt + Backspace on a
 remapped keyboard, or View + Menu + Xbox together on a remapped controller, switches all
 remapping off; if this process dies the kernel drops the grabs with it.
 """
 
+import collections
 import ctypes
 import errno
 import fcntl
@@ -147,6 +154,55 @@ SCROLL_SPEED = 12  # wheel notches per second at full deflection
 TICK_SECONDS = 0.008  # pointer/scroll updates while a stick is pushed
 VIRTUAL_KBM_NAME = "RazerCtrl virtual keyboard and mouse"
 
+# Finding out what a control sends (detect): how long to wait for a press, how long a combo or
+# a macro stored on the device may go on after it, and how long nothing has to be held for it
+# to have ended.
+DETECT_SECONDS = 5.0
+DETECT_MAX_SECONDS = 15.0
+DETECT_FOLLOW_SECONDS = 1.5
+DETECT_QUIET_SECONDS = 0.3
+DETECT_MAX_PRESSES = 32
+DETECT_POLL_SECONDS = 0.02  # how often presses seen by a running remap are picked up
+# Left click is never what a control is found to send: the click on Detect itself, or a click
+# while waiting, would be taken for it, and binding it would take the mouse's left click away.
+DETECT_IGNORED = {"BTN_LEFT"}
+MODIFIER_KEYS = {
+    "KEY_LEFTCTRL",
+    "KEY_RIGHTCTRL",
+    "KEY_LEFTSHIFT",
+    "KEY_RIGHTSHIFT",
+    "KEY_LEFTALT",
+    "KEY_RIGHTALT",
+    "KEY_LEFTMETA",
+    "KEY_RIGHTMETA",
+}
+# Some codes have more than one name; these are the ones controls are named by (the app's
+# device catalog uses BTN_A, not BTN_SOUTH or BTN_GAMEPAD).
+PREFERRED_NAMES = {
+    "KEY_MUTE",
+    "KEY_HANGEUL",
+    "KEY_SCREENLOCK",
+    "KEY_ROTATE_DISPLAY",
+    "KEY_DASHBOARD",
+    "KEY_BRIGHTNESS_ZERO",
+    "KEY_WWAN",
+    "KEY_ZOOM",
+    "KEY_SCREEN",
+    "KEY_DISPLAYTOGGLE",
+    "BTN_0",
+    "BTN_LEFT",
+    "BTN_TRIGGER",
+    "BTN_A",
+    "BTN_B",
+    "BTN_X",
+    "BTN_Y",
+    "BTN_TOOL_PEN",
+    "BTN_GEAR_DOWN",
+    "BTN_TRIGGER_HAPPY1",
+}
+CONTROL_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
+MAX_SENDS = 512
+
 
 def _pad_code(code):
     """Whether a key code is a joystick/gamepad button (sent by the virtual pad)."""
@@ -228,6 +284,38 @@ def parse_source(source):
     if source.startswith(("KEY_", "BTN_")) and isinstance(ecodes.ecodes.get(source), int):
         return ecodes.EV_KEY, ecodes.ecodes[source], 0
     return None
+
+
+def key_name(code):
+    """A key or button code's name (BTN_A for 0x130, not BTN_SOUTH); None if it has none."""
+    names = ecodes.keys.get(code)
+    if isinstance(names, (list, tuple)):
+        return next((n for n in names if n in PREFERRED_NAMES), names[0])
+    return names
+
+
+def _sendable(control, code):
+    """Whether "control sends code" can be saved: a control id from the app's device catalog,
+    and a code named as parse_source names one (a key, button, wheel or axis direction; not a
+    whole stick)."""
+    parsed = parse_source(code)
+    return (
+        isinstance(control, str)
+        and bool(CONTROL_ID.match(control))
+        and bool(parsed)
+        and parsed[0] != "stick"
+    )
+
+
+def clean_sends(sends):
+    """A device's "sends" map, checked: {control id: the code it sends}. ValueError if anything
+    in it is wrong."""
+    if not isinstance(sends, dict) or len(sends) > MAX_SENDS:
+        raise ValueError(f"sends must map at most {MAX_SENDS} control ids to codes")
+    for control, code in sends.items():
+        if not _sendable(control, code):
+            raise ValueError(f"Can't save that {control!r} sends {code!r}")
+    return dict(sends)
 
 
 def resolve(binding, macros=None):
@@ -334,6 +422,9 @@ class Session(threading.Thread):
         self.nodes = []  # [(InputDevice, UInput)]
         self.players = {}  # source -> _Player for macros playing
         self.effects = {}  # real device fd -> {virtual pad's effect id: real device's effect id}
+        # Called with (node path, event) for every event read from the device, before it is
+        # remapped: detect() hears the nodes this session has grabbed through it.
+        self.taps = []
 
     # ---- setup ------------------------------------------------------------------------
 
@@ -562,13 +653,7 @@ class Session(threading.Thread):
     # ---- axes -------------------------------------------------------------------------
 
     def _norm(self, code, value):
-        """Axis position: -1..1 from centre for sticks and the d-pad, 0..1 for triggers."""
-        info = self.absinfo[code]
-        if code in self.triggers:
-            span = info.max - info.min
-            return (value - info.min) / span if span else 0.0
-        half = (info.max - info.min) / 2
-        return (value - (info.max + info.min) / 2) / half if half else 0.0
+        return axis_position(self.absinfo[code], value, code in self.triggers)
 
     def _rest(self, code):
         info = self.absinfo.get(code)
@@ -844,6 +929,8 @@ class Session(threading.Thread):
                     kind, dev, ui = by_fd[fd]
                     if kind == "dev":
                         for ev in dev.read():
+                            for tap in tuple(self.taps):
+                                tap(dev.path, ev)
                             self._handle(dev, ui, ev)
                     else:
                         try:
@@ -924,6 +1011,168 @@ class _Panic(Exception):
     pass
 
 
+def axis_position(info, value, trigger):
+    """Where an axis is: -1..1 from centre for sticks and the d-pad, 0..1 for triggers."""
+    if trigger:
+        span = info.max - info.min
+        return (value - info.min) / span if span else 0.0
+    half = (info.max - info.min) / 2
+    return (value - (info.max + info.min) / 2) / half if half else 0.0
+
+
+class _Presses:
+    """The controls pressed while detect_press listens, named as parse_source names them, from
+    a device's raw events."""
+
+    def __init__(self):
+        self.presses = []  # in the order they were pressed
+        self.held = set()
+        self.first_at = None
+        self.last_at = None
+        self.axes = {}  # node path -> {axis code: (logical name, AbsInfo, is a trigger)}
+        self.wheels = {ecodes.ecodes[w]: w for w in WHEELS}
+
+    def watch_axes(self, dev):
+        """A controller's axes count as pressed once pushed past half way, as when remapping."""
+        caps = dev.capabilities(absinfo=True)
+        axes = dict(caps.get(ecodes.EV_ABS, []))
+        if ecodes.BTN_GAMEPAD not in caps.get(ecodes.EV_KEY, []) or not axes:
+            return
+        layout = axis_layout(set(axes))
+        triggers = {layout[n] for n in TRIGGERS}
+        self.axes[dev.path] = {
+            code: (name, axes[code], code in triggers)
+            for name, code in layout.items()
+            if code in axes
+        }
+
+    def _add(self, source, now):
+        if len(self.presses) < DETECT_MAX_PRESSES:
+            self.presses.append(source)
+        if self.first_at is None:
+            self.first_at = now
+        self.last_at = now
+
+    def _down(self, source, now):
+        if source not in self.held:
+            self.held.add(source)
+            self._add(source, now)
+
+    def _up(self, source, now):
+        if source in self.held:
+            self.held.discard(source)
+            self.last_at = now
+
+    def feed(self, path, ev, now):
+        if ev.type == ecodes.EV_KEY and ev.value in (0, 1):  # 2 is a key repeating
+            name = key_name(ev.code)
+            if not name or name in DETECT_IGNORED:
+                return
+            (self._down if ev.value else self._up)(name, now)
+        elif ev.type == ecodes.EV_REL and ev.value and ev.code in self.wheels:
+            source = self.wheels[ev.code] + ("+" if ev.value > 0 else "-")
+            if self.presses[-1:] != [source]:  # a held tilt repeats; count it once
+                self._add(source, now)
+            self.last_at = now
+        elif ev.type == ecodes.EV_ABS and ev.code in self.axes.get(path, {}):
+            name, info, trigger = self.axes[path][ev.code]
+            position = axis_position(info, ev.value, trigger)
+            press_at, release_at = (
+                (TRIGGER_PRESS_AT, TRIGGER_RELEASE_AT) if trigger else (PRESS_AT, RELEASE_AT)
+            )
+            for sign, suffix in ((1, "+"), (-1, "-")):
+                source = name + suffix
+                if source in self.held and position * sign <= release_at:
+                    self._up(source, now)
+                elif source not in self.held and position * sign > press_at:
+                    self._down(source, now)
+
+    def ends_at(self, deadline):
+        """When to stop listening: at the deadline if nothing was pressed; else once nothing has
+        been held for a moment, so a combo or a macro the device plays is heard whole."""
+        if self.first_at is None:
+            return deadline
+        end = self.first_at + DETECT_FOLLOW_SECONDS
+        if not self.held:
+            end = min(end, self.last_at + DETECT_QUIET_SECONDS)
+        return end
+
+    def result(self):
+        # Ctrl + V is bound by V: the first press that isn't a modifier, if there is one.
+        main = [s for s in self.presses if s not in MODIFIER_KEYS] or self.presses
+        return {"code": main[0] if main else None, "presses": list(self.presses)}
+
+
+def detect_press(paths, seconds=DETECT_SECONDS, session=None):
+    """Find out what a device's control really sends: listen to the device's event nodes
+    (paths) until a control is pressed, or for `seconds`. Read-only: nothing is grabbed and
+    nothing is sent to the device. A node that session (the device's running remap) has grabbed
+    sends nothing to other readers, so its events are heard through the session instead.
+
+    Returns {"code": what to key the control's binding by, None if nothing was pressed;
+    "presses": every control pressed, in order: more than one for a combo, or a macro stored on
+    the device}. LookupError if no node can be opened, PermissionError if none may be read."""
+    seconds = min(max(float(seconds), 0.1), DETECT_MAX_SECONDS)
+    watch = _Presses()
+    devs, denied = [], False
+    for path in paths:
+        try:
+            dev = evdev.InputDevice(path)
+        except PermissionError:
+            denied = True
+            continue
+        except OSError:
+            continue
+        devs.append(dev)
+        try:
+            watch.watch_axes(dev)
+        except OSError:
+            pass
+    if not devs:
+        if denied:
+            raise PermissionError("No permission to read the device (join the 'input' group)")
+        raise LookupError("Device is not connected")
+
+    heard = collections.deque()  # (node path, event) from the session's thread
+
+    def tap(path, ev):
+        heard.append((path, ev))
+
+    if session is not None:
+        session.taps.append(tap)
+    by_fd = {dev.fd: dev for dev in devs}
+    deadline = time.monotonic() + seconds
+    try:
+        while by_fd or session is not None:
+            now = time.monotonic()
+            end = watch.ends_at(deadline)
+            if now >= end:
+                break
+            wait = end - now if session is None else min(end - now, DETECT_POLL_SECONDS)
+            readable, _, _ = select.select(list(by_fd), [], [], wait)
+            now = time.monotonic()
+            for fd in readable:
+                dev = by_fd[fd]
+                try:
+                    for ev in dev.read():
+                        watch.feed(dev.path, ev, now)
+                except BlockingIOError:
+                    pass
+                except OSError:  # unplugged
+                    del by_fd[fd]
+            while heard:
+                watch.feed(*heard.popleft(), now)
+    finally:
+        if session is not None and tap in session.taps:
+            session.taps.remove(tap)
+        for dev in devs:
+            try:
+                dev.close()
+            except OSError:
+                pass
+    return watch.result()
+
+
 def _is_usb_id(value):
     return isinstance(value, str) and bool(USB_ID.match(value))
 
@@ -957,10 +1206,15 @@ class RemapManager:
         try:
             data = json.loads(self.path.read_text())
             devices = data.get("devices", {})
-            configs = {
-                k: {"enabled": bool(v.get("enabled")), "bindings": dict(v.get("bindings", {}))}
-                for k, v in devices.items()
-            }
+            configs = {}
+            for k, v in devices.items():
+                configs[k] = {
+                    "enabled": bool(v.get("enabled")),
+                    "bindings": dict(v.get("bindings", {})),
+                }
+                sends = {c: s for c, s in (v.get("sends") or {}).items() if _sendable(c, s)}
+                if sends:
+                    configs[k]["sends"] = sends
         except FileNotFoundError:
             return {}, {}
         except Exception as e:
@@ -1162,19 +1416,41 @@ class RemapManager:
                 "available": input_devices.available(),
                 "enabled": config["enabled"],
                 "bindings": config["bindings"],
+                "sends": dict(config.get("sends", {})),
                 "active": bool(session and session.active),
                 "error": (session.error if session else None) or self.errors.get(key),
                 "not_applied": not_applied,
             }
 
-    def update(self, key, enabled, bindings):
-        input_devices.check_key(key)  # ValueError on a bad key
+    def update(self, key, enabled, bindings, sends=None):
+        """Save and apply a device's remap. sends: the codes its controls really send (see
+        detect_press), or None to keep the saved ones. ValueError on a bad key or sends."""
+        input_devices.check_key(key)
         clean = {
             str(s): str(b) for s, b in bindings.items() if isinstance(b, str) and b != PASSTHROUGH
         }
+        sends = None if sends is None else clean_sends(sends)
         with self.lock:
+            if sends is None:
+                sends = self.configs.get(key, {}).get("sends", {})
             self.configs[key] = {"enabled": bool(enabled), "bindings": clean}
+            if sends:
+                self.configs[key]["sends"] = sends
             self._save()
             self.retry_at.pop(key, None)
             self._reconcile(key, now=True)
         return self.state(key)
+
+    def detect(self, key, seconds=DETECT_SECONDS):
+        """What a control of key's device really sends, when it is pressed within `seconds`:
+        see detect_press. Read-only. LookupError if the device isn't connected."""
+        input_devices.check_key(key)
+        with self.lock:
+            ids = self.ids.get(key, ())
+            session = self.sessions.get(key)
+        paths = input_devices.node_paths(key, ids)
+        if not paths:
+            raise LookupError("Device is not connected")
+        if session is not None and not session.is_alive():
+            session = None
+        return detect_press(paths, seconds, session)
