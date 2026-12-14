@@ -57,6 +57,58 @@ export interface LightMap {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+/** The Redragon K587 PRO's lights as "hotspot:slot", checked on the keyboard with test patterns.
+ *  A light's slot is column * 6 + row, so its LED is (slot % 6, slot / 6) of a 6 x 21 frame. The 87
+ *  main keys sit where OpenRGB puts the AULA F87 Pro's; G1, G4 and G5 are a column after the arrows.
+ *  The keyboard lights M1 (red), G2 and G3 (green) itself, whatever is sent. */
+const K587_SLOTS = `
+  esc:0 f1:12 f2:18 f3:24 f4:30 f5:36 f6:42 f7:48 f8:54 f9:60 f10:66 f11:72 f12:78 print-screen:84 scroll-lock:90 pause:96
+  backtick:1 1:7 2:13 3:19 4:25 5:31 6:37 7:43 8:49 9:55 0:61 minus:67 equals:73 backspace:79 insert:85 home:91 page-up:97
+  tab:2 q:8 w:14 e:20 r:26 t:32 y:38 u:44 i:50 o:56 p:62 left-bracket:68 right-bracket:74 backslash:80 delete:86 end:92 page-down:98
+  caps-lock:3 a:9 s:15 d:21 f:27 g:33 h:39 j:45 k:51 l:57 semicolon:63 quote:69 enter:81
+  left-shift:4 z:10 x:16 c:22 v:28 b:34 n:40 m:46 comma:52 period:58 slash:64 right-shift:82 arrow-up:94
+  left-ctrl:5 left-win:11 left-alt:17 space:35 right-alt:53 fn:59 menu:65 right-ctrl:83 arrow-left:89 arrow-down:95 arrow-right:101
+  g1:103 g4:106 g5:107
+`
+  .trim()
+  .split(/\s+/)
+  .map((pair) => {
+    const [key, slot] = pair.split(':');
+    return { key, slot: Number(slot) };
+  });
+
+const KEY_LABELS: Record<string, string> = {
+  'print-screen': 'PrtSc',
+  'scroll-lock': 'ScrLk',
+  backtick: '`',
+  minus: '-',
+  equals: '=',
+  backspace: 'Bksp',
+  'page-up': 'PgUp',
+  'left-bracket': '[',
+  'right-bracket': ']',
+  backslash: '\\',
+  'page-down': 'PgDn',
+  'caps-lock': 'Caps',
+  semicolon: ';',
+  quote: "'",
+  'left-shift': 'Shift',
+  comma: ',',
+  period: '.',
+  slash: '/',
+  'right-shift': 'Shift',
+  'arrow-up': '↑',
+  'left-ctrl': 'Ctrl',
+  'left-win': 'Win',
+  'left-alt': 'Alt',
+  'right-alt': 'Alt',
+  'right-ctrl': 'Ctrl',
+  'arrow-left': '←',
+  'arrow-down': '↓',
+  'arrow-right': '→',
+};
+const keyLabel = (key: string) => KEY_LABELS[key] ?? (key.length <= 3 ? key.toUpperCase() : key[0].toUpperCase() + key.slice(1));
+
 export const LIGHT_MAPS: Record<string, LightMap> = {
   'tartarus-v2': {
     keys: [...Array.from({ length: 20 }, (_, i) => `key-${pad(i + 1)}`), 'scroll-click'],
@@ -95,5 +147,16 @@ export const LIGHT_MAPS: Record<string, LightMap> = {
       ...Array.from({ length: 11 }, (_, i) => ({ row: 0, col: i + 2, label: `Strip ${i + 1}`, zone: 'underglow' })),
     ],
     strips: { underglow: { from: -90, clockwise: false } },
+  },
+  'redragon-k587-pro': {
+    keys: K587_SLOTS.map((l) => l.key),
+    exclude: [
+      // The top bar: M1 to MR, the media keys' red labels, the status lights and the strip under
+      // them aren't lights the app sets.
+      { x: 0, y: 0, w: 100, h: 16.5 },
+      // G2 and G3 stay green whatever is sent: the keyboard lights them itself.
+      { x: 2, y: 44, w: 6.8, h: 23.5 },
+    ],
+    leds: K587_SLOTS.map(({ key, slot }) => ({ row: slot % 6, col: Math.floor(slot / 6), label: keyLabel(key), key })),
   },
 };

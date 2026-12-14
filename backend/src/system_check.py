@@ -32,6 +32,17 @@ UINPUT_RULE_COMMAND = (
     " && sudo udevadm control --reload"
     " && sudo udevadm trigger --action=change --sysname-match=uinput"
 )
+# Keyboards whose lighting RazerCtrl sets through their raw HID nodes (/dev/hidraw*), which are
+# root-only unless a rule opens them: (vendor, product, name). 258a:010c is a chipset ID that the
+# Redragon K587 PRO shares with AULA, Kreo and other keyboards on its cable.
+HIDRAW_KEYBOARDS = (("258A", "010C", "Redragon K587 PRO"),)
+HIDRAW_RULE_COMMAND = (
+    'echo \'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="258a", ATTRS{idProduct}=="010c",'
+    ' GROUP="input", MODE="0660"\''
+    " | sudo tee /etc/udev/rules.d/99-razerctrl-keyboards.rules"
+    " && sudo udevadm control --reload"
+    " && sudo udevadm trigger --action=change --subsystem-match=hidraw"
+)
 # Steam Input's virtual "Microsoft X-Box 360 pad".
 STEAM_PAD = "Vendor=28de Product=11ff"
 
@@ -409,6 +420,70 @@ def uinput_check():
     )
 
 
+def _hidraw_nodes(vendor, product):
+    """The /dev/hidraw* nodes of a HID device, one per interface."""
+    nodes = []
+    try:
+        entries = list(Path("/sys/bus/hid/devices").iterdir())
+    except OSError:
+        return nodes
+    for entry in entries:
+        parts = entry.name.split(":")  # "0003:258A:010C.0002"
+        if len(parts) != 3 or (parts[1].upper(), parts[2].split(".")[0].upper()) != (
+            vendor,
+            product,
+        ):
+            continue
+        try:
+            nodes += [Path("/dev") / node.name for node in (entry / "hidraw").iterdir()]
+        except OSError:
+            pass
+    return sorted(nodes)
+
+
+def keyboard_lighting_check():
+    """Whether RazerCtrl can reach the lighting of a plugged-in keyboard it drives over raw HID.
+    Shown only while one is plugged in by cable."""
+    label = "Keyboard lighting (/dev/hidraw)"
+    for vendor, product, name in HIDRAW_KEYBOARDS:
+        nodes = _hidraw_nodes(vendor, product)
+        if not nodes:
+            continue
+        if all(os.access(node, os.R_OK | os.W_OK) for node in nodes):
+            return _check("hidraw", label, "ok", f"RazerCtrl can reach your {name}'s lighting.")
+        try:
+            input_gid = grp.getgrnam("input").gr_gid
+        except KeyError:
+            input_gid = None
+        if any(n.stat().st_gid != input_gid or n.stat().st_mode & 0o060 != 0o060 for n in nodes):
+            return _check(
+                "hidraw",
+                label,
+                "warn",
+                f"Your {name}'s lighting connection is root-only, so RazerCtrl can't set its"
+                " lighting. The keyboard itself works.",
+                "Let the input group use it. You also need to be in that group.",
+                HIDRAW_RULE_COMMAND,
+            )
+        if _group_state("input") == "pending":
+            return _check(
+                "hidraw",
+                label,
+                "warn",
+                "You were added to the input group after this session started.",
+                RELOGIN,
+            )
+        return _check(
+            "hidraw",
+            label,
+            "warn",
+            f"You aren't in the input group, so RazerCtrl can't set your {name}'s lighting.",
+            "Add yourself to it, then log out and back in.",
+            "sudo gpasswd -a $USER input",
+        )
+    return None
+
+
 def steam_check():
     label = "Steam Input"
     if STEAM_PAD in _read("/proc/bus/input/devices"):
@@ -433,6 +508,7 @@ def run_checks(mode, forced_mock, daemon_running, daemon_version):
         ("razer-group", "OpenRazer access", group_check),
         ("input", "Reading keyboards and controllers", input_check),
         ("uinput", "Sending remapped input (/dev/uinput)", uinput_check),
+        ("hidraw", "Keyboard lighting (/dev/hidraw)", keyboard_lighting_check),
         ("steam", "Steam Input", steam_check),
     )
     results = []

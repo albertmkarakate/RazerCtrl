@@ -22,6 +22,11 @@ export interface DeviceCapabilities {
   matrix?: [number, number] | null;
   /** The backend can remap this device's keys and buttons. */
   has_remap?: boolean;
+  /** Why its lighting can't be set now (unplugged cable, missing access...), when it can be
+   *  set at other times. */
+  lighting_note?: string;
+  /** Its lights can be kept off while the screen saver is on. */
+  has_screensaver_off?: boolean;
 }
 
 export interface Device {
@@ -224,6 +229,8 @@ export interface DeviceState {
   idle_time?: number;
   /** Battery percent at which it blinks to warn it's low (5-25). */
   low_battery_threshold?: number;
+  /** Its lights go off while the screen saver is on. */
+  lights_off_with_screensaver?: boolean;
   /** Which of a keypad's single-colour profile lights are on (the Tartarus has a red, a green
    *  and a blue one). */
   profile_leds?: Partial<Record<ProfileLed, boolean>>;
@@ -356,6 +363,9 @@ export const api = {
 
   /** A wireless device's sleep timer (seconds) and low-battery level (percent); either can be left out. */
   setPower: (data: { serial: string; idle_time?: number; low_battery_threshold?: number }) => post('/power', data),
+
+  /** Keep a device's lights off while the screen saver is on. */
+  setScreensaverOff: (data: { serial: string; enabled: boolean }) => post('/lighting/screensaver', data),
 
   setPerformance: (data: {
     serial: string;

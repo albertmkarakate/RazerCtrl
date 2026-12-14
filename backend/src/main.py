@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from typing import Any, Dict, List, Optional
 
 from . import input_devices, system_check
+from .keyboard_lighting import KEYBOARDS, KeyboardLighting
 from .macros import MacroStore
 from .profiles import ProfileManager, ProfileStore
 from .request_guard import RequestGuard, is_local_bind
@@ -36,6 +37,9 @@ except Exception as e:
 # Remapping changes what real keyboards and mice send, so it is off in forced mock mode.
 REMAP_ENABLED = not FORCE_MOCK and input_devices.available()
 macro_store = MacroStore()
+# Lighting of the non-Razer keyboards the app drives itself (the K587 PRO on its cable). Off in
+# forced mock mode, like remapping: it changes a real keyboard.
+keyboard_lighting = KeyboardLighting(enabled=not FORCE_MOCK)
 
 
 def _razer_connections():
@@ -72,9 +76,11 @@ async def lifespan(_app):
         remap_manager.start()
     if BACKEND_MODE == "openrazer":
         threading.Thread(target=_keep_frames, name="frames", daemon=True).start()
+    keyboard_lighting.start()
     yield
     _stop_frames.set()
     remap_manager.shutdown()
+    keyboard_lighting.shutdown()
 
 
 app = FastAPI(title="RazerCtrl API", lifespan=lifespan)
@@ -138,6 +144,12 @@ class PerformanceRequest(BaseModel):
 class BrightnessRequest(BaseModel):
     serial: str
     brightness: int
+
+
+class ScreensaverRequest(BaseModel):
+    serial: str
+    # Keep the device's lights off while the screen saver (or lock screen) is on.
+    enabled: bool
 
 
 class PowerRequest(BaseModel):
@@ -238,10 +250,20 @@ def _input_devices():
     if FORCE_MOCK:
         return []
     try:
-        return input_devices.list_devices()
+        devices = input_devices.list_devices()
     except Exception as e:
         logger.warning(f"Input device scan failed: {e}")
         return []
+    for dev in devices:
+        if dev.get("catalog_id") in KEYBOARDS:
+            dev["capabilities"].update(keyboard_lighting.capabilities(dev["catalog_id"]))
+    return devices
+
+
+def _lighting_for(serial):
+    """The service that sets a device's lighting: the app's own for the keyboards it drives,
+    OpenRazer's (or the mock's) for the rest."""
+    return keyboard_lighting if keyboard_lighting.handles(serial) else razer_service
 
 
 def _all_devices():
@@ -282,6 +304,8 @@ async def get_device(serial: str):
     try:
         if serial.startswith("input:"):
             state = None if FORCE_MOCK else input_devices.get_device_state(serial)
+            if state and keyboard_lighting.handles(serial):
+                state.update(keyboard_lighting.state(serial))
         else:
             state = razer_service.get_device_state(serial)
         if not state:
@@ -300,7 +324,10 @@ def get_lighting(serial: str):
     {"matrix": {effect: "custom", frame}} for per-key colours, or {zone: {unsupported: name}}
     for an effect the app can't set. (Runs in a thread.)"""
     try:
-        lighting = None if serial.startswith("input:") else razer_service.get_lighting(serial)
+        if keyboard_lighting.handles(serial):
+            lighting = None if FORCE_MOCK else keyboard_lighting.get_lighting(serial)
+        else:
+            lighting = None if serial.startswith("input:") else razer_service.get_lighting(serial)
     except Exception as e:
         logger.error(f"Error reading lighting of {serial}: {e}")
         raise HTTPException(status_code=500, detail="Couldn't read the device's lighting")
@@ -332,7 +359,7 @@ def _device_call(action: str, fn, *args):
 async def set_lighting(request: LightingRequest):
     return _device_call(
         "lighting",
-        razer_service.set_lighting,
+        _lighting_for(request.serial).set_lighting,
         request.serial,
         request.zone,
         request.effect,
@@ -345,13 +372,27 @@ async def set_lighting(request: LightingRequest):
 @app.put("/api/lighting/{serial}/frame")
 def set_frame(serial: str, request: FrameRequest):
     """Give each LED its own colour (per-key lighting). (Runs in a thread.)"""
-    return _device_call("per-key lighting", razer_service.set_frame, serial, request.frame)
+    return _device_call("per-key lighting", _lighting_for(serial).set_frame, serial, request.frame)
 
 
 @app.post("/api/brightness")
 async def set_brightness(request: BrightnessRequest):
     return _device_call(
-        "brightness", razer_service.set_brightness, request.serial, request.brightness
+        "brightness",
+        _lighting_for(request.serial).set_brightness,
+        request.serial,
+        request.brightness,
+    )
+
+
+@app.post("/api/lighting/screensaver")
+async def set_screensaver_off(request: ScreensaverRequest):
+    """Whether the device's lights go off while the screen saver is on."""
+    service = _lighting_for(request.serial)
+    if not hasattr(service, "set_screensaver_off"):
+        raise HTTPException(status_code=400, detail="This device has no such setting")
+    return _device_call(
+        "screen saver lighting", service.set_screensaver_off, request.serial, request.enabled
     )
 
 

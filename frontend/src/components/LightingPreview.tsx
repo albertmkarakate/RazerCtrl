@@ -165,6 +165,9 @@ export function shade(
       }
       return [...base, Math.max(0, k)];
     }
+    case 'onboard':
+      // The keyboard's own effect isn't known here: a dim, slow rainbow stands in for it.
+      return [...hueToRgb((((u - t * 0.08) % 1) + 1) * 360 % 360), 0.45];
     default: // none
       return [0, 0, 0, 0];
   }

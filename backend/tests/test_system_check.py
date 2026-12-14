@@ -201,6 +201,34 @@ def test_uinput_check(system, monkeypatch):
     assert sc.uinput_check()["command"] == "sudo gpasswd -a $USER input"
 
 
+def test_keyboard_lighting_check(system, monkeypatch):
+    assert sc.keyboard_lighting_check() is None  # no such keyboard plugged in
+
+    system("/sys/bus/hid/devices/0003:258A:010C.0001/hidraw/hidraw0/uevent")
+    system("/sys/bus/hid/devices/0003:258A:010C.0002/hidraw/hidraw1/uevent")
+    system("/sys/bus/hid/devices/0003:1532:00AA.0003/hidraw/hidraw4/uevent")
+    nodes = [system("/dev/hidraw0"), system("/dev/hidraw1"), system("/dev/hidraw4")]
+    asked = []
+    monkeypatch.setattr(sc.os, "access", lambda path, mode: asked.append(path.name) or True)
+    assert sc.keyboard_lighting_check()["status"] == "ok"
+    assert asked == ["hidraw0", "hidraw1"]  # only the keyboard's own nodes
+
+    monkeypatch.setattr(sc.os, "access", lambda path, mode: False)
+    monkeypatch.setattr(sc.grp, "getgrnam", lambda name: types.SimpleNamespace(gr_gid=os.getgid()))
+    for node in nodes:
+        node.chmod(0o600)  # root-only
+    missing = sc.keyboard_lighting_check()
+    assert missing["status"] == "warn" and missing["command"] == sc.HIDRAW_RULE_COMMAND
+    assert "Redragon K587 PRO" in missing["detail"]
+
+    for node in nodes:
+        node.chmod(0o660)  # open to the group, but this session isn't in it yet
+    monkeypatch.setattr(sc, "_group_state", lambda name: "pending")
+    assert sc.keyboard_lighting_check()["fix"] == sc.RELOGIN
+    monkeypatch.setattr(sc, "_group_state", lambda name: "absent")
+    assert sc.keyboard_lighting_check()["command"] == "sudo gpasswd -a $USER input"
+
+
 def test_steam_check(system):
     system("/proc/bus/input/devices", "I: Bus=0003 Vendor=046d Product=c52b Version=0111\n")
     assert sc.steam_check()["status"] == "ok"

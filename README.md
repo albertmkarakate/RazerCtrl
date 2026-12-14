@@ -14,6 +14,7 @@ A high-fidelity, open-source Linux desktop suite for professional configuration 
 
 - 🖱️ **Device Ecosystem**: Automatic detection and management of Razer mice, keyboards, and headsets via OpenRazer.
 - 🌈 **Chroma Studio**: Pick an effect, colour, speed and direction for one device, one zone or all of them, with a live preview, brightness, presets and Live Sync. **Per-key** gives each LED its own colour (the Tartarus V2's keys, the Basilisk V3 Pro's wheel, logo and underglow, or any device with an LED matrix): paint them on a grid or on the device's photo. RazerCtrl remembers them in `~/.config/razerctrl/frames.json` and draws them again when the device is plugged back in or the OpenRazer daemon restarts.
+- 🟥 **Redragon K587 PRO lighting** (on its USB cable): RazerCtrl drives its lights itself: Static, Breathing, Spectrum, Wave, Off and Per-key colours, with brightness, from the Lighting tab or Chroma Studio. **Built-in** hands them back to the keyboard's own effect (the one its Fn keys pick), which it also returns to whenever RazerCtrl isn't running. Its lights can go off while the screen saver or lock screen is on. M1, G2 and G3 keep the colours the keyboard gives them (macros and colours set in Redragon's Windows software stay on the keyboard). Stored in `~/.config/razerctrl/keyboard_lighting.json`.
 - ⚡ **Performance Tuning**: Granular DPI adjustment, with up to five DPI stages you can add, remove and set, and high-frequency polling rate control. A wireless mouse's sleep timer (1 to 15 minutes) and the battery level at which it blinks to warn it's low (5% to 25%).
 - ⌨️ **Key Remapping**: Bind any key, button or wheel to keys, combos, media and mouse actions; applied by the built-in evdev/uinput remapper, also for non-Razer devices such as the Redragon K587 PRO.
 - ⏺️ **Macros**: Record key presses and pauses, edit them, and bind a macro to a key on a remapped device.
@@ -100,6 +101,8 @@ sudo gpasswd -a $USER input
 # Remapping sends input through /dev/uinput
 echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/99-razerctrl-uinput.rules
 echo uinput | sudo tee /etc/modules-load.d/razerctrl-uinput.conf
+# Redragon K587 PRO lighting (on its cable): lets the input group reach its raw HID nodes
+echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="258a", ATTRS{idProduct}=="010c", GROUP="input", MODE="0660"' | sudo tee /etc/udev/rules.d/99-razerctrl-keyboards.rules
 systemctl --user enable openrazer-daemon
 ```
 Then log out and back in.
@@ -130,7 +133,7 @@ In a device's **Customize** tab, pick a control and choose a key, combo or actio
 **Apply to device**. The backend grabs only that device's input and sends your bindings instead;
 everything you didn't bind works as usual.
 
-- Works for connected Razer devices, the Redragon K587 PRO (Bluetooth or USB) and Xbox-style
+- Works for connected Razer devices, the Redragon K587 PRO (Bluetooth, its 2.4 GHz receiver or USB) and Xbox-style
   controllers (Xbox pads and the many pads that use the same driver, such as GameSir).
 - Saved in `~/.config/razerctrl/remaps.json` and restored when the backend starts. Razer devices are
   saved by model, so bindings made with a mouse on its cable still apply on its wireless dongle, and
@@ -157,7 +160,7 @@ everything you didn't bind works as usual.
 
 ## ❓ Troubleshooting
 
-- **Start with the System page**: it checks the OpenRazer daemon, the Razer drivers, your groups, `/dev/uinput` and Steam Input, and gives a command to fix each problem.
+- **Start with the System page**: it checks the OpenRazer daemon, the Razer drivers, your groups, `/dev/uinput`, a plugged-in Redragon keyboard's lighting access and Steam Input, and gives a command to fix each problem.
 - **Razer devices vanished after a kernel update**: the drivers weren't rebuilt for the new kernel. Install that kernel's headers and run `sudo dkms autoinstall`, then reboot.
 - **Device not detected**: Ensure `openrazer-daemon` is running (`systemctl --user enable --now openrazer-daemon`) and you are in OpenRazer's group (`openrazer`, or `plugdev` on older releases).
 - **Remapping says it has no permission**: join the `input` group and give it `/dev/uinput` (see *Groups and device access* above), then log out and back in.

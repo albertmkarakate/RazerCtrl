@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type Key, type ReactNode } from 'react';
 import {
   Check,
+  Cpu,
   Eraser,
   Grid3x3,
   HeartPulse,
@@ -52,6 +53,7 @@ const EFFECT_ICONS: Record<string, LucideIcon> = {
   starlight_random: Sparkle,
   ripple: Radio,
   custom: Grid3x3,
+  onboard: Cpu,
   none: PowerOff,
 };
 
@@ -889,7 +891,11 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
                 </div>
               ) : (
                 <p className="text-xs leading-relaxed text-zinc-500">
-                  {effect === 'none' ? 'Off turns the lights off.' : `${effectLabel} picks its own colours.`}
+                  {effect === 'none'
+                    ? 'Off turns the lights off.'
+                    : effect === 'onboard'
+                      ? "Built-in hands the lights back to the keyboard's own effect, the one you pick with its Fn keys."
+                      : `${effectLabel} picks its own colours.`}
                 </p>
               )}
             </Card>

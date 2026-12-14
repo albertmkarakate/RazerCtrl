@@ -98,6 +98,34 @@ class OpenRazerService:
                     "matrix": [4, 6],
                 },
             },
+            {
+                # Not a Razer device: in the real app its lighting is RazerCtrl's own
+                # (keyboard_lighting.py). Here it stands in for it so the UI can be tried.
+                "id": "redragon-mock-001",
+                "name": "Redragon K587 PRO",
+                "type": "keyboard",
+                "vid_pid": "258a:010c",
+                "firmware": None,
+                "connection": "USB",
+                "catalog_id": "redragon-k587-pro",
+                "capabilities": {
+                    "has_lighting": True,
+                    "has_dpi": False,
+                    "has_dpi_stages": False,
+                    "has_poll_rate": False,
+                    "has_matrix": True,
+                    "has_brightness": True,
+                    "has_battery": False,
+                    "has_idle_time": False,
+                    "has_low_battery_threshold": False,
+                    "has_screensaver_off": True,
+                    "max_dpi": None,
+                    "poll_rates": [],
+                    "effects": ["static", "spectrum", "wave", "breath", "none", "onboard"],
+                    "zones": ["matrix"],
+                    "matrix": [6, 21],
+                },
+            },
         ]
         self._state = {
             "viper-mock-001": {
@@ -126,6 +154,12 @@ class OpenRazerService:
                 "brightness": 100,
                 "profile_leds": {"red": False, "green": False, "blue": True},
             },
+            "redragon-mock-001": {
+                "battery": None,
+                "charging": None,
+                "brightness": 100,
+                "lights_off_with_screensaver": True,
+            },
         }
         self._lighting = {
             "viper-mock-001": {
@@ -152,6 +186,14 @@ class OpenRazerService:
                     "direction": "right",
                 }
             },
+        }
+        self._lighting["redragon-mock-001"] = {
+            "matrix": {
+                "effect": "onboard",
+                "colour_hex": "#00ff41",
+                "speed": 2,
+                "direction": "right",
+            }
         }
         # Per-key colours drawn on each device, while no effect has replaced them.
         self._frames = {}
@@ -242,6 +284,13 @@ class OpenRazerService:
             self._state[serial]["idle_time"] = idle_time
         if low_battery_threshold is not None:
             self._state[serial]["low_battery_threshold"] = low_battery_threshold
+        return True
+
+    def set_screensaver_off(self, serial, enabled):
+        device = self._find(serial)
+        if not device["capabilities"].get("has_screensaver_off"):
+            raise ValueError(f"{device['name']} has no such setting")
+        self._state[serial]["lights_off_with_screensaver"] = bool(enabled)
         return True
 
     def set_brightness(self, serial, brightness):

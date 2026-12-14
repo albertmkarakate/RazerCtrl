@@ -39,8 +39,11 @@ KNOWN_DEVICES = [
         "name": "Redragon K587 PRO",
         "type": "keyboard",
         # (vendor, product) per connection, seen on a real unit: Bluetooth reports itself as
-        # "BT 3.0 KEYBOARD", USB as "BY Tech Gaming Keyboard" (a generic chipset ID).
-        "ids": [(0x3554, 0xFA08), (0x258A, 0x010C)],
+        # "BT 3.0 KEYBOARD", its cable as "BY Tech Gaming Keyboard" (a generic chipset ID) and
+        # its 2.4 GHz receiver as "Compx 2.4G Wireless Receiver".
+        "ids": [(0x3554, 0xFA08), (0x258A, 0x010C), (0x3554, 0xFA09)],
+        # The receiver is a USB device, but the keyboard is wireless on it.
+        "connections": {(0x3554, 0xFA09): "2.4 GHz"},
     },
     {
         "catalog": "xbox-controller",
@@ -175,14 +178,14 @@ def present_ids():
     return {ids: group["bustype"] for ids, group in _groups().items()}
 
 
-def _entry(device_id, name, type_, ids, bustype, catalog, remap_id):
+def _entry(device_id, name, type_, ids, bustype, catalog, remap_id, connection=None):
     return {
         "id": device_id,
         "name": name,
         "type": type_,
         "vid_pid": vid_pid(*ids),
         "firmware": None,
-        "connection": BUS_NAMES.get(bustype, "Wireless"),
+        "connection": connection or BUS_NAMES.get(bustype, "Wireless"),
         "catalog_id": catalog,
         "remap_id": remap_id,
         "capabilities": dict(NO_CAPABILITIES, has_remap=True),
@@ -213,6 +216,7 @@ def list_devices():
                         group["bustype"],
                         known["catalog"],
                         known["catalog"],
+                        known.get("connections", {}).get(ids),
                     )
                 )
     for ids, group in sorted(groups.items()):

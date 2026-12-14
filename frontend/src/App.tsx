@@ -629,11 +629,14 @@ const DeviceView = ({
   devices,
   devicesError,
   onOpenStudio,
+  onShowing,
 }: {
   type: string;
   devices: Device[] | null;
   devicesError: string | null;
   onOpenStudio: () => void;
+  /** Tells the page header which device is shown, when there are several of this type. */
+  onShowing: (name: string) => void;
 }) => {
   const connected = useMemo(
     () => (devices ?? []).filter((d) => d.type.toLowerCase() === type.toLowerCase()),
@@ -647,6 +650,8 @@ const DeviceView = ({
   const catalogEntry = live
     ? (catalog.find((d) => d.id === live.catalog_id) ?? findCatalogEntry(live.name))
     : previews[Math.min(selectedIdx, Math.max(previews.length - 1, 0))];
+  const shownName = live?.name ?? catalogEntry?.name ?? type;
+  useEffect(() => onShowing(shownName), [shownName, onShowing]);
   const caps = live?.capabilities;
   const hasPower = !!caps && (!!caps.has_idle_time || !!caps.has_low_battery_threshold);
   const hasPerformance = !!caps && (caps.has_dpi || caps.has_poll_rate || hasPower);
@@ -663,6 +668,7 @@ const DeviceView = ({
   const [pollingRate, setPollingRate] = useState<number | null>(null);
   const [idleTime, setIdleTime] = useState<number | null>(null);
   const [lowBattery, setLowBattery] = useState<number | null>(null);
+  const [screensaverOff, setScreensaverOff] = useState<boolean | null>(null);
   const [effect, setEffect] = useState<string | null>(null);
   const [color, setColor] = useState('#00ff41');
   const [zone, setZone] = useState('matrix');
@@ -698,6 +704,7 @@ const DeviceView = ({
     setPollingRate(null);
     setIdleTime(null);
     setLowBattery(null);
+    setScreensaverOff(null);
     if (!liveId) return;
     let cancelled = false;
     api
@@ -710,6 +717,7 @@ const DeviceView = ({
         if (state.brightness != null) setBrightness(state.brightness);
         if (state.idle_time != null) setIdleTime(state.idle_time);
         if (state.low_battery_threshold != null) setLowBattery(state.low_battery_threshold);
+        if (state.lights_off_with_screensaver != null) setScreensaverOff(state.lights_off_with_screensaver);
       })
       .catch((e) => !cancelled && setLoadError(e instanceof Error ? e.message : String(e)));
     return () => {
@@ -861,6 +869,14 @@ const DeviceView = ({
   const changeColor = (value: string) => {
     setColor(value);
     commitColor(value);
+  };
+
+  const toggleScreensaverOff = (enabled: boolean) => {
+    if (!live) return;
+    setScreensaverOff(enabled);
+    run(enabled ? 'Lights off with the screen saver' : 'Lights stay on with the screen saver', () =>
+      api.setScreensaverOff({ serial: live.id, enabled }),
+    );
   };
 
   const noDeviceMessage = (
@@ -1057,7 +1073,11 @@ const DeviceView = ({
                 {!live ? (
                   noDeviceMessage
                 ) : !caps?.has_lighting ? (
-                  unsupported('lighting')
+                  caps?.lighting_note ? (
+                    <p className="text-[11px] text-white/40 leading-relaxed">{caps.lighting_note}</p>
+                  ) : (
+                    unsupported('lighting')
+                  )
                 ) : (
                   <>
                     {caps.has_brightness && (
@@ -1131,6 +1151,34 @@ const DeviceView = ({
                         </div>
                       )}
                     </div>
+
+                    {caps.has_screensaver_off && screensaverOff != null && (
+                      <div className="pt-8 border-t border-border space-y-3">
+                        <div className="flex items-center justify-between gap-4">
+                          <div>
+                            <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Screen saver</h3>
+                            <p className="mt-2 text-[11px] text-white/40 leading-relaxed">
+                              Turn the lights off while the screen saver or lock screen is on.
+                            </p>
+                          </div>
+                          <button
+                            role="switch"
+                            aria-checked={screensaverOff}
+                            aria-label="Lights off with the screen saver"
+                            onClick={() => toggleScreensaverOff(!screensaverOff)}
+                            className={`relative w-10 h-5 shrink-0 rounded-full border transition-colors ${
+                              screensaverOff ? 'bg-acid/30 border-acid' : 'bg-surface border-border'
+                            }`}
+                          >
+                            <span
+                              className={`absolute top-0.5 w-3.5 h-3.5 rounded-full transition-all ${
+                                screensaverOff ? 'left-5 bg-acid' : 'left-0.5 bg-white/40'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     <div className="pt-8 border-t border-border space-y-3">
                       {caps && hasPerKey(caps) && (
@@ -1368,6 +1416,9 @@ const DeviceView = ({
 
 export default function App() {
   const [activeView, setActiveView] = useState<ViewType>('Dashboard');
+  // The device a device page shows: the header names it rather than the first of its type.
+  const [shownDevice, setShownDevice] = useState<{ view: string; name: string } | null>(null);
+  const showDevice = useCallback((name: string) => setShownDevice({ view: activeView, name }), [activeView]);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   // Who is signed in and on which computer, for the sidebar.
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
@@ -1435,6 +1486,7 @@ export default function App() {
   const activeDeviceName = (() => {
     if (activeView === 'Dashboard') return 'Overview';
     if (!isDeviceView) return activeView;
+    if (shownDevice?.view === activeView) return shownDevice.name.replace(/^Razer /, '');
     const live = devices?.find((d) => d.type.toLowerCase() === activeView.toLowerCase());
     const preview = catalog.find((d) => d.category.toLowerCase() === activeView.toLowerCase());
     return (live?.name ?? preview?.name ?? activeView).replace(/^Razer /, '');
@@ -1570,6 +1622,7 @@ export default function App() {
                     devices={devices}
                     devicesError={devicesError}
                     onOpenStudio={() => setActiveView('Studio')}
+                    onShowing={showDevice}
                   />
                 )}
                 </ErrorBoundary>

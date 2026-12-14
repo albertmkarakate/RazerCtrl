@@ -1,6 +1,6 @@
 import type { Device } from '../api';
 
-/** OpenRazer effects, in the order Studio lists them, with their names in the app. */
+/** Lighting effects, in the order Studio lists them, with their names in the app. */
 export const EFFECT_LABELS: Record<string, string> = {
   static: 'Static',
   spectrum: 'Spectrum',
@@ -11,6 +11,8 @@ export const EFFECT_LABELS: Record<string, string> = {
   starlight: 'Starlight',
   starlight_random: 'Starlight Random',
   ripple: 'Ripple',
+  // A keyboard RazerCtrl drives itself (the K587 PRO) showing its own effect, set with its Fn keys.
+  onboard: 'Built-in',
   // Studio's per-key colours (a frame), set one device at a time rather than as an effect.
   custom: 'Per-key',
   none: 'Off',
