@@ -112,12 +112,19 @@ Then log out and back in.
 ```bash
 npm run setup   # creates .venv (with access to system openrazer) + installs npm deps
 npm start       # builds the UI and runs the whole app at http://localhost:8000
+npm run service # or: run it as a service that starts when you log in (no sudo)
 ```
 
 - `npm start` runs one process: the backend serves the API and the built UI from the same address.
-  `npm run serve` skips the build. The installer's systemd service (`razerctrl-backend`) does the same.
+  `npm run serve` skips the build. Both run only while their terminal is open.
+- `npm run service` builds the UI and installs the `razerctrl-backend` systemd user service, which
+  runs the app at http://localhost:8000 when you log in, without a terminal. It starts it straight
+  away, and running it again after an update restarts it with the new code. `npm run service:remove`
+  stops and removes it. The installer sets up the same service. The **System** page says whether
+  RazerCtrl runs as the service.
 - `npm run dev` is for working on the code: backend on 127.0.0.1:8000 (reloads on changes) and the
-  UI with hot reload on http://localhost:5173.
+  UI with hot reload on http://localhost:5173. It needs port 8000, so stop the service first:
+  `systemctl --user stop razerctrl-backend` (`npm run service` starts it again).
 - The header shows **OpenRazer · N devices** when it is talking to real hardware.
 - `npm run dev:mock` runs against fake devices (no hardware changes).
 - If `python-openrazer` is missing, the backend logs a warning and falls back to mock devices.
@@ -168,7 +175,7 @@ everything you didn't bind works as usual.
 - **Razer devices vanished after a kernel update**: the drivers weren't rebuilt for the new kernel. Install that kernel's headers and run `sudo dkms autoinstall`, then reboot.
 - **Device not detected**: Ensure `openrazer-daemon` is running (`systemctl --user enable --now openrazer-daemon`) and you are in OpenRazer's group (`openrazer`, or `plugdev` on older releases).
 - **Remapping says it has no permission**: join the `input` group and give it `/dev/uinput` (see *Groups and device access* above), then log out and back in.
-- **UI says "Backend offline"**: start it with `npm run dev` (or `systemctl --user status razerctrl-backend` if installed as a service).
+- **UI says "Backend offline"**: start it with `npm start` or `npm run service`. If it's installed as a service, `systemctl --user status razerctrl-backend` says whether it's running, and `journalctl --user -u razerctrl-backend` shows its log.
 - **UI says "Mock devices"**: the backend can't import `openrazer`. Install `python-openrazer` and re-run `npm run setup`.
 
 ---

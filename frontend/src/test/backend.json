@@ -468,7 +468,7 @@
     },
     {
      "command": null,
-     "detail": "Handling Razer Tartarus V2 (1532:022b) and Razer Basilisk V3 Pro (1532:00aa). Conexant CONEXANT USB AUDIO (1532:0529) isn't supported by OpenRazer, so the app can't change its settings.",
+     "detail": "Handling Razer Basilisk V3 Pro (1532:00aa) and Razer Tartarus V2 (1532:022b). Conexant CONEXANT USB AUDIO (1532:0529) isn't supported by OpenRazer, so the app can't change its settings.",
      "fix": null,
      "id": "drivers",
      "label": "Razer drivers",
@@ -484,7 +484,7 @@
     },
     {
      "command": null,
-     "detail": "Remapping can read all 39 input devices.",
+     "detail": "Remapping can read all 42 input devices.",
      "fix": null,
      "id": "input",
      "label": "Reading keyboards and controllers",
@@ -512,6 +512,14 @@
      "fix": null,
      "id": "steam",
      "label": "Steam Input",
+     "status": "info"
+    },
+    {
+     "command": "cd /home/albertm/Projects/razerctrl && npm run service",
+     "detail": "RazerCtrl runs from a terminal (`npm run dev` or `npm start`), so it stops when that does, and so do your bindings.",
+     "fix": "Run it as a service instead: it starts when you log in and keeps running without a terminal. No sudo needed.",
+     "id": "service",
+     "label": "RazerCtrl service",
      "status": "info"
     }
    ]

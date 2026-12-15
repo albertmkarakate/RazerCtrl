@@ -5,7 +5,6 @@
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
-ROOT="$(pwd)"
 ME="$(id -un)"
 
 if [ "$(id -u)" -eq 0 ]; then
@@ -94,28 +93,9 @@ bash scripts/setup.sh
 echo "==> Building the app"
 npm run build
 
-# 6. systemd user service: runs the backend, which also serves the UI
-echo "==> Setting up the razerctrl-backend user service"
-mkdir -p ~/.config/systemd/user/
-cat <<EOF > ~/.config/systemd/user/razerctrl-backend.service
-[Unit]
-Description=RazerCtrl (http://localhost:8000)
-After=openrazer-daemon.service
-
-[Service]
-Type=simple
-WorkingDirectory=$ROOT
-ExecStart=$ROOT/.venv/bin/python $ROOT/backend/run.py
-Environment=RAZERCTRL_RELOAD=0
-Restart=always
-RestartSec=3
-
-[Install]
-WantedBy=default.target
-EOF
-
-systemctl --user daemon-reload
-systemctl --user enable razerctrl-backend.service
+# 6. systemd user service: runs the backend, which also serves the UI. It starts at your next
+# login, once the new groups apply (`npm run service` starts it now).
+bash scripts/service.sh enable
 
 echo "--------------------------------------------------"
 echo "RazerCtrl is installed."

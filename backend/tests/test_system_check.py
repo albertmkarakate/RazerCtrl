@@ -2,6 +2,7 @@
 
 import os
 import pathlib
+import shlex
 import types
 
 import pytest
@@ -243,4 +244,50 @@ def test_a_broken_check_does_not_hide_the_others(system, monkeypatch):
     monkeypatch.setattr(sc, "driver_check", broken)
     checks = {c["id"]: c for c in sc.run_checks("mock", True, False, None)}
     assert checks["drivers"]["status"] == "warn" and "boom" in checks["drivers"]["detail"]
-    assert {"openrazer", "input", "uinput", "steam"} <= set(checks)
+    assert {"openrazer", "input", "uinput", "steam", "service"} <= set(checks)
+
+
+# ---- Running as a service --------------------------------------------------------------------
+
+UNITS = "/home/me/.config/systemd/user"
+TERMINAL = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-konsole-1234.scope\n"
+SERVICE = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/razerctrl-backend.service\n"
+
+
+def test_service_check(system, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", "/home/me/.config")
+    install = f"cd {shlex.quote(sc.APP_DIR)} && npm run service"
+
+    assert "doesn't use systemd" in sc.service_check()["detail"]
+    system("/run/systemd/system/.keep")
+
+    # Run from a terminal: offers the service.
+    system("/proc/self/cgroup", TERMINAL)
+    check = sc.service_check()
+    assert (check["status"], check["command"]) == ("info", install)
+    assert "runs from a terminal" in check["detail"]
+
+    # The service is installed, but this copy runs from a terminal.
+    system(f"{UNITS}/razerctrl-backend.service", f"[Service]\nWorkingDirectory={sc.APP_DIR}\n")
+    wants = system(f"{UNITS}/default.target.wants/razerctrl-backend.service")
+    check = sc.service_check()
+    assert (check["status"], check["command"]) == ("info", None)
+    assert "installed too" in check["detail"]
+
+    # Running as the service.
+    system("/proc/self/cgroup", SERVICE)
+    assert sc.service_check()["status"] == "ok"
+
+    # Running as the service, which doesn't start at login.
+    wants.unlink()
+    check = sc.service_check()
+    assert (check["status"], check["command"]) == (
+        "warn",
+        "systemctl --user enable razerctrl-backend",
+    )
+
+    # The service runs another copy of RazerCtrl.
+    system(f"{UNITS}/razerctrl-backend.service", "WorkingDirectory=/srv/old copy 100%%/RazerCtrl\n")
+    check = sc.service_check()
+    assert (check["status"], check["command"]) == ("warn", install)
+    assert "/srv/old copy 100%/RazerCtrl" in check["detail"]

@@ -12,6 +12,7 @@ import logging
 import os
 import pwd
 import re
+import shlex
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -45,6 +46,10 @@ HIDRAW_RULE_COMMAND = (
 )
 # Steam Input's virtual "Microsoft X-Box 360 pad".
 STEAM_PAD = "Vendor=28de Product=11ff"
+# The systemd user service `npm run service` installs (scripts/service.sh), and the RazerCtrl
+# folder this backend runs from.
+SERVICE = "razerctrl-backend.service"
+APP_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def _check(id_, label, status, detail, fix=None, command=None):
@@ -497,6 +502,87 @@ def steam_check():
     return _check("steam", label, "ok", "Steam isn't adding a virtual controller.")
 
 
+# --- Running as a service --------------------------------------------------------------------
+
+
+def _unit_folder(unit):
+    """The folder a razerctrl-backend unit runs RazerCtrl from (its WorkingDirectory)."""
+    for line in unit.splitlines():
+        key, _, value = line.partition("=")
+        if key.strip() == "WorkingDirectory":
+            return value.strip().strip('"').replace("%%", "%")
+    return None
+
+
+def service_check():
+    label = "RazerCtrl service"
+    command = f"cd {shlex.quote(APP_DIR)} && npm run service"
+    if not Path("/run/systemd/system").exists():
+        return _check(
+            "service",
+            label,
+            "info",
+            "This system doesn't use systemd, so RazerCtrl can't run as a service here. It runs"
+            " while `npm start` does; your desktop's autostart settings can start that when you"
+            " log in.",
+        )
+    # A service's processes sit in a control group named after it.
+    as_service = any(
+        line.rstrip().endswith("/" + SERVICE) for line in _read("/proc/self/cgroup").splitlines()
+    )
+    units = Path(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"))
+    units = units / "systemd" / "user"
+    unit = _read(units / SERVICE)
+    enabled = (units / "default.target.wants" / SERVICE).exists()
+    folder = _unit_folder(unit)
+    if folder and os.path.realpath(folder) != os.path.realpath(APP_DIR):
+        return _check(
+            "service",
+            label,
+            "warn",
+            f"The `razerctrl-backend` service runs the copy of RazerCtrl in {folder}, not this"
+            f" one in {APP_DIR}.",
+            "Point the service at this folder; it restarts with this copy:",
+            command,
+        )
+    if as_service and enabled:
+        return _check(
+            "service",
+            label,
+            "ok",
+            "RazerCtrl runs as the `razerctrl-backend` service: it starts when you log in and"
+            " keeps running with this window closed.",
+        )
+    if as_service:
+        return _check(
+            "service",
+            label,
+            "warn",
+            "RazerCtrl runs as the `razerctrl-backend` service, but the service doesn't start"
+            " when you log in.",
+            "Have it start when you log in:",
+            "systemctl --user enable razerctrl-backend",
+        )
+    if unit and enabled:
+        return _check(
+            "service",
+            label,
+            "info",
+            "This copy of RazerCtrl runs from a terminal (`npm run dev` or `npm start`). The"
+            " `razerctrl-backend` service is installed too, and starts RazerCtrl when you log in.",
+        )
+    return _check(
+        "service",
+        label,
+        "info",
+        "RazerCtrl runs from a terminal (`npm run dev` or `npm start`), so it stops when that"
+        " does, and so do your bindings.",
+        "Run it as a service instead: it starts when you log in and keeps running without a"
+        " terminal. No sudo needed.",
+        command,
+    )
+
+
 def run_checks(mode, forced_mock, daemon_running, daemon_version):
     checks = (
         (
@@ -510,6 +596,7 @@ def run_checks(mode, forced_mock, daemon_running, daemon_version):
         ("uinput", "Sending remapped input (/dev/uinput)", uinput_check),
         ("hidraw", "Keyboard lighting (/dev/hidraw)", keyboard_lighting_check),
         ("steam", "Steam Input", steam_check),
+        ("service", "RazerCtrl service", service_check),
     )
     results = []
     for id_, label, run in checks:

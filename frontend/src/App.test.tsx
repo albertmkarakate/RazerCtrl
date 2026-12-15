@@ -143,6 +143,16 @@ describe('the app, against the mock backend', () => {
     noProblem();
   });
 
+  it('says on the System page whether RazerCtrl runs as a service', async () => {
+    render(<App />);
+    await screen.findByText('Razer Tartarus V2');
+    await open(/^System/);
+    const check = (await screen.findByRole('heading', { name: 'RazerCtrl service' })).closest('div.flex')!.parentElement!;
+    expect(check).toHaveTextContent(/runs from a terminal/);
+    expect(check).toHaveTextContent(/npm run service/);
+    noProblem();
+  });
+
   it('shows a Tartarus binding saved on the backend', async () => {
     render(<App />);
     await screen.findByText('Razer Tartarus V2');
