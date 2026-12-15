@@ -49,8 +49,8 @@ Before installing, ensure you have the following drivers installed on your syste
 Run the universal installer to set up dependencies, groups, and system services automatically:
 
 ```bash
-git clone https://github.com/your-username/neondesk-control.git
-cd neondesk-control
+git clone https://github.com/albertmkarakate/RazerCtrl.git
+cd RazerCtrl
 chmod +x install.sh
 ./install.sh
 ```
