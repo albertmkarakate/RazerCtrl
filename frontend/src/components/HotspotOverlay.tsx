@@ -14,8 +14,6 @@ interface Props {
   bindings?: Record<string, string>;
   /** Region of the artwork the layer shows (zoom); markers are placed and sized relative to it. */
   view?: ViewBox;
-  /** Draw controls without an evdev code (handled by the device itself) as fixed. */
-  markFixed?: boolean;
   /** Marker size multiplier (see Device.markerScale). */
   markerScale?: number;
 }
@@ -26,7 +24,6 @@ export function HotspotOverlay({
   onSelect,
   bindings = {},
   view = FULL_VIEW,
-  markFixed = false,
   markerScale = 1,
 }: Props) {
   const scale = 100 / view.size;
@@ -34,7 +31,7 @@ export function HotspotOverlay({
     <div className="hotspot-layer">
       {hotspots.map((spot) => {
         const label = hotspotLabel(spot.id, spot.code);
-        const fixed = markFixed && !spot.code;
+        const fixed = !!spot.fixed && !spot.code;
         const glyph = bindingGlyph(bindings[spot.id]);
         const lg = spot.size === 'lg';
         const style = {

@@ -129,6 +129,20 @@ describe('the app, against the mock backend', () => {
     expect(changes()).toEqual([]);
   });
 
+  it('lays out a mouse and keyboard the catalog doesn’t have', async () => {
+    render(<App />);
+    await screen.findByText('Razer Viper Ultimate');
+    await open(/^Mouse/);
+    await userEvent.click(await screen.findByRole('button', { name: 'Customize' }));
+    expect(await screen.findByTitle('Right Click → Default')).toBeInTheDocument();
+    expect(screen.getByTitle('Left Click (handled by the device)')).toHaveClass('is-fixed');
+    expect(screen.queryByText(/No button layout/)).not.toBeInTheDocument();
+    await open(/^Keyboard/);
+    await userEvent.click(await screen.findByRole('button', { name: 'Customize' }));
+    expect(await screen.findByTitle('Space → Default')).toBeInTheDocument();
+    noProblem();
+  });
+
   it('shows a Tartarus binding saved on the backend', async () => {
     render(<App />);
     await screen.findByText('Razer Tartarus V2');

@@ -41,7 +41,6 @@ export function DeviceViewport({ device, fallbackName, activeTab, selectedHotspo
       onSelect={(id) => onSelectHotspot(selectedHotspot === id ? null : id)}
       bindings={bindings}
       view={view}
-      markFixed={device.hotspots.some((h) => h.code)}
       markerScale={device.markerScale}
     />
   );

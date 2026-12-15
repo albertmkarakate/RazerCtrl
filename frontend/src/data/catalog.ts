@@ -1,5 +1,5 @@
 import devicesData from './devices.json';
-import type { Device as CatalogDevice } from '../components/types';
+import type { Device as CatalogDevice, Hotspot } from '../components/types';
 
 export type { CatalogDevice };
 
@@ -17,7 +17,28 @@ const photoModules = import.meta.glob('../assets/devices/photos/*.webp', {
   eager: true,
 }) as Record<string, string>;
 
-export const catalog = devicesData.devices as CatalogDevice[];
+// In devices.json, devices that share a layout (the keyboards' keys) name it instead of listing it.
+type Entry = Omit<CatalogDevice, 'hotspots'> & { hotspots?: Hotspot[]; layout?: string };
+const { layouts } = devicesData as { layouts: Record<string, Hotspot[]> };
+const withLayout = ({ layout, ...entry }: Entry): CatalogDevice => ({
+  ...entry,
+  hotspots: entry.hotspots ?? layouts[layout!],
+});
+
+export const catalog = (devicesData.devices as Entry[]).map(withLayout);
+
+const genericLayouts = Object.fromEntries(
+  Object.entries(devicesData.generic as Record<string, Entry>).map(([type, entry]) => [type, withLayout(entry)]),
+);
+
+/** A layout for a connected mouse or keyboard the catalog doesn't have: the standard controls on a
+ *  plain drawing, named after the device, so it can still be remapped. */
+export function genericLayoutFor(device: { name: string; type: string }): CatalogDevice | undefined {
+  const layout = genericLayouts[device.type.toLowerCase()];
+  return layout && { ...layout, name: device.name };
+}
+
+export const isGenericLayout = (entry: CatalogDevice | undefined) => !!entry?.id.startsWith('generic-');
 
 export function svgFor(asset: string | undefined): string | undefined {
   return asset ? svgModules[`../assets/devices/${asset}`] : undefined;

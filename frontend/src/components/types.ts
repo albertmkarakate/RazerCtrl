@@ -7,9 +7,12 @@ export interface Hotspot {
   y: number;
   /** 'lg' draws a keycap-sized marker (room for the number and the binding); default 'sm'. */
   size?: 'lg' | 'sm';
-  /** Linux evdev code the control sends (KEY_*, BTN_*, REL_WHEEL+/-...); absent when the
-   *  device handles the control itself, so it can't be remapped. */
+  /** Linux evdev code the control sends (KEY_*, BTN_*, REL_WHEEL+/-...); absent when that
+   *  isn't known (Detect can find it) or the control sends nothing (`fixed`). */
   code?: string;
+  /** The device acts on this control itself (DPI and profile buttons, Fn), so it sends nothing a
+   *  binding could catch; or it's left click, which is never remapped. */
+  fixed?: boolean;
 }
 
 /** A square region of the artwork, in %: left, top and side length. */
@@ -25,7 +28,6 @@ export interface Device {
   category: DeviceCategory;
   asset: string;
   lightingZones: string[];
-  buttons: string[];
   hotspots: Hotspot[];
   /** Region the Customize tab zooms to (photo artwork only). */
   focus?: ViewBox;

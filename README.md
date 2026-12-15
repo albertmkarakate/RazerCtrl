@@ -142,6 +142,10 @@ everything you didn't bind works as usual.
   backend releases every device too.
 - Controls a device handles itself (DPI buttons, the K587's G-keys and Fn) are shown dashed and can't
   be remapped. DPI/profile and app-launch actions aren't sent yet.
+- Every mouse and keyboard in the app knows what its standard controls send. A control it doesn't
+  know yet (such as a mouse's third side button) can be found with **Detect what it sends**: press it once.
+  A mouse or keyboard the app has no drawing for gets a standard layout: mouse buttons and wheel, or a
+  tenkeyless keyboard.
 - **Macros page**: record key presses and releases with the pauses between them, add pauses and mouse
   clicks, and choose whether a macro plays once, repeats while its key is held, or toggles on and off.
   Bind it from Customize → Macros. Macros are saved in `~/.config/razerctrl/macros.json` and play

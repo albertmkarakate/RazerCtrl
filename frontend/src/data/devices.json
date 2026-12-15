@@ -12,62 +12,60 @@
         "underglow-strip",
         "dpi-indicator"
       ],
-      "buttons": [
-        "left-click",
-        "right-click",
-        "scroll-click",
-        "scroll-up",
-        "scroll-down",
-        "side-btn-1",
-        "side-btn-2",
-        "dpi-up",
-        "dpi-down"
-      ],
       "hotspots": [
         {
           "id": "left-click",
           "x": 8,
-          "y": 15
+          "y": 15,
+          "fixed": true
         },
         {
           "id": "right-click",
           "x": 19,
-          "y": 15
+          "y": 15,
+          "code": "BTN_RIGHT"
         },
         {
           "id": "scroll-click",
           "x": 30,
-          "y": 15
+          "y": 15,
+          "code": "BTN_MIDDLE"
         },
         {
           "id": "scroll-up",
           "x": 41,
-          "y": 15
+          "y": 15,
+          "code": "REL_WHEEL+"
         },
         {
           "id": "scroll-down",
           "x": 52,
-          "y": 15
+          "y": 15,
+          "code": "REL_WHEEL-"
         },
         {
           "id": "side-btn-1",
           "x": 63,
-          "y": 15
+          "y": 15,
+          "code": "BTN_EXTRA"
         },
         {
           "id": "side-btn-2",
           "x": 74,
-          "y": 15
+          "y": 15,
+          "code": "BTN_SIDE"
         },
         {
           "id": "dpi-up",
           "x": 85,
-          "y": 15
+          "y": 15,
+          "fixed": true
         },
         {
           "id": "dpi-down",
           "x": 8,
-          "y": 25
+          "y": 25,
+          "fixed": true
         }
       ]
     },
@@ -82,74 +80,72 @@
         "underglow-strip",
         "dpi-indicator"
       ],
-      "buttons": [
-        "left-click",
-        "right-click",
-        "scroll-click",
-        "scroll-up",
-        "scroll-down",
-        "side-btn-1",
-        "side-btn-2",
-        "dpi-up",
-        "dpi-down",
-        "scroll-tilt-left",
-        "scroll-tilt-right"
-      ],
       "hotspots": [
         {
           "id": "left-click",
           "x": 8,
-          "y": 15
+          "y": 15,
+          "fixed": true
         },
         {
           "id": "right-click",
           "x": 19,
-          "y": 15
+          "y": 15,
+          "code": "BTN_RIGHT"
         },
         {
           "id": "scroll-click",
           "x": 30,
-          "y": 15
+          "y": 15,
+          "code": "BTN_MIDDLE"
         },
         {
           "id": "scroll-up",
           "x": 41,
-          "y": 15
+          "y": 15,
+          "code": "REL_WHEEL+"
         },
         {
           "id": "scroll-down",
           "x": 52,
-          "y": 15
+          "y": 15,
+          "code": "REL_WHEEL-"
         },
         {
           "id": "side-btn-1",
           "x": 63,
-          "y": 15
+          "y": 15,
+          "code": "BTN_EXTRA"
         },
         {
           "id": "side-btn-2",
           "x": 74,
-          "y": 15
+          "y": 15,
+          "code": "BTN_SIDE"
         },
         {
           "id": "dpi-up",
           "x": 85,
-          "y": 15
+          "y": 15,
+          "fixed": true
         },
         {
           "id": "dpi-down",
           "x": 8,
-          "y": 25
+          "y": 25,
+          "fixed": true
         },
         {
           "id": "scroll-tilt-left",
           "x": 19,
-          "y": 25
+          "y": 25,
+          "code": "REL_HWHEEL-"
         },
         {
           "id": "scroll-tilt-right",
           "x": 30,
-          "y": 25
+          "y": 25,
+          "code": "REL_HWHEEL+"
         }
       ]
     },
@@ -164,64 +160,60 @@
         "underglow-strip",
         "dpi-indicator"
       ],
-      "buttons": [
-        "left-click",
-        "right-click",
-        "scroll-click",
-        "scroll-up",
-        "scroll-down",
-        "dpi-up",
-        "dpi-down",
-        "side-btn-1",
-        "side-btn-2",
-        "side-btn-3",
-        "side-btn-4"
-      ],
       "hotspots": [
         {
           "id": "left-click",
           "x": 8,
-          "y": 15
+          "y": 15,
+          "fixed": true
         },
         {
           "id": "right-click",
           "x": 19,
-          "y": 15
+          "y": 15,
+          "code": "BTN_RIGHT"
         },
         {
           "id": "scroll-click",
           "x": 30,
-          "y": 15
+          "y": 15,
+          "code": "BTN_MIDDLE"
         },
         {
           "id": "scroll-up",
           "x": 41,
-          "y": 15
+          "y": 15,
+          "code": "REL_WHEEL+"
         },
         {
           "id": "scroll-down",
           "x": 52,
-          "y": 15
+          "y": 15,
+          "code": "REL_WHEEL-"
         },
         {
           "id": "dpi-up",
           "x": 63,
-          "y": 15
+          "y": 15,
+          "fixed": true
         },
         {
           "id": "dpi-down",
           "x": 74,
-          "y": 15
+          "y": 15,
+          "fixed": true
         },
         {
           "id": "side-btn-1",
           "x": 85,
-          "y": 15
+          "y": 15,
+          "code": "BTN_EXTRA"
         },
         {
           "id": "side-btn-2",
           "x": 8,
-          "y": 25
+          "y": 25,
+          "code": "BTN_SIDE"
         },
         {
           "id": "side-btn-3",
@@ -246,60 +238,42 @@
         "underglow-strip",
         "dpi-indicator"
       ],
-      "buttons": [
-        "left-click",
-        "right-click",
-        "scroll-click",
-        "scroll-up",
-        "scroll-down",
-        "dpi-cycle",
-        "top-btn-1",
-        "top-btn-2",
-        "scroll-tilt-left",
-        "scroll-tilt-right",
-        "side-grid-1",
-        "side-grid-2",
-        "side-grid-3",
-        "side-grid-4",
-        "side-grid-5",
-        "side-grid-6",
-        "side-grid-7",
-        "side-grid-8",
-        "side-grid-9",
-        "side-grid-10",
-        "side-grid-11",
-        "side-grid-12"
-      ],
       "hotspots": [
         {
           "id": "left-click",
           "x": 8,
-          "y": 15
+          "y": 15,
+          "fixed": true
         },
         {
           "id": "right-click",
           "x": 19,
-          "y": 15
+          "y": 15,
+          "code": "BTN_RIGHT"
         },
         {
           "id": "scroll-click",
           "x": 30,
-          "y": 15
+          "y": 15,
+          "code": "BTN_MIDDLE"
         },
         {
           "id": "scroll-up",
           "x": 41,
-          "y": 15
+          "y": 15,
+          "code": "REL_WHEEL+"
         },
         {
           "id": "scroll-down",
           "x": 52,
-          "y": 15
+          "y": 15,
+          "code": "REL_WHEEL-"
         },
         {
           "id": "dpi-cycle",
           "x": 63,
-          "y": 15
+          "y": 15,
+          "fixed": true
         },
         {
           "id": "top-btn-1",
@@ -314,72 +288,86 @@
         {
           "id": "scroll-tilt-left",
           "x": 8,
-          "y": 25
+          "y": 25,
+          "code": "REL_HWHEEL-"
         },
         {
           "id": "scroll-tilt-right",
           "x": 19,
-          "y": 25
+          "y": 25,
+          "code": "REL_HWHEEL+"
         },
         {
           "id": "side-grid-1",
           "x": 30,
-          "y": 25
+          "y": 25,
+          "code": "KEY_1"
         },
         {
           "id": "side-grid-2",
           "x": 41,
-          "y": 25
+          "y": 25,
+          "code": "KEY_2"
         },
         {
           "id": "side-grid-3",
           "x": 52,
-          "y": 25
+          "y": 25,
+          "code": "KEY_3"
         },
         {
           "id": "side-grid-4",
           "x": 63,
-          "y": 25
+          "y": 25,
+          "code": "KEY_4"
         },
         {
           "id": "side-grid-5",
           "x": 74,
-          "y": 25
+          "y": 25,
+          "code": "KEY_5"
         },
         {
           "id": "side-grid-6",
           "x": 85,
-          "y": 25
+          "y": 25,
+          "code": "KEY_6"
         },
         {
           "id": "side-grid-7",
           "x": 8,
-          "y": 35
+          "y": 35,
+          "code": "KEY_7"
         },
         {
           "id": "side-grid-8",
           "x": 19,
-          "y": 35
+          "y": 35,
+          "code": "KEY_8"
         },
         {
           "id": "side-grid-9",
           "x": 30,
-          "y": 35
+          "y": 35,
+          "code": "KEY_9"
         },
         {
           "id": "side-grid-10",
           "x": 41,
-          "y": 35
+          "y": 35,
+          "code": "KEY_0"
         },
         {
           "id": "side-grid-11",
           "x": 52,
-          "y": 35
+          "y": 35,
+          "code": "KEY_MINUS"
         },
         {
           "id": "side-grid-12",
           "x": 63,
-          "y": 35
+          "y": 35,
+          "code": "KEY_EQUAL"
         }
       ]
     },
@@ -394,26 +382,12 @@
         "underglow-strip",
         "dpi-indicator"
       ],
-      "buttons": [
-        "left-click",
-        "right-click",
-        "scroll-click",
-        "scroll-up",
-        "scroll-down",
-        "scroll-tilt-left",
-        "scroll-tilt-right",
-        "scroll-mode",
-        "dpi-cycle",
-        "side-btn-1",
-        "side-btn-2",
-        "sensitivity-clutch",
-        "profile-cycle"
-      ],
       "hotspots": [
         {
           "id": "left-click",
           "x": 44.4,
-          "y": 28.3
+          "y": 28.3,
+          "fixed": true
         },
         {
           "id": "right-click",
@@ -454,12 +428,14 @@
         {
           "id": "scroll-mode",
           "x": 52.8,
-          "y": 41.3
+          "y": 41.3,
+          "fixed": true
         },
         {
           "id": "dpi-cycle",
           "x": 52.8,
-          "y": 45.7
+          "y": 45.7,
+          "fixed": true
         },
         {
           "id": "side-btn-1",
@@ -476,12 +452,14 @@
         {
           "id": "sensitivity-clutch",
           "x": 35.0,
-          "y": 42.8
+          "y": 42.8,
+          "fixed": true
         },
         {
           "id": "profile-cycle",
           "x": 53.0,
-          "y": 73.3
+          "y": 73.3,
+          "fixed": true
         }
       ],
       "focus": {
@@ -501,67 +479,60 @@
         "underglow-strip",
         "dpi-indicator"
       ],
-      "buttons": [
-        "left-click",
-        "right-click",
-        "scroll-click",
-        "scroll-up",
-        "scroll-down",
-        "scroll-tilt-left",
-        "scroll-tilt-right",
-        "side-btn-1",
-        "side-btn-2",
-        "side-btn-3",
-        "side-btn-4",
-        "dpi-up",
-        "dpi-down",
-        "profile-btn"
-      ],
       "hotspots": [
         {
           "id": "left-click",
           "x": 8,
-          "y": 15
+          "y": 15,
+          "fixed": true
         },
         {
           "id": "right-click",
           "x": 19,
-          "y": 15
+          "y": 15,
+          "code": "BTN_RIGHT"
         },
         {
           "id": "scroll-click",
           "x": 30,
-          "y": 15
+          "y": 15,
+          "code": "BTN_MIDDLE"
         },
         {
           "id": "scroll-up",
           "x": 41,
-          "y": 15
+          "y": 15,
+          "code": "REL_WHEEL+"
         },
         {
           "id": "scroll-down",
           "x": 52,
-          "y": 15
+          "y": 15,
+          "code": "REL_WHEEL-"
         },
         {
           "id": "scroll-tilt-left",
           "x": 63,
-          "y": 15
+          "y": 15,
+          "code": "REL_HWHEEL-"
         },
         {
           "id": "scroll-tilt-right",
           "x": 74,
-          "y": 15
+          "y": 15,
+          "code": "REL_HWHEEL+"
         },
         {
           "id": "side-btn-1",
           "x": 85,
-          "y": 15
+          "y": 15,
+          "code": "BTN_EXTRA"
         },
         {
           "id": "side-btn-2",
           "x": 8,
-          "y": 25
+          "y": 25,
+          "code": "BTN_SIDE"
         },
         {
           "id": "side-btn-3",
@@ -576,17 +547,20 @@
         {
           "id": "dpi-up",
           "x": 41,
-          "y": 25
+          "y": 25,
+          "fixed": true
         },
         {
           "id": "dpi-down",
           "x": 52,
-          "y": 25
+          "y": 25,
+          "fixed": true
         },
         {
           "id": "profile-btn",
           "x": 63,
-          "y": 25
+          "y": 25,
+          "fixed": true
         }
       ]
     },
@@ -601,62 +575,60 @@
         "underglow-strip",
         "dpi-indicator"
       ],
-      "buttons": [
-        "left-click",
-        "right-click",
-        "scroll-click",
-        "scroll-up",
-        "scroll-down",
-        "side-btn-1",
-        "side-btn-2",
-        "dpi-up",
-        "dpi-down"
-      ],
       "hotspots": [
         {
           "id": "left-click",
           "x": 8,
-          "y": 15
+          "y": 15,
+          "fixed": true
         },
         {
           "id": "right-click",
           "x": 19,
-          "y": 15
+          "y": 15,
+          "code": "BTN_RIGHT"
         },
         {
           "id": "scroll-click",
           "x": 30,
-          "y": 15
+          "y": 15,
+          "code": "BTN_MIDDLE"
         },
         {
           "id": "scroll-up",
           "x": 41,
-          "y": 15
+          "y": 15,
+          "code": "REL_WHEEL+"
         },
         {
           "id": "scroll-down",
           "x": 52,
-          "y": 15
+          "y": 15,
+          "code": "REL_WHEEL-"
         },
         {
           "id": "side-btn-1",
           "x": 63,
-          "y": 15
+          "y": 15,
+          "code": "BTN_EXTRA"
         },
         {
           "id": "side-btn-2",
           "x": 74,
-          "y": 15
+          "y": 15,
+          "code": "BTN_SIDE"
         },
         {
           "id": "dpi-up",
           "x": 85,
-          "y": 15
+          "y": 15,
+          "fixed": true
         },
         {
           "id": "dpi-down",
           "x": 8,
-          "y": 25
+          "y": 25,
+          "fixed": true
         }
       ]
     },
@@ -668,447 +640,7 @@
       "lightingZones": [
         "per-key"
       ],
-      "buttons": [
-        "f1",
-        "f2",
-        "f3",
-        "f4",
-        "f5",
-        "f6",
-        "f7",
-        "f8",
-        "f9",
-        "f10",
-        "f11",
-        "f12",
-        "esc",
-        "print-screen",
-        "scroll-lock",
-        "pause",
-        "grave",
-        "1",
-        "2",
-        "3",
-        "4",
-        "5",
-        "6",
-        "7",
-        "8",
-        "9",
-        "0",
-        "minus",
-        "equal",
-        "backspace",
-        "tab",
-        "a",
-        "b",
-        "c",
-        "d",
-        "e",
-        "f",
-        "g",
-        "h",
-        "i",
-        "j",
-        "k",
-        "l",
-        "m",
-        "n",
-        "o",
-        "p",
-        "q",
-        "r",
-        "s",
-        "t",
-        "u",
-        "v",
-        "w",
-        "x",
-        "y",
-        "z",
-        "left-bracket",
-        "right-bracket",
-        "backslash",
-        "caps-lock",
-        "semicolon",
-        "quote",
-        "enter",
-        "left-shift",
-        "right-shift",
-        "comma",
-        "period",
-        "slash",
-        "left-ctrl",
-        "left-win",
-        "left-alt",
-        "space",
-        "right-alt",
-        "menu",
-        "right-ctrl",
-        "insert",
-        "home",
-        "page-up",
-        "delete",
-        "end",
-        "page-down",
-        "arrow-up",
-        "arrow-left",
-        "arrow-down",
-        "arrow-right",
-        "num-lock",
-        "num-divide",
-        "num-multiply",
-        "num-subtract",
-        "numpad-0",
-        "numpad-1",
-        "numpad-2",
-        "numpad-3",
-        "numpad-4",
-        "numpad-5",
-        "numpad-6",
-        "numpad-7",
-        "numpad-8",
-        "numpad-9",
-        "num-add",
-        "num-enter",
-        "num-decimal",
-        "macro-m1",
-        "macro-m2",
-        "macro-m3",
-        "macro-m4",
-        "macro-m5",
-        "game-mode",
-        "media-play-pause",
-        "media-stop",
-        "media-next",
-        "media-prev",
-        "vol-up",
-        "vol-down",
-        "vol-mute",
-        "multi-fn"
-      ],
-      "hotspots": [
-        {
-          "id": "f1",
-          "x": 8,
-          "y": 15
-        },
-        {
-          "id": "f2",
-          "x": 19,
-          "y": 15
-        },
-        {
-          "id": "f3",
-          "x": 30,
-          "y": 15
-        },
-        {
-          "id": "f4",
-          "x": 41,
-          "y": 15
-        },
-        {
-          "id": "f5",
-          "x": 52,
-          "y": 15
-        },
-        {
-          "id": "f6",
-          "x": 63,
-          "y": 15
-        },
-        {
-          "id": "f7",
-          "x": 74,
-          "y": 15
-        },
-        {
-          "id": "f8",
-          "x": 85,
-          "y": 15
-        },
-        {
-          "id": "f9",
-          "x": 8,
-          "y": 25
-        },
-        {
-          "id": "f10",
-          "x": 19,
-          "y": 25
-        },
-        {
-          "id": "f11",
-          "x": 30,
-          "y": 25
-        },
-        {
-          "id": "f12",
-          "x": 41,
-          "y": 25
-        },
-        {
-          "id": "esc",
-          "x": 52,
-          "y": 25
-        },
-        {
-          "id": "print-screen",
-          "x": 63,
-          "y": 25
-        },
-        {
-          "id": "scroll-lock",
-          "x": 74,
-          "y": 25
-        },
-        {
-          "id": "pause",
-          "x": 85,
-          "y": 25
-        },
-        {
-          "id": "grave",
-          "x": 8,
-          "y": 35
-        },
-        {
-          "id": "1",
-          "x": 19,
-          "y": 35
-        },
-        {
-          "id": "2",
-          "x": 30,
-          "y": 35
-        },
-        {
-          "id": "3",
-          "x": 41,
-          "y": 35
-        },
-        {
-          "id": "4",
-          "x": 52,
-          "y": 35
-        },
-        {
-          "id": "5",
-          "x": 63,
-          "y": 35
-        },
-        {
-          "id": "6",
-          "x": 74,
-          "y": 35
-        },
-        {
-          "id": "7",
-          "x": 85,
-          "y": 35
-        },
-        {
-          "id": "8",
-          "x": 8,
-          "y": 45
-        },
-        {
-          "id": "9",
-          "x": 19,
-          "y": 45
-        },
-        {
-          "id": "0",
-          "x": 30,
-          "y": 45
-        },
-        {
-          "id": "minus",
-          "x": 41,
-          "y": 45
-        },
-        {
-          "id": "equal",
-          "x": 52,
-          "y": 45
-        },
-        {
-          "id": "backspace",
-          "x": 63,
-          "y": 45
-        },
-        {
-          "id": "tab",
-          "x": 74,
-          "y": 45
-        },
-        {
-          "id": "a",
-          "x": 85,
-          "y": 45
-        },
-        {
-          "id": "b",
-          "x": 8,
-          "y": 55
-        },
-        {
-          "id": "c",
-          "x": 19,
-          "y": 55
-        },
-        {
-          "id": "d",
-          "x": 30,
-          "y": 55
-        },
-        {
-          "id": "e",
-          "x": 41,
-          "y": 55
-        },
-        {
-          "id": "f",
-          "x": 52,
-          "y": 55
-        },
-        {
-          "id": "g",
-          "x": 63,
-          "y": 55
-        },
-        {
-          "id": "h",
-          "x": 74,
-          "y": 55
-        },
-        {
-          "id": "i",
-          "x": 85,
-          "y": 55
-        },
-        {
-          "id": "j",
-          "x": 8,
-          "y": 65
-        },
-        {
-          "id": "k",
-          "x": 19,
-          "y": 65
-        },
-        {
-          "id": "l",
-          "x": 30,
-          "y": 65
-        },
-        {
-          "id": "m",
-          "x": 41,
-          "y": 65
-        },
-        {
-          "id": "n",
-          "x": 52,
-          "y": 65
-        },
-        {
-          "id": "o",
-          "x": 63,
-          "y": 65
-        },
-        {
-          "id": "p",
-          "x": 74,
-          "y": 65
-        },
-        {
-          "id": "q",
-          "x": 85,
-          "y": 65
-        },
-        {
-          "id": "r",
-          "x": 8,
-          "y": 75
-        },
-        {
-          "id": "s",
-          "x": 19,
-          "y": 75
-        },
-        {
-          "id": "t",
-          "x": 30,
-          "y": 75
-        },
-        {
-          "id": "u",
-          "x": 41,
-          "y": 75
-        },
-        {
-          "id": "v",
-          "x": 52,
-          "y": 75
-        },
-        {
-          "id": "w",
-          "x": 63,
-          "y": 75
-        },
-        {
-          "id": "x",
-          "x": 74,
-          "y": 75
-        },
-        {
-          "id": "y",
-          "x": 85,
-          "y": 75
-        },
-        {
-          "id": "z",
-          "x": 8,
-          "y": 85
-        },
-        {
-          "id": "left-bracket",
-          "x": 19,
-          "y": 85
-        },
-        {
-          "id": "right-bracket",
-          "x": 30,
-          "y": 85
-        },
-        {
-          "id": "backslash",
-          "x": 41,
-          "y": 85
-        },
-        {
-          "id": "caps-lock",
-          "x": 52,
-          "y": 85
-        },
-        {
-          "id": "semicolon",
-          "x": 63,
-          "y": 85
-        },
-        {
-          "id": "quote",
-          "x": 74,
-          "y": 85
-        },
-        {
-          "id": "enter",
-          "x": 85,
-          "y": 85
-        }
-      ]
+      "layout": "tenkeyless"
     },
     {
       "id": "blackwidow-v4-75",
@@ -1118,420 +650,7 @@
       "lightingZones": [
         "per-key"
       ],
-      "buttons": [
-        "f1",
-        "f2",
-        "f3",
-        "f4",
-        "f5",
-        "f6",
-        "f7",
-        "f8",
-        "f9",
-        "f10",
-        "f11",
-        "f12",
-        "esc",
-        "print-screen",
-        "scroll-lock",
-        "pause",
-        "grave",
-        "1",
-        "2",
-        "3",
-        "4",
-        "5",
-        "6",
-        "7",
-        "8",
-        "9",
-        "0",
-        "minus",
-        "equal",
-        "backspace",
-        "tab",
-        "a",
-        "b",
-        "c",
-        "d",
-        "e",
-        "f",
-        "g",
-        "h",
-        "i",
-        "j",
-        "k",
-        "l",
-        "m",
-        "n",
-        "o",
-        "p",
-        "q",
-        "r",
-        "s",
-        "t",
-        "u",
-        "v",
-        "w",
-        "x",
-        "y",
-        "z",
-        "left-bracket",
-        "right-bracket",
-        "backslash",
-        "caps-lock",
-        "semicolon",
-        "quote",
-        "enter",
-        "left-shift",
-        "right-shift",
-        "comma",
-        "period",
-        "slash",
-        "left-ctrl",
-        "left-win",
-        "left-alt",
-        "space",
-        "right-alt",
-        "menu",
-        "right-ctrl",
-        "insert",
-        "home",
-        "page-up",
-        "delete",
-        "end",
-        "page-down",
-        "arrow-up",
-        "arrow-left",
-        "arrow-down",
-        "arrow-right",
-        "game-mode",
-        "vol-up",
-        "vol-down",
-        "vol-mute"
-      ],
-      "hotspots": [
-        {
-          "id": "f1",
-          "x": 8,
-          "y": 15
-        },
-        {
-          "id": "f2",
-          "x": 19,
-          "y": 15
-        },
-        {
-          "id": "f3",
-          "x": 30,
-          "y": 15
-        },
-        {
-          "id": "f4",
-          "x": 41,
-          "y": 15
-        },
-        {
-          "id": "f5",
-          "x": 52,
-          "y": 15
-        },
-        {
-          "id": "f6",
-          "x": 63,
-          "y": 15
-        },
-        {
-          "id": "f7",
-          "x": 74,
-          "y": 15
-        },
-        {
-          "id": "f8",
-          "x": 85,
-          "y": 15
-        },
-        {
-          "id": "f9",
-          "x": 8,
-          "y": 25
-        },
-        {
-          "id": "f10",
-          "x": 19,
-          "y": 25
-        },
-        {
-          "id": "f11",
-          "x": 30,
-          "y": 25
-        },
-        {
-          "id": "f12",
-          "x": 41,
-          "y": 25
-        },
-        {
-          "id": "esc",
-          "x": 52,
-          "y": 25
-        },
-        {
-          "id": "print-screen",
-          "x": 63,
-          "y": 25
-        },
-        {
-          "id": "scroll-lock",
-          "x": 74,
-          "y": 25
-        },
-        {
-          "id": "pause",
-          "x": 85,
-          "y": 25
-        },
-        {
-          "id": "grave",
-          "x": 8,
-          "y": 35
-        },
-        {
-          "id": "1",
-          "x": 19,
-          "y": 35
-        },
-        {
-          "id": "2",
-          "x": 30,
-          "y": 35
-        },
-        {
-          "id": "3",
-          "x": 41,
-          "y": 35
-        },
-        {
-          "id": "4",
-          "x": 52,
-          "y": 35
-        },
-        {
-          "id": "5",
-          "x": 63,
-          "y": 35
-        },
-        {
-          "id": "6",
-          "x": 74,
-          "y": 35
-        },
-        {
-          "id": "7",
-          "x": 85,
-          "y": 35
-        },
-        {
-          "id": "8",
-          "x": 8,
-          "y": 45
-        },
-        {
-          "id": "9",
-          "x": 19,
-          "y": 45
-        },
-        {
-          "id": "0",
-          "x": 30,
-          "y": 45
-        },
-        {
-          "id": "minus",
-          "x": 41,
-          "y": 45
-        },
-        {
-          "id": "equal",
-          "x": 52,
-          "y": 45
-        },
-        {
-          "id": "backspace",
-          "x": 63,
-          "y": 45
-        },
-        {
-          "id": "tab",
-          "x": 74,
-          "y": 45
-        },
-        {
-          "id": "a",
-          "x": 85,
-          "y": 45
-        },
-        {
-          "id": "b",
-          "x": 8,
-          "y": 55
-        },
-        {
-          "id": "c",
-          "x": 19,
-          "y": 55
-        },
-        {
-          "id": "d",
-          "x": 30,
-          "y": 55
-        },
-        {
-          "id": "e",
-          "x": 41,
-          "y": 55
-        },
-        {
-          "id": "f",
-          "x": 52,
-          "y": 55
-        },
-        {
-          "id": "g",
-          "x": 63,
-          "y": 55
-        },
-        {
-          "id": "h",
-          "x": 74,
-          "y": 55
-        },
-        {
-          "id": "i",
-          "x": 85,
-          "y": 55
-        },
-        {
-          "id": "j",
-          "x": 8,
-          "y": 65
-        },
-        {
-          "id": "k",
-          "x": 19,
-          "y": 65
-        },
-        {
-          "id": "l",
-          "x": 30,
-          "y": 65
-        },
-        {
-          "id": "m",
-          "x": 41,
-          "y": 65
-        },
-        {
-          "id": "n",
-          "x": 52,
-          "y": 65
-        },
-        {
-          "id": "o",
-          "x": 63,
-          "y": 65
-        },
-        {
-          "id": "p",
-          "x": 74,
-          "y": 65
-        },
-        {
-          "id": "q",
-          "x": 85,
-          "y": 65
-        },
-        {
-          "id": "r",
-          "x": 8,
-          "y": 75
-        },
-        {
-          "id": "s",
-          "x": 19,
-          "y": 75
-        },
-        {
-          "id": "t",
-          "x": 30,
-          "y": 75
-        },
-        {
-          "id": "u",
-          "x": 41,
-          "y": 75
-        },
-        {
-          "id": "v",
-          "x": 52,
-          "y": 75
-        },
-        {
-          "id": "w",
-          "x": 63,
-          "y": 75
-        },
-        {
-          "id": "x",
-          "x": 74,
-          "y": 75
-        },
-        {
-          "id": "y",
-          "x": 85,
-          "y": 75
-        },
-        {
-          "id": "z",
-          "x": 8,
-          "y": 85
-        },
-        {
-          "id": "left-bracket",
-          "x": 19,
-          "y": 85
-        },
-        {
-          "id": "right-bracket",
-          "x": 30,
-          "y": 85
-        },
-        {
-          "id": "backslash",
-          "x": 41,
-          "y": 85
-        },
-        {
-          "id": "caps-lock",
-          "x": 52,
-          "y": 85
-        },
-        {
-          "id": "semicolon",
-          "x": 63,
-          "y": 85
-        },
-        {
-          "id": "quote",
-          "x": 74,
-          "y": 85
-        },
-        {
-          "id": "enter",
-          "x": 85,
-          "y": 85
-        }
-      ]
+      "layout": "tenkeyless"
     },
     {
       "id": "huntsman-v3-pro",
@@ -1541,444 +660,7 @@
       "lightingZones": [
         "per-key"
       ],
-      "buttons": [
-        "f1",
-        "f2",
-        "f3",
-        "f4",
-        "f5",
-        "f6",
-        "f7",
-        "f8",
-        "f9",
-        "f10",
-        "f11",
-        "f12",
-        "esc",
-        "print-screen",
-        "scroll-lock",
-        "pause",
-        "grave",
-        "1",
-        "2",
-        "3",
-        "4",
-        "5",
-        "6",
-        "7",
-        "8",
-        "9",
-        "0",
-        "minus",
-        "equal",
-        "backspace",
-        "tab",
-        "a",
-        "b",
-        "c",
-        "d",
-        "e",
-        "f",
-        "g",
-        "h",
-        "i",
-        "j",
-        "k",
-        "l",
-        "m",
-        "n",
-        "o",
-        "p",
-        "q",
-        "r",
-        "s",
-        "t",
-        "u",
-        "v",
-        "w",
-        "x",
-        "y",
-        "z",
-        "left-bracket",
-        "right-bracket",
-        "backslash",
-        "caps-lock",
-        "semicolon",
-        "quote",
-        "enter",
-        "left-shift",
-        "right-shift",
-        "comma",
-        "period",
-        "slash",
-        "left-ctrl",
-        "left-win",
-        "left-alt",
-        "space",
-        "right-alt",
-        "menu",
-        "right-ctrl",
-        "insert",
-        "home",
-        "page-up",
-        "delete",
-        "end",
-        "page-down",
-        "arrow-up",
-        "arrow-left",
-        "arrow-down",
-        "arrow-right",
-        "num-lock",
-        "num-divide",
-        "num-multiply",
-        "num-subtract",
-        "numpad-0",
-        "numpad-1",
-        "numpad-2",
-        "numpad-3",
-        "numpad-4",
-        "numpad-5",
-        "numpad-6",
-        "numpad-7",
-        "numpad-8",
-        "numpad-9",
-        "num-add",
-        "num-enter",
-        "num-decimal",
-        "multi-fn-dial",
-        "f13",
-        "f14",
-        "f15",
-        "media-play-pause",
-        "media-stop",
-        "media-next",
-        "media-prev",
-        "vol-up",
-        "vol-down",
-        "vol-mute"
-      ],
-      "hotspots": [
-        {
-          "id": "f1",
-          "x": 8,
-          "y": 15
-        },
-        {
-          "id": "f2",
-          "x": 19,
-          "y": 15
-        },
-        {
-          "id": "f3",
-          "x": 30,
-          "y": 15
-        },
-        {
-          "id": "f4",
-          "x": 41,
-          "y": 15
-        },
-        {
-          "id": "f5",
-          "x": 52,
-          "y": 15
-        },
-        {
-          "id": "f6",
-          "x": 63,
-          "y": 15
-        },
-        {
-          "id": "f7",
-          "x": 74,
-          "y": 15
-        },
-        {
-          "id": "f8",
-          "x": 85,
-          "y": 15
-        },
-        {
-          "id": "f9",
-          "x": 8,
-          "y": 25
-        },
-        {
-          "id": "f10",
-          "x": 19,
-          "y": 25
-        },
-        {
-          "id": "f11",
-          "x": 30,
-          "y": 25
-        },
-        {
-          "id": "f12",
-          "x": 41,
-          "y": 25
-        },
-        {
-          "id": "esc",
-          "x": 52,
-          "y": 25
-        },
-        {
-          "id": "print-screen",
-          "x": 63,
-          "y": 25
-        },
-        {
-          "id": "scroll-lock",
-          "x": 74,
-          "y": 25
-        },
-        {
-          "id": "pause",
-          "x": 85,
-          "y": 25
-        },
-        {
-          "id": "grave",
-          "x": 8,
-          "y": 35
-        },
-        {
-          "id": "1",
-          "x": 19,
-          "y": 35
-        },
-        {
-          "id": "2",
-          "x": 30,
-          "y": 35
-        },
-        {
-          "id": "3",
-          "x": 41,
-          "y": 35
-        },
-        {
-          "id": "4",
-          "x": 52,
-          "y": 35
-        },
-        {
-          "id": "5",
-          "x": 63,
-          "y": 35
-        },
-        {
-          "id": "6",
-          "x": 74,
-          "y": 35
-        },
-        {
-          "id": "7",
-          "x": 85,
-          "y": 35
-        },
-        {
-          "id": "8",
-          "x": 8,
-          "y": 45
-        },
-        {
-          "id": "9",
-          "x": 19,
-          "y": 45
-        },
-        {
-          "id": "0",
-          "x": 30,
-          "y": 45
-        },
-        {
-          "id": "minus",
-          "x": 41,
-          "y": 45
-        },
-        {
-          "id": "equal",
-          "x": 52,
-          "y": 45
-        },
-        {
-          "id": "backspace",
-          "x": 63,
-          "y": 45
-        },
-        {
-          "id": "tab",
-          "x": 74,
-          "y": 45
-        },
-        {
-          "id": "a",
-          "x": 85,
-          "y": 45
-        },
-        {
-          "id": "b",
-          "x": 8,
-          "y": 55
-        },
-        {
-          "id": "c",
-          "x": 19,
-          "y": 55
-        },
-        {
-          "id": "d",
-          "x": 30,
-          "y": 55
-        },
-        {
-          "id": "e",
-          "x": 41,
-          "y": 55
-        },
-        {
-          "id": "f",
-          "x": 52,
-          "y": 55
-        },
-        {
-          "id": "g",
-          "x": 63,
-          "y": 55
-        },
-        {
-          "id": "h",
-          "x": 74,
-          "y": 55
-        },
-        {
-          "id": "i",
-          "x": 85,
-          "y": 55
-        },
-        {
-          "id": "j",
-          "x": 8,
-          "y": 65
-        },
-        {
-          "id": "k",
-          "x": 19,
-          "y": 65
-        },
-        {
-          "id": "l",
-          "x": 30,
-          "y": 65
-        },
-        {
-          "id": "m",
-          "x": 41,
-          "y": 65
-        },
-        {
-          "id": "n",
-          "x": 52,
-          "y": 65
-        },
-        {
-          "id": "o",
-          "x": 63,
-          "y": 65
-        },
-        {
-          "id": "p",
-          "x": 74,
-          "y": 65
-        },
-        {
-          "id": "q",
-          "x": 85,
-          "y": 65
-        },
-        {
-          "id": "r",
-          "x": 8,
-          "y": 75
-        },
-        {
-          "id": "s",
-          "x": 19,
-          "y": 75
-        },
-        {
-          "id": "t",
-          "x": 30,
-          "y": 75
-        },
-        {
-          "id": "u",
-          "x": 41,
-          "y": 75
-        },
-        {
-          "id": "v",
-          "x": 52,
-          "y": 75
-        },
-        {
-          "id": "w",
-          "x": 63,
-          "y": 75
-        },
-        {
-          "id": "x",
-          "x": 74,
-          "y": 75
-        },
-        {
-          "id": "y",
-          "x": 85,
-          "y": 75
-        },
-        {
-          "id": "z",
-          "x": 8,
-          "y": 85
-        },
-        {
-          "id": "left-bracket",
-          "x": 19,
-          "y": 85
-        },
-        {
-          "id": "right-bracket",
-          "x": 30,
-          "y": 85
-        },
-        {
-          "id": "backslash",
-          "x": 41,
-          "y": 85
-        },
-        {
-          "id": "caps-lock",
-          "x": 52,
-          "y": 85
-        },
-        {
-          "id": "semicolon",
-          "x": 63,
-          "y": 85
-        },
-        {
-          "id": "quote",
-          "x": 74,
-          "y": 85
-        },
-        {
-          "id": "enter",
-          "x": 85,
-          "y": 85
-        }
-      ]
+      "layout": "tenkeyless"
     },
     {
       "id": "huntsman-v3-pro-tkl",
@@ -1988,424 +670,7 @@
       "lightingZones": [
         "per-key"
       ],
-      "buttons": [
-        "f1",
-        "f2",
-        "f3",
-        "f4",
-        "f5",
-        "f6",
-        "f7",
-        "f8",
-        "f9",
-        "f10",
-        "f11",
-        "f12",
-        "esc",
-        "print-screen",
-        "scroll-lock",
-        "pause",
-        "grave",
-        "1",
-        "2",
-        "3",
-        "4",
-        "5",
-        "6",
-        "7",
-        "8",
-        "9",
-        "0",
-        "minus",
-        "equal",
-        "backspace",
-        "tab",
-        "a",
-        "b",
-        "c",
-        "d",
-        "e",
-        "f",
-        "g",
-        "h",
-        "i",
-        "j",
-        "k",
-        "l",
-        "m",
-        "n",
-        "o",
-        "p",
-        "q",
-        "r",
-        "s",
-        "t",
-        "u",
-        "v",
-        "w",
-        "x",
-        "y",
-        "z",
-        "left-bracket",
-        "right-bracket",
-        "backslash",
-        "caps-lock",
-        "semicolon",
-        "quote",
-        "enter",
-        "left-shift",
-        "right-shift",
-        "comma",
-        "period",
-        "slash",
-        "left-ctrl",
-        "left-win",
-        "left-alt",
-        "space",
-        "right-alt",
-        "menu",
-        "right-ctrl",
-        "insert",
-        "home",
-        "page-up",
-        "delete",
-        "end",
-        "page-down",
-        "arrow-up",
-        "arrow-left",
-        "arrow-down",
-        "arrow-right",
-        "multi-fn-dial",
-        "media-play-pause",
-        "media-stop",
-        "media-next",
-        "media-prev",
-        "vol-up",
-        "vol-down",
-        "vol-mute"
-      ],
-      "hotspots": [
-        {
-          "id": "f1",
-          "x": 8,
-          "y": 15
-        },
-        {
-          "id": "f2",
-          "x": 19,
-          "y": 15
-        },
-        {
-          "id": "f3",
-          "x": 30,
-          "y": 15
-        },
-        {
-          "id": "f4",
-          "x": 41,
-          "y": 15
-        },
-        {
-          "id": "f5",
-          "x": 52,
-          "y": 15
-        },
-        {
-          "id": "f6",
-          "x": 63,
-          "y": 15
-        },
-        {
-          "id": "f7",
-          "x": 74,
-          "y": 15
-        },
-        {
-          "id": "f8",
-          "x": 85,
-          "y": 15
-        },
-        {
-          "id": "f9",
-          "x": 8,
-          "y": 25
-        },
-        {
-          "id": "f10",
-          "x": 19,
-          "y": 25
-        },
-        {
-          "id": "f11",
-          "x": 30,
-          "y": 25
-        },
-        {
-          "id": "f12",
-          "x": 41,
-          "y": 25
-        },
-        {
-          "id": "esc",
-          "x": 52,
-          "y": 25
-        },
-        {
-          "id": "print-screen",
-          "x": 63,
-          "y": 25
-        },
-        {
-          "id": "scroll-lock",
-          "x": 74,
-          "y": 25
-        },
-        {
-          "id": "pause",
-          "x": 85,
-          "y": 25
-        },
-        {
-          "id": "grave",
-          "x": 8,
-          "y": 35
-        },
-        {
-          "id": "1",
-          "x": 19,
-          "y": 35
-        },
-        {
-          "id": "2",
-          "x": 30,
-          "y": 35
-        },
-        {
-          "id": "3",
-          "x": 41,
-          "y": 35
-        },
-        {
-          "id": "4",
-          "x": 52,
-          "y": 35
-        },
-        {
-          "id": "5",
-          "x": 63,
-          "y": 35
-        },
-        {
-          "id": "6",
-          "x": 74,
-          "y": 35
-        },
-        {
-          "id": "7",
-          "x": 85,
-          "y": 35
-        },
-        {
-          "id": "8",
-          "x": 8,
-          "y": 45
-        },
-        {
-          "id": "9",
-          "x": 19,
-          "y": 45
-        },
-        {
-          "id": "0",
-          "x": 30,
-          "y": 45
-        },
-        {
-          "id": "minus",
-          "x": 41,
-          "y": 45
-        },
-        {
-          "id": "equal",
-          "x": 52,
-          "y": 45
-        },
-        {
-          "id": "backspace",
-          "x": 63,
-          "y": 45
-        },
-        {
-          "id": "tab",
-          "x": 74,
-          "y": 45
-        },
-        {
-          "id": "a",
-          "x": 85,
-          "y": 45
-        },
-        {
-          "id": "b",
-          "x": 8,
-          "y": 55
-        },
-        {
-          "id": "c",
-          "x": 19,
-          "y": 55
-        },
-        {
-          "id": "d",
-          "x": 30,
-          "y": 55
-        },
-        {
-          "id": "e",
-          "x": 41,
-          "y": 55
-        },
-        {
-          "id": "f",
-          "x": 52,
-          "y": 55
-        },
-        {
-          "id": "g",
-          "x": 63,
-          "y": 55
-        },
-        {
-          "id": "h",
-          "x": 74,
-          "y": 55
-        },
-        {
-          "id": "i",
-          "x": 85,
-          "y": 55
-        },
-        {
-          "id": "j",
-          "x": 8,
-          "y": 65
-        },
-        {
-          "id": "k",
-          "x": 19,
-          "y": 65
-        },
-        {
-          "id": "l",
-          "x": 30,
-          "y": 65
-        },
-        {
-          "id": "m",
-          "x": 41,
-          "y": 65
-        },
-        {
-          "id": "n",
-          "x": 52,
-          "y": 65
-        },
-        {
-          "id": "o",
-          "x": 63,
-          "y": 65
-        },
-        {
-          "id": "p",
-          "x": 74,
-          "y": 65
-        },
-        {
-          "id": "q",
-          "x": 85,
-          "y": 65
-        },
-        {
-          "id": "r",
-          "x": 8,
-          "y": 75
-        },
-        {
-          "id": "s",
-          "x": 19,
-          "y": 75
-        },
-        {
-          "id": "t",
-          "x": 30,
-          "y": 75
-        },
-        {
-          "id": "u",
-          "x": 41,
-          "y": 75
-        },
-        {
-          "id": "v",
-          "x": 52,
-          "y": 75
-        },
-        {
-          "id": "w",
-          "x": 63,
-          "y": 75
-        },
-        {
-          "id": "x",
-          "x": 74,
-          "y": 75
-        },
-        {
-          "id": "y",
-          "x": 85,
-          "y": 75
-        },
-        {
-          "id": "z",
-          "x": 8,
-          "y": 85
-        },
-        {
-          "id": "left-bracket",
-          "x": 19,
-          "y": 85
-        },
-        {
-          "id": "right-bracket",
-          "x": 30,
-          "y": 85
-        },
-        {
-          "id": "backslash",
-          "x": 41,
-          "y": 85
-        },
-        {
-          "id": "caps-lock",
-          "x": 52,
-          "y": 85
-        },
-        {
-          "id": "semicolon",
-          "x": 63,
-          "y": 85
-        },
-        {
-          "id": "quote",
-          "x": 74,
-          "y": 85
-        },
-        {
-          "id": "enter",
-          "x": 85,
-          "y": 85
-        }
-      ]
+      "layout": "tenkeyless"
     },
     {
       "id": "cynosa-v2",
@@ -2415,441 +680,7 @@
       "lightingZones": [
         "per-key"
       ],
-      "buttons": [
-        "f1",
-        "f2",
-        "f3",
-        "f4",
-        "f5",
-        "f6",
-        "f7",
-        "f8",
-        "f9",
-        "f10",
-        "f11",
-        "f12",
-        "esc",
-        "print-screen",
-        "scroll-lock",
-        "pause",
-        "grave",
-        "1",
-        "2",
-        "3",
-        "4",
-        "5",
-        "6",
-        "7",
-        "8",
-        "9",
-        "0",
-        "minus",
-        "equal",
-        "backspace",
-        "tab",
-        "a",
-        "b",
-        "c",
-        "d",
-        "e",
-        "f",
-        "g",
-        "h",
-        "i",
-        "j",
-        "k",
-        "l",
-        "m",
-        "n",
-        "o",
-        "p",
-        "q",
-        "r",
-        "s",
-        "t",
-        "u",
-        "v",
-        "w",
-        "x",
-        "y",
-        "z",
-        "left-bracket",
-        "right-bracket",
-        "backslash",
-        "caps-lock",
-        "semicolon",
-        "quote",
-        "enter",
-        "left-shift",
-        "right-shift",
-        "comma",
-        "period",
-        "slash",
-        "left-ctrl",
-        "left-win",
-        "left-alt",
-        "space",
-        "right-alt",
-        "menu",
-        "right-ctrl",
-        "insert",
-        "home",
-        "page-up",
-        "delete",
-        "end",
-        "page-down",
-        "arrow-up",
-        "arrow-left",
-        "arrow-down",
-        "arrow-right",
-        "num-lock",
-        "num-divide",
-        "num-multiply",
-        "num-subtract",
-        "numpad-0",
-        "numpad-1",
-        "numpad-2",
-        "numpad-3",
-        "numpad-4",
-        "numpad-5",
-        "numpad-6",
-        "numpad-7",
-        "numpad-8",
-        "numpad-9",
-        "num-add",
-        "num-enter",
-        "num-decimal",
-        "game-mode",
-        "media-play-pause",
-        "media-stop",
-        "media-next",
-        "media-prev",
-        "vol-up",
-        "vol-down",
-        "vol-mute"
-      ],
-      "hotspots": [
-        {
-          "id": "f1",
-          "x": 8,
-          "y": 15
-        },
-        {
-          "id": "f2",
-          "x": 19,
-          "y": 15
-        },
-        {
-          "id": "f3",
-          "x": 30,
-          "y": 15
-        },
-        {
-          "id": "f4",
-          "x": 41,
-          "y": 15
-        },
-        {
-          "id": "f5",
-          "x": 52,
-          "y": 15
-        },
-        {
-          "id": "f6",
-          "x": 63,
-          "y": 15
-        },
-        {
-          "id": "f7",
-          "x": 74,
-          "y": 15
-        },
-        {
-          "id": "f8",
-          "x": 85,
-          "y": 15
-        },
-        {
-          "id": "f9",
-          "x": 8,
-          "y": 25
-        },
-        {
-          "id": "f10",
-          "x": 19,
-          "y": 25
-        },
-        {
-          "id": "f11",
-          "x": 30,
-          "y": 25
-        },
-        {
-          "id": "f12",
-          "x": 41,
-          "y": 25
-        },
-        {
-          "id": "esc",
-          "x": 52,
-          "y": 25
-        },
-        {
-          "id": "print-screen",
-          "x": 63,
-          "y": 25
-        },
-        {
-          "id": "scroll-lock",
-          "x": 74,
-          "y": 25
-        },
-        {
-          "id": "pause",
-          "x": 85,
-          "y": 25
-        },
-        {
-          "id": "grave",
-          "x": 8,
-          "y": 35
-        },
-        {
-          "id": "1",
-          "x": 19,
-          "y": 35
-        },
-        {
-          "id": "2",
-          "x": 30,
-          "y": 35
-        },
-        {
-          "id": "3",
-          "x": 41,
-          "y": 35
-        },
-        {
-          "id": "4",
-          "x": 52,
-          "y": 35
-        },
-        {
-          "id": "5",
-          "x": 63,
-          "y": 35
-        },
-        {
-          "id": "6",
-          "x": 74,
-          "y": 35
-        },
-        {
-          "id": "7",
-          "x": 85,
-          "y": 35
-        },
-        {
-          "id": "8",
-          "x": 8,
-          "y": 45
-        },
-        {
-          "id": "9",
-          "x": 19,
-          "y": 45
-        },
-        {
-          "id": "0",
-          "x": 30,
-          "y": 45
-        },
-        {
-          "id": "minus",
-          "x": 41,
-          "y": 45
-        },
-        {
-          "id": "equal",
-          "x": 52,
-          "y": 45
-        },
-        {
-          "id": "backspace",
-          "x": 63,
-          "y": 45
-        },
-        {
-          "id": "tab",
-          "x": 74,
-          "y": 45
-        },
-        {
-          "id": "a",
-          "x": 85,
-          "y": 45
-        },
-        {
-          "id": "b",
-          "x": 8,
-          "y": 55
-        },
-        {
-          "id": "c",
-          "x": 19,
-          "y": 55
-        },
-        {
-          "id": "d",
-          "x": 30,
-          "y": 55
-        },
-        {
-          "id": "e",
-          "x": 41,
-          "y": 55
-        },
-        {
-          "id": "f",
-          "x": 52,
-          "y": 55
-        },
-        {
-          "id": "g",
-          "x": 63,
-          "y": 55
-        },
-        {
-          "id": "h",
-          "x": 74,
-          "y": 55
-        },
-        {
-          "id": "i",
-          "x": 85,
-          "y": 55
-        },
-        {
-          "id": "j",
-          "x": 8,
-          "y": 65
-        },
-        {
-          "id": "k",
-          "x": 19,
-          "y": 65
-        },
-        {
-          "id": "l",
-          "x": 30,
-          "y": 65
-        },
-        {
-          "id": "m",
-          "x": 41,
-          "y": 65
-        },
-        {
-          "id": "n",
-          "x": 52,
-          "y": 65
-        },
-        {
-          "id": "o",
-          "x": 63,
-          "y": 65
-        },
-        {
-          "id": "p",
-          "x": 74,
-          "y": 65
-        },
-        {
-          "id": "q",
-          "x": 85,
-          "y": 65
-        },
-        {
-          "id": "r",
-          "x": 8,
-          "y": 75
-        },
-        {
-          "id": "s",
-          "x": 19,
-          "y": 75
-        },
-        {
-          "id": "t",
-          "x": 30,
-          "y": 75
-        },
-        {
-          "id": "u",
-          "x": 41,
-          "y": 75
-        },
-        {
-          "id": "v",
-          "x": 52,
-          "y": 75
-        },
-        {
-          "id": "w",
-          "x": 63,
-          "y": 75
-        },
-        {
-          "id": "x",
-          "x": 74,
-          "y": 75
-        },
-        {
-          "id": "y",
-          "x": 85,
-          "y": 75
-        },
-        {
-          "id": "z",
-          "x": 8,
-          "y": 85
-        },
-        {
-          "id": "left-bracket",
-          "x": 19,
-          "y": 85
-        },
-        {
-          "id": "right-bracket",
-          "x": 30,
-          "y": 85
-        },
-        {
-          "id": "backslash",
-          "x": 41,
-          "y": 85
-        },
-        {
-          "id": "caps-lock",
-          "x": 52,
-          "y": 85
-        },
-        {
-          "id": "semicolon",
-          "x": 63,
-          "y": 85
-        },
-        {
-          "id": "quote",
-          "x": 74,
-          "y": 85
-        },
-        {
-          "id": "enter",
-          "x": 85,
-          "y": 85
-        }
-      ]
+      "layout": "tenkeyless"
     },
     {
       "id": "ornata-v3",
@@ -2859,440 +690,7 @@
       "lightingZones": [
         "per-key"
       ],
-      "buttons": [
-        "f1",
-        "f2",
-        "f3",
-        "f4",
-        "f5",
-        "f6",
-        "f7",
-        "f8",
-        "f9",
-        "f10",
-        "f11",
-        "f12",
-        "esc",
-        "print-screen",
-        "scroll-lock",
-        "pause",
-        "grave",
-        "1",
-        "2",
-        "3",
-        "4",
-        "5",
-        "6",
-        "7",
-        "8",
-        "9",
-        "0",
-        "minus",
-        "equal",
-        "backspace",
-        "tab",
-        "a",
-        "b",
-        "c",
-        "d",
-        "e",
-        "f",
-        "g",
-        "h",
-        "i",
-        "j",
-        "k",
-        "l",
-        "m",
-        "n",
-        "o",
-        "p",
-        "q",
-        "r",
-        "s",
-        "t",
-        "u",
-        "v",
-        "w",
-        "x",
-        "y",
-        "z",
-        "left-bracket",
-        "right-bracket",
-        "backslash",
-        "caps-lock",
-        "semicolon",
-        "quote",
-        "enter",
-        "left-shift",
-        "right-shift",
-        "comma",
-        "period",
-        "slash",
-        "left-ctrl",
-        "left-win",
-        "left-alt",
-        "space",
-        "right-alt",
-        "menu",
-        "right-ctrl",
-        "insert",
-        "home",
-        "page-up",
-        "delete",
-        "end",
-        "page-down",
-        "arrow-up",
-        "arrow-left",
-        "arrow-down",
-        "arrow-right",
-        "num-lock",
-        "num-divide",
-        "num-multiply",
-        "num-subtract",
-        "numpad-0",
-        "numpad-1",
-        "numpad-2",
-        "numpad-3",
-        "numpad-4",
-        "numpad-5",
-        "numpad-6",
-        "numpad-7",
-        "numpad-8",
-        "numpad-9",
-        "num-add",
-        "num-enter",
-        "num-decimal",
-        "game-mode",
-        "media-play-pause",
-        "media-next",
-        "media-prev",
-        "vol-up",
-        "vol-down",
-        "vol-mute"
-      ],
-      "hotspots": [
-        {
-          "id": "f1",
-          "x": 8,
-          "y": 15
-        },
-        {
-          "id": "f2",
-          "x": 19,
-          "y": 15
-        },
-        {
-          "id": "f3",
-          "x": 30,
-          "y": 15
-        },
-        {
-          "id": "f4",
-          "x": 41,
-          "y": 15
-        },
-        {
-          "id": "f5",
-          "x": 52,
-          "y": 15
-        },
-        {
-          "id": "f6",
-          "x": 63,
-          "y": 15
-        },
-        {
-          "id": "f7",
-          "x": 74,
-          "y": 15
-        },
-        {
-          "id": "f8",
-          "x": 85,
-          "y": 15
-        },
-        {
-          "id": "f9",
-          "x": 8,
-          "y": 25
-        },
-        {
-          "id": "f10",
-          "x": 19,
-          "y": 25
-        },
-        {
-          "id": "f11",
-          "x": 30,
-          "y": 25
-        },
-        {
-          "id": "f12",
-          "x": 41,
-          "y": 25
-        },
-        {
-          "id": "esc",
-          "x": 52,
-          "y": 25
-        },
-        {
-          "id": "print-screen",
-          "x": 63,
-          "y": 25
-        },
-        {
-          "id": "scroll-lock",
-          "x": 74,
-          "y": 25
-        },
-        {
-          "id": "pause",
-          "x": 85,
-          "y": 25
-        },
-        {
-          "id": "grave",
-          "x": 8,
-          "y": 35
-        },
-        {
-          "id": "1",
-          "x": 19,
-          "y": 35
-        },
-        {
-          "id": "2",
-          "x": 30,
-          "y": 35
-        },
-        {
-          "id": "3",
-          "x": 41,
-          "y": 35
-        },
-        {
-          "id": "4",
-          "x": 52,
-          "y": 35
-        },
-        {
-          "id": "5",
-          "x": 63,
-          "y": 35
-        },
-        {
-          "id": "6",
-          "x": 74,
-          "y": 35
-        },
-        {
-          "id": "7",
-          "x": 85,
-          "y": 35
-        },
-        {
-          "id": "8",
-          "x": 8,
-          "y": 45
-        },
-        {
-          "id": "9",
-          "x": 19,
-          "y": 45
-        },
-        {
-          "id": "0",
-          "x": 30,
-          "y": 45
-        },
-        {
-          "id": "minus",
-          "x": 41,
-          "y": 45
-        },
-        {
-          "id": "equal",
-          "x": 52,
-          "y": 45
-        },
-        {
-          "id": "backspace",
-          "x": 63,
-          "y": 45
-        },
-        {
-          "id": "tab",
-          "x": 74,
-          "y": 45
-        },
-        {
-          "id": "a",
-          "x": 85,
-          "y": 45
-        },
-        {
-          "id": "b",
-          "x": 8,
-          "y": 55
-        },
-        {
-          "id": "c",
-          "x": 19,
-          "y": 55
-        },
-        {
-          "id": "d",
-          "x": 30,
-          "y": 55
-        },
-        {
-          "id": "e",
-          "x": 41,
-          "y": 55
-        },
-        {
-          "id": "f",
-          "x": 52,
-          "y": 55
-        },
-        {
-          "id": "g",
-          "x": 63,
-          "y": 55
-        },
-        {
-          "id": "h",
-          "x": 74,
-          "y": 55
-        },
-        {
-          "id": "i",
-          "x": 85,
-          "y": 55
-        },
-        {
-          "id": "j",
-          "x": 8,
-          "y": 65
-        },
-        {
-          "id": "k",
-          "x": 19,
-          "y": 65
-        },
-        {
-          "id": "l",
-          "x": 30,
-          "y": 65
-        },
-        {
-          "id": "m",
-          "x": 41,
-          "y": 65
-        },
-        {
-          "id": "n",
-          "x": 52,
-          "y": 65
-        },
-        {
-          "id": "o",
-          "x": 63,
-          "y": 65
-        },
-        {
-          "id": "p",
-          "x": 74,
-          "y": 65
-        },
-        {
-          "id": "q",
-          "x": 85,
-          "y": 65
-        },
-        {
-          "id": "r",
-          "x": 8,
-          "y": 75
-        },
-        {
-          "id": "s",
-          "x": 19,
-          "y": 75
-        },
-        {
-          "id": "t",
-          "x": 30,
-          "y": 75
-        },
-        {
-          "id": "u",
-          "x": 41,
-          "y": 75
-        },
-        {
-          "id": "v",
-          "x": 52,
-          "y": 75
-        },
-        {
-          "id": "w",
-          "x": 63,
-          "y": 75
-        },
-        {
-          "id": "x",
-          "x": 74,
-          "y": 75
-        },
-        {
-          "id": "y",
-          "x": 85,
-          "y": 75
-        },
-        {
-          "id": "z",
-          "x": 8,
-          "y": 85
-        },
-        {
-          "id": "left-bracket",
-          "x": 19,
-          "y": 85
-        },
-        {
-          "id": "right-bracket",
-          "x": 30,
-          "y": 85
-        },
-        {
-          "id": "backslash",
-          "x": 41,
-          "y": 85
-        },
-        {
-          "id": "caps-lock",
-          "x": 52,
-          "y": 85
-        },
-        {
-          "id": "semicolon",
-          "x": 63,
-          "y": 85
-        },
-        {
-          "id": "quote",
-          "x": 74,
-          "y": 85
-        },
-        {
-          "id": "enter",
-          "x": 85,
-          "y": 85
-        }
-      ]
+      "layout": "tenkeyless"
     },
     {
       "id": "redragon-k587-pro",
@@ -3303,161 +701,66 @@
       "photoAspect": 2.5605,
       "photoCutout": true,
       "markerScale": 1.45,
-      "buttons": [
-        "g1",
-        "g2",
-        "g3",
-        "g4",
-        "g5",
-        "g6",
-        "g7",
-        "g8",
-        "g9",
-        "macro-record",
-        "media-mute",
-        "media-prev",
-        "media-play-pause",
-        "media-next",
-        "volume-up",
-        "volume-down",
-        "esc",
-        "f1",
-        "f2",
-        "f3",
-        "f4",
-        "f5",
-        "f6",
-        "f7",
-        "f8",
-        "f9",
-        "f10",
-        "f11",
-        "f12",
-        "print-screen",
-        "scroll-lock",
-        "pause",
-        "backtick",
-        "1",
-        "2",
-        "3",
-        "4",
-        "5",
-        "6",
-        "7",
-        "8",
-        "9",
-        "0",
-        "minus",
-        "equals",
-        "backspace",
-        "insert",
-        "home",
-        "page-up",
-        "tab",
-        "q",
-        "w",
-        "e",
-        "r",
-        "t",
-        "y",
-        "u",
-        "i",
-        "o",
-        "p",
-        "left-bracket",
-        "right-bracket",
-        "backslash",
-        "delete",
-        "end",
-        "page-down",
-        "caps-lock",
-        "a",
-        "s",
-        "d",
-        "f",
-        "g",
-        "h",
-        "j",
-        "k",
-        "l",
-        "semicolon",
-        "quote",
-        "enter",
-        "left-shift",
-        "z",
-        "x",
-        "c",
-        "v",
-        "b",
-        "n",
-        "m",
-        "comma",
-        "period",
-        "slash",
-        "right-shift",
-        "arrow-up",
-        "left-ctrl",
-        "left-win",
-        "left-alt",
-        "space",
-        "right-alt",
-        "fn",
-        "menu",
-        "right-ctrl",
-        "arrow-left",
-        "arrow-down",
-        "arrow-right"
-      ],
       "hotspots": [
         {
           "id": "g1",
           "x": 5.23,
-          "y": 37.27
+          "y": 37.27,
+          "fixed": true
         },
         {
           "id": "g2",
           "x": 5.23,
-          "y": 49.54
+          "y": 49.54,
+          "fixed": true
         },
         {
           "id": "g3",
           "x": 5.23,
-          "y": 61.53
+          "y": 61.53,
+          "fixed": true
         },
         {
           "id": "g4",
           "x": 5.23,
-          "y": 73.34
+          "y": 73.34,
+          "fixed": true
         },
         {
           "id": "g5",
           "x": 5.23,
-          "y": 85.98
+          "y": 85.98,
+          "fixed": true
         },
         {
           "id": "g6",
           "x": 15.93,
-          "y": 9.04
+          "y": 9.04,
+          "fixed": true
         },
         {
           "id": "g7",
           "x": 20.55,
-          "y": 9.04
+          "y": 9.04,
+          "fixed": true
         },
         {
           "id": "g8",
           "x": 25.13,
-          "y": 9.04
+          "y": 9.04,
+          "fixed": true
         },
         {
           "id": "g9",
           "x": 29.74,
-          "y": 9.04
+          "y": 9.04,
+          "fixed": true
         },
         {
           "id": "macro-record",
           "x": 34.28,
-          "y": 9.04
+          "y": 9.04,
+          "fixed": true
         },
         {
           "id": "media-mute",
@@ -3984,7 +1287,8 @@
         {
           "id": "fn",
           "x": 66.42,
-          "y": 85.98
+          "y": 85.98,
+          "fixed": true
         },
         {
           "id": "menu",
@@ -4025,36 +1329,6 @@
       "asset": "keypads/tartarus-v2.svg",
       "lightingZones": [
         "per-key"
-      ],
-      "buttons": [
-        "key-01",
-        "key-02",
-        "key-03",
-        "key-04",
-        "key-05",
-        "key-06",
-        "key-07",
-        "key-08",
-        "key-09",
-        "key-10",
-        "key-11",
-        "key-12",
-        "key-13",
-        "key-14",
-        "key-15",
-        "key-16",
-        "key-17",
-        "key-18",
-        "key-19",
-        "key-20",
-        "scroll-click",
-        "scroll-up",
-        "scroll-down",
-        "d-pad-up",
-        "d-pad-down",
-        "d-pad-left",
-        "d-pad-right",
-        "shift-key"
       ],
       "hotspots": [
         {
@@ -4260,38 +1534,6 @@
       "lightingZones": [
         "per-key"
       ],
-      "buttons": [
-        "key-01",
-        "key-02",
-        "key-03",
-        "key-04",
-        "key-05",
-        "key-06",
-        "key-07",
-        "key-08",
-        "key-09",
-        "key-10",
-        "key-11",
-        "key-12",
-        "key-13",
-        "key-14",
-        "key-15",
-        "key-16",
-        "key-17",
-        "key-18",
-        "key-19",
-        "key-20",
-        "scroll-click",
-        "scroll-up",
-        "scroll-down",
-        "analog-stick",
-        "analog-axis-x",
-        "analog-axis-y",
-        "shift-key",
-        "profile-1",
-        "profile-2",
-        "profile-3"
-      ],
       "hotspots": [
         {
           "id": "key-01",
@@ -4431,17 +1673,20 @@
         {
           "id": "profile-1",
           "x": 41,
-          "y": 45
+          "y": 45,
+          "fixed": true
         },
         {
           "id": "profile-2",
           "x": 52,
-          "y": 45
+          "y": 45,
+          "fixed": true
         },
         {
           "id": "profile-3",
           "x": 63,
-          "y": 45
+          "y": 45,
+          "fixed": true
         }
       ]
     },
@@ -4452,39 +1697,6 @@
       "asset": "keypads/orbweaver.svg",
       "lightingZones": [
         "per-key"
-      ],
-      "buttons": [
-        "key-01",
-        "key-02",
-        "key-03",
-        "key-04",
-        "key-05",
-        "key-06",
-        "key-07",
-        "key-08",
-        "key-09",
-        "key-10",
-        "key-11",
-        "key-12",
-        "key-13",
-        "key-14",
-        "key-15",
-        "key-16",
-        "key-17",
-        "key-18",
-        "key-19",
-        "key-20",
-        "thumb-1",
-        "thumb-2",
-        "thumb-3",
-        "d-pad-up",
-        "d-pad-down",
-        "d-pad-left",
-        "d-pad-right",
-        "shift-key",
-        "profile-1",
-        "profile-2",
-        "profile-3"
       ],
       "hotspots": [
         {
@@ -4630,17 +1842,20 @@
         {
           "id": "profile-1",
           "x": 52,
-          "y": 45
+          "y": 45,
+          "fixed": true
         },
         {
           "id": "profile-2",
           "x": 63,
-          "y": 45
+          "y": 45,
+          "fixed": true
         },
         {
           "id": "profile-3",
           "x": 74,
-          "y": 45
+          "y": 45,
+          "fixed": true
         }
       ]
     },
@@ -4652,15 +1867,6 @@
       "lightingZones": [
         "left-cup",
         "right-cup"
-      ],
-      "buttons": [
-        "vol-up",
-        "vol-down",
-        "vol-mute",
-        "eq-toggle",
-        "power",
-        "chat-mix",
-        "noise-cancel"
       ],
       "hotspots": [
         {
@@ -4709,13 +1915,6 @@
         "left-cup",
         "right-cup"
       ],
-      "buttons": [
-        "vol-up",
-        "vol-down",
-        "mic-mute",
-        "power",
-        "surround-toggle"
-      ],
       "hotspots": [
         {
           "id": "vol-up",
@@ -4757,28 +1956,6 @@
         "size": 63
       },
       "markerScale": 0.75,
-      "buttons": [
-        "btn-a",
-        "btn-b",
-        "btn-x",
-        "btn-y",
-        "btn-lb",
-        "btn-rb",
-        "btn-lt",
-        "btn-rt",
-        "dpad-up",
-        "dpad-down",
-        "dpad-left",
-        "dpad-right",
-        "stick-left",
-        "stick-left-click",
-        "stick-right",
-        "stick-right-click",
-        "btn-view",
-        "btn-menu",
-        "btn-home",
-        "btn-share"
-      ],
       "hotspots": [
         {
           "id": "btn-a",
@@ -4933,37 +2110,6 @@
         "logo",
         "underglow"
       ],
-      "buttons": [
-        "btn-a",
-        "btn-b",
-        "btn-x",
-        "btn-y",
-        "btn-lb",
-        "btn-rb",
-        "btn-lt",
-        "btn-rt",
-        "axis-lt",
-        "axis-rt",
-        "btn-ls",
-        "btn-rs",
-        "axis-ls-x",
-        "axis-ls-y",
-        "axis-rs-x",
-        "axis-rs-y",
-        "dpad-up",
-        "dpad-down",
-        "dpad-left",
-        "dpad-right",
-        "btn-start",
-        "btn-select",
-        "profile-btn",
-        "trigger-hair-lt",
-        "trigger-hair-rt",
-        "btn-m1",
-        "btn-m2",
-        "btn-m3",
-        "btn-m4"
-      ],
       "hotspots": [
         {
           "id": "btn-a",
@@ -5078,7 +2224,8 @@
         {
           "id": "profile-btn",
           "x": 74,
-          "y": 35
+          "y": 35,
+          "fixed": true
         },
         {
           "id": "trigger-hair-lt",
@@ -5123,37 +2270,6 @@
         "logo",
         "underglow"
       ],
-      "buttons": [
-        "btn-a",
-        "btn-b",
-        "btn-x",
-        "btn-y",
-        "btn-lb",
-        "btn-rb",
-        "btn-lt",
-        "btn-rt",
-        "axis-lt",
-        "axis-rt",
-        "btn-ls",
-        "btn-rs",
-        "axis-ls-x",
-        "axis-ls-y",
-        "axis-rs-x",
-        "axis-rs-y",
-        "dpad-up",
-        "dpad-down",
-        "dpad-left",
-        "dpad-right",
-        "btn-start",
-        "btn-select",
-        "profile-btn",
-        "trigger-hair-lt",
-        "trigger-hair-rt",
-        "btn-m1",
-        "btn-m2",
-        "btn-fn1",
-        "btn-fn2"
-      ],
       "hotspots": [
         {
           "id": "btn-a",
@@ -5268,7 +2384,8 @@
         {
           "id": "profile-btn",
           "x": 74,
-          "y": 35
+          "y": 35,
+          "fixed": true
         },
         {
           "id": "trigger-hair-lt",
@@ -5302,5 +2419,604 @@
         }
       ]
     }
-  ]
+  ],
+  "generic": {
+    "mouse": {
+      "id": "generic-mouse",
+      "name": "Mouse",
+      "category": "Mouse",
+      "asset": "mice/generic.svg",
+      "lightingZones": [],
+      "hotspots": [
+        {
+          "id": "left-click",
+          "x": 8,
+          "y": 15,
+          "fixed": true
+        },
+        {
+          "id": "right-click",
+          "x": 19,
+          "y": 15,
+          "code": "BTN_RIGHT"
+        },
+        {
+          "id": "scroll-click",
+          "x": 30,
+          "y": 15,
+          "code": "BTN_MIDDLE"
+        },
+        {
+          "id": "scroll-up",
+          "x": 41,
+          "y": 15,
+          "code": "REL_WHEEL+"
+        },
+        {
+          "id": "scroll-down",
+          "x": 52,
+          "y": 15,
+          "code": "REL_WHEEL-"
+        },
+        {
+          "id": "side-btn-1",
+          "x": 63,
+          "y": 15,
+          "code": "BTN_EXTRA"
+        },
+        {
+          "id": "side-btn-2",
+          "x": 74,
+          "y": 15,
+          "code": "BTN_SIDE"
+        },
+        {
+          "id": "scroll-tilt-left",
+          "x": 19,
+          "y": 25,
+          "code": "REL_HWHEEL-"
+        },
+        {
+          "id": "scroll-tilt-right",
+          "x": 30,
+          "y": 25,
+          "code": "REL_HWHEEL+"
+        }
+      ]
+    },
+    "keyboard": {
+      "id": "generic-keyboard",
+      "name": "Keyboard",
+      "category": "Keyboard",
+      "asset": "keyboards/generic.svg",
+      "lightingZones": [],
+      "layout": "tenkeyless"
+    }
+  },
+  "layouts": {
+    "tenkeyless": [
+      {
+        "id": "esc",
+        "x": 13.8,
+        "y": 29.4,
+        "code": "KEY_ESC"
+      },
+      {
+        "id": "f1",
+        "x": 22.2,
+        "y": 29.4,
+        "code": "KEY_F1"
+      },
+      {
+        "id": "f2",
+        "x": 26.4,
+        "y": 29.4,
+        "code": "KEY_F2"
+      },
+      {
+        "id": "f3",
+        "x": 30.6,
+        "y": 29.4,
+        "code": "KEY_F3"
+      },
+      {
+        "id": "f4",
+        "x": 34.8,
+        "y": 29.4,
+        "code": "KEY_F4"
+      },
+      {
+        "id": "f5",
+        "x": 41.1,
+        "y": 29.4,
+        "code": "KEY_F5"
+      },
+      {
+        "id": "f6",
+        "x": 45.3,
+        "y": 29.4,
+        "code": "KEY_F6"
+      },
+      {
+        "id": "f7",
+        "x": 49.5,
+        "y": 29.4,
+        "code": "KEY_F7"
+      },
+      {
+        "id": "f8",
+        "x": 53.7,
+        "y": 29.4,
+        "code": "KEY_F8"
+      },
+      {
+        "id": "f9",
+        "x": 60.0,
+        "y": 29.4,
+        "code": "KEY_F9"
+      },
+      {
+        "id": "f10",
+        "x": 64.2,
+        "y": 29.4,
+        "code": "KEY_F10"
+      },
+      {
+        "id": "f11",
+        "x": 68.4,
+        "y": 29.4,
+        "code": "KEY_F11"
+      },
+      {
+        "id": "f12",
+        "x": 72.6,
+        "y": 29.4,
+        "code": "KEY_F12"
+      },
+      {
+        "id": "print-screen",
+        "x": 77.8,
+        "y": 29.4,
+        "code": "KEY_SYSRQ"
+      },
+      {
+        "id": "scroll-lock",
+        "x": 82.0,
+        "y": 29.4,
+        "code": "KEY_SCROLLLOCK"
+      },
+      {
+        "id": "pause",
+        "x": 86.2,
+        "y": 29.4,
+        "code": "KEY_PAUSE"
+      },
+      {
+        "id": "grave",
+        "x": 13.8,
+        "y": 40.6,
+        "code": "KEY_GRAVE"
+      },
+      {
+        "id": "1",
+        "x": 18.0,
+        "y": 40.6,
+        "code": "KEY_1"
+      },
+      {
+        "id": "2",
+        "x": 22.2,
+        "y": 40.6,
+        "code": "KEY_2"
+      },
+      {
+        "id": "3",
+        "x": 26.4,
+        "y": 40.6,
+        "code": "KEY_3"
+      },
+      {
+        "id": "4",
+        "x": 30.6,
+        "y": 40.6,
+        "code": "KEY_4"
+      },
+      {
+        "id": "5",
+        "x": 34.8,
+        "y": 40.6,
+        "code": "KEY_5"
+      },
+      {
+        "id": "6",
+        "x": 39.0,
+        "y": 40.6,
+        "code": "KEY_6"
+      },
+      {
+        "id": "7",
+        "x": 43.2,
+        "y": 40.6,
+        "code": "KEY_7"
+      },
+      {
+        "id": "8",
+        "x": 47.4,
+        "y": 40.6,
+        "code": "KEY_8"
+      },
+      {
+        "id": "9",
+        "x": 51.6,
+        "y": 40.6,
+        "code": "KEY_9"
+      },
+      {
+        "id": "0",
+        "x": 55.8,
+        "y": 40.6,
+        "code": "KEY_0"
+      },
+      {
+        "id": "minus",
+        "x": 60.0,
+        "y": 40.6,
+        "code": "KEY_MINUS"
+      },
+      {
+        "id": "equal",
+        "x": 64.2,
+        "y": 40.6,
+        "code": "KEY_EQUAL"
+      },
+      {
+        "id": "backspace",
+        "x": 70.5,
+        "y": 40.6,
+        "code": "KEY_BACKSPACE"
+      },
+      {
+        "id": "insert",
+        "x": 77.8,
+        "y": 40.6,
+        "code": "KEY_INSERT"
+      },
+      {
+        "id": "home",
+        "x": 82.0,
+        "y": 40.6,
+        "code": "KEY_HOME"
+      },
+      {
+        "id": "page-up",
+        "x": 86.2,
+        "y": 40.6,
+        "code": "KEY_PAGEUP"
+      },
+      {
+        "id": "tab",
+        "x": 14.8,
+        "y": 48.0,
+        "code": "KEY_TAB"
+      },
+      {
+        "id": "q",
+        "x": 20.1,
+        "y": 48.0,
+        "code": "KEY_Q"
+      },
+      {
+        "id": "w",
+        "x": 24.3,
+        "y": 48.0,
+        "code": "KEY_W"
+      },
+      {
+        "id": "e",
+        "x": 28.5,
+        "y": 48.0,
+        "code": "KEY_E"
+      },
+      {
+        "id": "r",
+        "x": 32.7,
+        "y": 48.0,
+        "code": "KEY_R"
+      },
+      {
+        "id": "t",
+        "x": 36.9,
+        "y": 48.0,
+        "code": "KEY_T"
+      },
+      {
+        "id": "y",
+        "x": 41.1,
+        "y": 48.0,
+        "code": "KEY_Y"
+      },
+      {
+        "id": "u",
+        "x": 45.3,
+        "y": 48.0,
+        "code": "KEY_U"
+      },
+      {
+        "id": "i",
+        "x": 49.5,
+        "y": 48.0,
+        "code": "KEY_I"
+      },
+      {
+        "id": "o",
+        "x": 53.7,
+        "y": 48.0,
+        "code": "KEY_O"
+      },
+      {
+        "id": "p",
+        "x": 57.9,
+        "y": 48.0,
+        "code": "KEY_P"
+      },
+      {
+        "id": "left-bracket",
+        "x": 62.1,
+        "y": 48.0,
+        "code": "KEY_LEFTBRACE"
+      },
+      {
+        "id": "right-bracket",
+        "x": 66.3,
+        "y": 48.0,
+        "code": "KEY_RIGHTBRACE"
+      },
+      {
+        "id": "backslash",
+        "x": 71.5,
+        "y": 48.0,
+        "code": "KEY_BACKSLASH"
+      },
+      {
+        "id": "delete",
+        "x": 77.8,
+        "y": 48.0,
+        "code": "KEY_DELETE"
+      },
+      {
+        "id": "end",
+        "x": 82.0,
+        "y": 48.0,
+        "code": "KEY_END"
+      },
+      {
+        "id": "page-down",
+        "x": 86.2,
+        "y": 48.0,
+        "code": "KEY_PAGEDOWN"
+      },
+      {
+        "id": "caps-lock",
+        "x": 15.4,
+        "y": 55.5,
+        "code": "KEY_CAPSLOCK"
+      },
+      {
+        "id": "a",
+        "x": 21.1,
+        "y": 55.5,
+        "code": "KEY_A"
+      },
+      {
+        "id": "s",
+        "x": 25.4,
+        "y": 55.5,
+        "code": "KEY_S"
+      },
+      {
+        "id": "d",
+        "x": 29.6,
+        "y": 55.5,
+        "code": "KEY_D"
+      },
+      {
+        "id": "f",
+        "x": 33.8,
+        "y": 55.5,
+        "code": "KEY_F"
+      },
+      {
+        "id": "g",
+        "x": 38.0,
+        "y": 55.5,
+        "code": "KEY_G"
+      },
+      {
+        "id": "h",
+        "x": 42.1,
+        "y": 55.5,
+        "code": "KEY_H"
+      },
+      {
+        "id": "j",
+        "x": 46.4,
+        "y": 55.5,
+        "code": "KEY_J"
+      },
+      {
+        "id": "k",
+        "x": 50.5,
+        "y": 55.5,
+        "code": "KEY_K"
+      },
+      {
+        "id": "l",
+        "x": 54.8,
+        "y": 55.5,
+        "code": "KEY_L"
+      },
+      {
+        "id": "semicolon",
+        "x": 59.0,
+        "y": 55.5,
+        "code": "KEY_SEMICOLON"
+      },
+      {
+        "id": "quote",
+        "x": 63.1,
+        "y": 55.5,
+        "code": "KEY_APOSTROPHE"
+      },
+      {
+        "id": "enter",
+        "x": 70.0,
+        "y": 55.5,
+        "code": "KEY_ENTER"
+      },
+      {
+        "id": "left-shift",
+        "x": 16.4,
+        "y": 63.0,
+        "code": "KEY_LEFTSHIFT"
+      },
+      {
+        "id": "z",
+        "x": 23.2,
+        "y": 63.0,
+        "code": "KEY_Z"
+      },
+      {
+        "id": "x",
+        "x": 27.4,
+        "y": 63.0,
+        "code": "KEY_X"
+      },
+      {
+        "id": "c",
+        "x": 31.6,
+        "y": 63.0,
+        "code": "KEY_C"
+      },
+      {
+        "id": "v",
+        "x": 35.9,
+        "y": 63.0,
+        "code": "KEY_V"
+      },
+      {
+        "id": "b",
+        "x": 40.0,
+        "y": 63.0,
+        "code": "KEY_B"
+      },
+      {
+        "id": "n",
+        "x": 44.2,
+        "y": 63.0,
+        "code": "KEY_N"
+      },
+      {
+        "id": "m",
+        "x": 48.5,
+        "y": 63.0,
+        "code": "KEY_M"
+      },
+      {
+        "id": "comma",
+        "x": 52.6,
+        "y": 63.0,
+        "code": "KEY_COMMA"
+      },
+      {
+        "id": "period",
+        "x": 56.9,
+        "y": 63.0,
+        "code": "KEY_DOT"
+      },
+      {
+        "id": "slash",
+        "x": 61.0,
+        "y": 63.0,
+        "code": "KEY_SLASH"
+      },
+      {
+        "id": "right-shift",
+        "x": 68.9,
+        "y": 63.0,
+        "code": "KEY_RIGHTSHIFT"
+      },
+      {
+        "id": "arrow-up",
+        "x": 82.0,
+        "y": 63.0,
+        "code": "KEY_UP"
+      },
+      {
+        "id": "left-ctrl",
+        "x": 14.3,
+        "y": 70.4,
+        "code": "KEY_LEFTCTRL"
+      },
+      {
+        "id": "left-win",
+        "x": 19.6,
+        "y": 70.4,
+        "code": "KEY_LEFTMETA"
+      },
+      {
+        "id": "left-alt",
+        "x": 24.8,
+        "y": 70.4,
+        "code": "KEY_LEFTALT"
+      },
+      {
+        "id": "space",
+        "x": 40.6,
+        "y": 70.4,
+        "code": "KEY_SPACE"
+      },
+      {
+        "id": "right-alt",
+        "x": 56.3,
+        "y": 70.4,
+        "code": "KEY_RIGHTALT"
+      },
+      {
+        "id": "fn",
+        "x": 61.6,
+        "y": 70.4,
+        "fixed": true
+      },
+      {
+        "id": "menu",
+        "x": 66.8,
+        "y": 70.4,
+        "code": "KEY_COMPOSE"
+      },
+      {
+        "id": "right-ctrl",
+        "x": 72.1,
+        "y": 70.4,
+        "code": "KEY_RIGHTCTRL"
+      },
+      {
+        "id": "arrow-left",
+        "x": 77.8,
+        "y": 70.4,
+        "code": "KEY_LEFT"
+      },
+      {
+        "id": "arrow-down",
+        "x": 82.0,
+        "y": 70.4,
+        "code": "KEY_DOWN"
+      },
+      {
+        "id": "arrow-right",
+        "x": 86.2,
+        "y": 70.4,
+        "code": "KEY_RIGHT"
+      }
+    ]
+  }
 }

@@ -30,7 +30,7 @@ import {
   Terminal,
   TriangleAlert,
 } from 'lucide-react';
-import { catalog, findCatalogEntry, formatButtonId } from './data/catalog';
+import { catalog, findCatalogEntry, formatButtonId, genericLayoutFor, isGenericLayout } from './data/catalog';
 import {
   bindingGlyph,
   bindingLabel,
@@ -683,9 +683,13 @@ const DeviceView = ({
   const [selectedIdx, setSelectedIdx] = useState(0);
   useMacros(); // macro bindings are labelled by name, so redraw once macros load
   const live = connected.length ? connected[Math.min(selectedIdx, connected.length - 1)] : null;
-  const catalogEntry = live
-    ? (catalog.find((d) => d.id === live.catalog_id) ?? findCatalogEntry(live.name))
-    : previews[Math.min(selectedIdx, Math.max(previews.length - 1, 0))];
+  const catalogEntry = useMemo(
+    () =>
+      live
+        ? (catalog.find((d) => d.id === live.catalog_id) ?? findCatalogEntry(live.name) ?? genericLayoutFor(live))
+        : previews[Math.min(selectedIdx, Math.max(previews.length - 1, 0))],
+    [live, previews, selectedIdx],
+  );
   const shownName = live?.name ?? catalogEntry?.name ?? type;
   useEffect(() => onShowing(shownName), [shownName, onShowing]);
   const caps = live?.capabilities;
@@ -710,7 +714,10 @@ const DeviceView = ({
   const [zone, setZone] = useState('matrix');
   const [direction, setDirection] = useState<'left' | 'right'>('right');
   const [selectedHotspot, setSelectedHotspot] = useState<string | null>(null);
-  const [remaps, setBinding, replaceBindings] = useDeviceBindings(catalogEntry?.id);
+  // A generic layout is shared by every device the catalog doesn't know: keep each one's bindings apart.
+  const [remaps, setBinding, replaceBindings] = useDeviceBindings(
+    live && isGenericLayout(catalogEntry) ? `${catalogEntry!.id}:${live.id}` : catalogEntry?.id,
+  );
   const remapId = live?.capabilities.has_remap ? (live.remap_id ?? null) : null;
   const remap = useDeviceRemap(remapId, catalogEntry?.hotspots, replaceBindings, activeSubTab === 'Customize');
   const changeBinding = (id: string, binding: string) => {
@@ -730,7 +737,9 @@ const DeviceView = ({
     : selectedSpot.id === 'left-click'
       ? "Left click can't be remapped, so a mistake can't leave you without a click."
       : !selectedCode
-        ? `The ${live?.name} handles this control itself, so it can't be remapped from here unless Detect finds it sends a key.`
+        ? selectedSpot.fixed
+          ? `The ${live?.name} handles this control itself, so it can't be remapped from here unless Detect finds it sends a key.`
+          : "What this control sends isn't known yet. Detect finds out; then it can be bound."
         : remap.state?.not_applied[selectedCode];
   // What the selected control sends can be detected on a connected device (not a whole stick,
   // and not left click, which is never remapped).
