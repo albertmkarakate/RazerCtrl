@@ -13,7 +13,9 @@
     "start": "npm run build && npm run serve",
     "serve": "RAZERCTRL_RELOAD=0 .venv/bin/python backend/run.py",
     "lint": "npm run lint --prefix frontend",
-    "test": ".venv/bin/python -m pytest"
+    "test": "npm run test:backend && npm run test:frontend",
+    "test:backend": ".venv/bin/python -m pytest",
+    "test:frontend": "npm test --prefix frontend"
   },
   "devDependencies": {
     "concurrently": "^8.2.0"

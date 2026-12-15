@@ -179,16 +179,18 @@ Contributions are what make the open-source community such an amazing place to l
 4. Push to the Branch (`git push origin feature/AmazingFeature`)
 5. Open a Pull Request
 
-CI type-checks and builds the UI, lints the backend and runs the backend tests. To run the same checks yourself:
+CI lints the backend and runs its tests, and type-checks, tests and builds the UI. To run the same checks yourself:
 
 ```bash
 .venv/bin/pip install -r backend/requirements-dev.txt   # once
-npm test       # backend tests
+npm test       # backend and UI tests (npm run test:backend / test:frontend for one)
 npm run lint   # UI type check
 npm run build  # UI build
 ```
 
-The tests use mock devices and a throwaway config folder, so your settings, sound and devices are left alone. The remapper tests create fake keyboards and controllers with `/dev/uinput` (they're skipped if you can't use it) and only send keys your desktop ignores.
+The backend tests use mock devices and a throwaway config folder, so your settings, sound and devices are left alone. The remapper tests create fake keyboards and controllers with `/dev/uinput` (they're skipped if you can't use it) and only send keys your desktop ignores.
+
+The UI tests (`frontend/src/**/*.test.ts(x)`, with Vitest and Testing Library) never reach a backend: each stubs the requests it expects, and any other request fails it. One opens every page against the answers the backend gives in mock mode, recorded in `frontend/src/test/backend.json`. When the API changes, record them again with `.venv/bin/python scripts/record_ui_fixture.py`.
 
 ---
 

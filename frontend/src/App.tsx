@@ -31,7 +31,16 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { catalog, findCatalogEntry, formatButtonId } from './data/catalog';
-import { bindingGlyph, bindingLabel, codeLabel, hotspotLabel, isBound, isStickCode } from './data/bindings';
+import {
+  bindingGlyph,
+  bindingLabel,
+  bindingsByCode,
+  codeLabel,
+  controlCodes,
+  hotspotLabel,
+  isBound,
+  isStickCode,
+} from './data/bindings';
 import { DeviceViewport } from './components/DeviceViewport';
 import { DeviceArt } from './components/DeviceArt';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -447,27 +456,6 @@ function useDeviceBindings(deviceId: string | undefined) {
 }
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/**
- * The code each control's binding is keyed by on the backend: what it really sends when that was
- * detected (a mapping stored on the device), else its usual code. Controls with neither stay local.
- */
-function controlCodes(hotspots: Hotspot[] | undefined, sends: Record<string, string>): Record<string, string> {
-  const codes: Record<string, string> = {};
-  for (const h of hotspots ?? []) {
-    const code = sends[h.id] ?? h.code;
-    if (code) codes[h.id] = code;
-  }
-  return codes;
-}
-
-/** Bindings by hotspot id -> by code. Controls that send the same code share one; `prefer` wins. */
-function bindingsByCode(map: Record<string, string>, codes: Record<string, string>, prefer?: string) {
-  const out: Record<string, string> = {};
-  const ids = Object.keys(map).sort((a, b) => Number(a === prefer) - Number(b === prefer));
-  for (const id of ids) if (codes[id] && isBound(map[id])) out[codes[id]] = map[id];
-  return out;
-}
 
 /**
  * Keep a device's bindings in step with the backend remapper. Bindings are keyed by hotspot id

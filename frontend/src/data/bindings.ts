@@ -33,6 +33,7 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
+import type { Hotspot } from '../components/types';
 import functionsData from './functions.json';
 import { keyByEvdev } from './keys';
 import { macroById, macrosLoaded } from './macros';
@@ -170,6 +171,27 @@ export function pressesLabel(presses: string[]): string {
   const mods = presses.filter(isModifier).sort((a, b) => modifierRank(a) - modifierRank(b));
   const key = presses.filter((p) => !isModifier(p));
   return [...mods.map((m) => MODIFIER_FAMILIES[modifierRank(m)].short), ...key.map(codeLabel)].join(' + ');
+}
+
+/**
+ * The code each control's binding is keyed by on the backend: what it really sends when that was
+ * detected (a mapping stored on the device), else its usual code. Controls with neither stay local.
+ */
+export function controlCodes(hotspots: Hotspot[] | undefined, sends: Record<string, string>): Record<string, string> {
+  const codes: Record<string, string> = {};
+  for (const h of hotspots ?? []) {
+    const code = sends[h.id] ?? h.code;
+    if (code) codes[h.id] = code;
+  }
+  return codes;
+}
+
+/** Bindings by hotspot id -> by code. Controls that send the same code share one; `prefer` wins. */
+export function bindingsByCode(map: Record<string, string>, codes: Record<string, string>, prefer?: string) {
+  const out: Record<string, string> = {};
+  const ids = Object.keys(map).sort((a, b) => Number(a === prefer) - Number(b === prefer));
+  for (const id of ids) if (codes[id] && isBound(map[id])) out[codes[id]] = map[id];
+  return out;
 }
 
 // --- Actions ----------------------------------------------------------------------------------

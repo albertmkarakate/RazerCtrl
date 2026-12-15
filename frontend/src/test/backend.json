@@ -1,0 +1,585 @@
+{
+ "/audio": {
+  "body": {
+   "available": true,
+   "inputs": [
+    {
+     "bus": "usb",
+     "default": true,
+     "form": "headset",
+     "id": "mock.headset-mic",
+     "muted": false,
+     "name": "Razer Kraken V3 Pro Microphone",
+     "port": null,
+     "running": false,
+     "virtual": false,
+     "volume": 70
+    },
+    {
+     "bus": "usb",
+     "default": false,
+     "form": "webcam",
+     "id": "mock.webcam",
+     "muted": true,
+     "name": "USB Webcam Microphone",
+     "port": null,
+     "running": false,
+     "virtual": false,
+     "volume": 90
+    }
+   ],
+   "outputs": [
+    {
+     "bus": "usb",
+     "default": true,
+     "form": "headset",
+     "id": "mock.headset",
+     "muted": false,
+     "name": "Razer Kraken V3 Pro",
+     "port": null,
+     "running": true,
+     "virtual": false,
+     "volume": 70
+    },
+    {
+     "bus": "pci",
+     "default": false,
+     "form": null,
+     "id": "mock.speakers",
+     "muted": false,
+     "name": "HD Audio Speakers",
+     "port": "Speakers",
+     "running": false,
+     "virtual": false,
+     "volume": 45
+    },
+    {
+     "bus": null,
+     "default": false,
+     "form": null,
+     "id": "mock.surround",
+     "muted": false,
+     "name": "Virtual Surround Sound",
+     "port": null,
+     "running": false,
+     "through": "mock.headset",
+     "virtual": true,
+     "volume": 100
+    }
+   ],
+   "playback": [
+    {
+     "app": "Firefox",
+     "device": "mock.headset",
+     "device_name": "Razer Kraken V3 Pro",
+     "icon": "firefox",
+     "id": 101,
+     "muted": false,
+     "playing": true,
+     "title": "Lo-fi beats - YouTube",
+     "volume": 80
+    },
+    {
+     "app": "Spotify",
+     "device": "mock.speakers",
+     "device_name": "HD Audio Speakers",
+     "icon": "spotify",
+     "id": 102,
+     "muted": false,
+     "playing": false,
+     "title": null,
+     "volume": 55
+    },
+    {
+     "app": "Discord",
+     "device": "mock.headset",
+     "device_name": "Razer Kraken V3 Pro",
+     "icon": "discord",
+     "id": 103,
+     "muted": false,
+     "playing": true,
+     "title": "Voice",
+     "volume": 100
+    }
+   ],
+   "recording": [
+    {
+     "app": "Discord",
+     "device": "mock.headset-mic",
+     "device_name": "Razer Kraken V3 Pro Microphone",
+     "icon": "discord",
+     "id": 201,
+     "muted": false,
+     "playing": true,
+     "title": "Microphone",
+     "volume": 100
+    }
+   ],
+   "server": "PipeWire 1.6 (mock)"
+  },
+  "status": 200
+ },
+ "/device/blackwidow-mock-001": {
+  "body": {
+   "battery": null,
+   "brightness": 75,
+   "charging": null,
+   "firmware": "v1.00",
+   "name": "Razer BlackWidow V3 Pro",
+   "serial": "blackwidow-mock-001",
+   "type": "keyboard"
+  },
+  "status": 200
+ },
+ "/device/redragon-mock-001": {
+  "body": {
+   "battery": null,
+   "brightness": 100,
+   "charging": null,
+   "firmware": null,
+   "lights_off_with_screensaver": true,
+   "name": "Redragon K587 PRO",
+   "serial": "redragon-mock-001",
+   "type": "keyboard"
+  },
+  "status": 200
+ },
+ "/device/tartarus-mock-001": {
+  "body": {
+   "battery": null,
+   "brightness": 100,
+   "charging": null,
+   "firmware": "v1.00",
+   "name": "Razer Tartarus V2",
+   "profile_leds": {
+    "blue": true,
+    "green": false,
+    "red": false
+   },
+   "serial": "tartarus-mock-001",
+   "type": "keypad"
+  },
+  "status": 200
+ },
+ "/device/viper-mock-001": {
+  "body": {
+   "battery": 85,
+   "brightness": 75,
+   "charging": false,
+   "dpi": [
+    1600,
+    1600
+   ],
+   "dpi_stages": {
+    "active": 2,
+    "stages": [
+     [
+      800,
+      800
+     ],
+     [
+      1600,
+      1600
+     ],
+     [
+      3200,
+      3200
+     ],
+     [
+      6400,
+      6400
+     ],
+     [
+      12000,
+      12000
+     ]
+    ]
+   },
+   "firmware": "v1.00",
+   "idle_time": 300,
+   "low_battery_threshold": 10,
+   "name": "Razer Viper Ultimate",
+   "poll_rate": 1000,
+   "serial": "viper-mock-001",
+   "type": "mouse"
+  },
+  "status": 200
+ },
+ "/devices": {
+  "body": [
+   {
+    "capabilities": {
+     "effects": [
+      "static",
+      "spectrum",
+      "breath",
+      "none"
+     ],
+     "has_battery": true,
+     "has_brightness": true,
+     "has_dpi": true,
+     "has_dpi_stages": true,
+     "has_idle_time": true,
+     "has_lighting": true,
+     "has_low_battery_threshold": true,
+     "has_matrix": true,
+     "has_poll_rate": true,
+     "has_remap": false,
+     "matrix": null,
+     "max_dpi": 20000,
+     "poll_rates": [
+      125,
+      500,
+      1000
+     ],
+     "zones": [
+      "matrix"
+     ]
+    },
+    "firmware": "v1.00",
+    "id": "viper-mock-001",
+    "name": "Razer Viper Ultimate",
+    "remap_id": "razer:viper-ultimate",
+    "type": "mouse",
+    "vid_pid": "1532:007c"
+   },
+   {
+    "capabilities": {
+     "effects": [
+      "static",
+      "spectrum",
+      "wave",
+      "breath",
+      "reactive",
+      "starlight",
+      "ripple",
+      "none"
+     ],
+     "has_battery": false,
+     "has_brightness": true,
+     "has_dpi": false,
+     "has_dpi_stages": false,
+     "has_idle_time": false,
+     "has_lighting": true,
+     "has_low_battery_threshold": false,
+     "has_matrix": true,
+     "has_poll_rate": false,
+     "has_remap": false,
+     "matrix": [
+      6,
+      22
+     ],
+     "max_dpi": null,
+     "poll_rates": [],
+     "zones": [
+      "matrix"
+     ]
+    },
+    "firmware": "v1.00",
+    "id": "blackwidow-mock-001",
+    "name": "Razer BlackWidow V3 Pro",
+    "remap_id": "razer:blackwidow-v3-pro",
+    "type": "keyboard",
+    "vid_pid": "1532:0241"
+   },
+   {
+    "capabilities": {
+     "effects": [
+      "static",
+      "spectrum",
+      "wave",
+      "breath",
+      "breath_random",
+      "reactive",
+      "starlight",
+      "starlight_random",
+      "ripple",
+      "none"
+     ],
+     "has_battery": false,
+     "has_brightness": true,
+     "has_dpi": false,
+     "has_dpi_stages": false,
+     "has_idle_time": false,
+     "has_lighting": true,
+     "has_low_battery_threshold": false,
+     "has_matrix": true,
+     "has_poll_rate": false,
+     "has_remap": false,
+     "matrix": [
+      4,
+      6
+     ],
+     "max_dpi": null,
+     "poll_rates": [],
+     "zones": [
+      "matrix"
+     ]
+    },
+    "firmware": "v1.00",
+    "id": "tartarus-mock-001",
+    "name": "Razer Tartarus V2",
+    "remap_id": "razer:tartarus-v2",
+    "type": "keypad",
+    "vid_pid": "1532:022b"
+   },
+   {
+    "capabilities": {
+     "effects": [
+      "static",
+      "spectrum",
+      "wave",
+      "breath",
+      "none",
+      "onboard"
+     ],
+     "has_battery": false,
+     "has_brightness": true,
+     "has_dpi": false,
+     "has_dpi_stages": false,
+     "has_idle_time": false,
+     "has_lighting": true,
+     "has_low_battery_threshold": false,
+     "has_matrix": true,
+     "has_poll_rate": false,
+     "has_remap": false,
+     "has_screensaver_off": true,
+     "matrix": [
+      6,
+      21
+     ],
+     "max_dpi": null,
+     "poll_rates": [],
+     "zones": [
+      "matrix"
+     ]
+    },
+    "catalog_id": "redragon-k587-pro",
+    "connection": "USB",
+    "firmware": null,
+    "id": "redragon-mock-001",
+    "name": "Redragon K587 PRO",
+    "remap_id": "razer:redragon-k587-pro",
+    "type": "keyboard",
+    "vid_pid": "258a:010c"
+   }
+  ],
+  "status": 200
+ },
+ "/health": {
+  "body": {
+   "daemon": true,
+   "mode": "mock",
+   "status": "ok"
+  },
+  "status": 200
+ },
+ "/lighting/blackwidow-mock-001": {
+  "body": {
+   "matrix": {
+    "colour_hex": "#ffffff",
+    "direction": "right",
+    "effect": "spectrum",
+    "speed": 2
+   }
+  },
+  "status": 200
+ },
+ "/lighting/redragon-mock-001": {
+  "body": {
+   "matrix": {
+    "colour_hex": "#00ff41",
+    "direction": "right",
+    "effect": "onboard",
+    "speed": 2
+   }
+  },
+  "status": 200
+ },
+ "/lighting/tartarus-mock-001": {
+  "body": {
+   "matrix": {
+    "colour_hex": "#44d62c",
+    "direction": "right",
+    "effect": "static",
+    "speed": 2
+   }
+  },
+  "status": 200
+ },
+ "/lighting/viper-mock-001": {
+  "body": {
+   "matrix": {
+    "colour_hex": "#44d62c",
+    "direction": "right",
+    "effect": "static",
+    "speed": 2
+   }
+  },
+  "status": 200
+ },
+ "/macros": {
+  "body": {
+   "macros": []
+  },
+  "status": 200
+ },
+ "/profiles": {
+  "body": {
+   "active": null,
+   "profiles": []
+  },
+  "status": 200
+ },
+ "/remap/razer:blackwidow-v3-pro": {
+  "body": {
+   "detail": "Remapping is unavailable (mock mode, or python-evdev is not installed)"
+  },
+  "status": 503
+ },
+ "/remap/razer:redragon-k587-pro": {
+  "body": {
+   "detail": "Remapping is unavailable (mock mode, or python-evdev is not installed)"
+  },
+  "status": 503
+ },
+ "/remap/razer:tartarus-v2": {
+  "body": {
+   "detail": "Remapping is unavailable (mock mode, or python-evdev is not installed)"
+  },
+  "status": 503
+ },
+ "/remap/razer:viper-ultimate": {
+  "body": {
+   "detail": "Remapping is unavailable (mock mode, or python-evdev is not installed)"
+  },
+  "status": 503
+ },
+ "/system/checks": {
+  "body": {
+   "checks": [
+    {
+     "command": null,
+     "detail": "RAZERCTRL_MOCK is set, so the app shows sample devices and changes no hardware.",
+     "fix": "Start RazerCtrl without RAZERCTRL_MOCK to use your devices.",
+     "id": "openrazer",
+     "label": "OpenRazer daemon",
+     "status": "warn"
+    },
+    {
+     "command": null,
+     "detail": "Handling Razer Tartarus V2 (1532:022b) and Razer Basilisk V3 Pro (1532:00aa). Conexant CONEXANT USB AUDIO (1532:0529) isn't supported by OpenRazer, so the app can't change its settings.",
+     "fix": null,
+     "id": "drivers",
+     "label": "Razer drivers",
+     "status": "info"
+    },
+    {
+     "command": null,
+     "detail": "You're in the openrazer group.",
+     "fix": null,
+     "id": "razer-group",
+     "label": "OpenRazer access (openrazer group)",
+     "status": "ok"
+    },
+    {
+     "command": null,
+     "detail": "Remapping can read all 39 input devices.",
+     "fix": null,
+     "id": "input",
+     "label": "Reading keyboards and controllers",
+     "status": "ok"
+    },
+    {
+     "command": null,
+     "detail": "Remapping can send keys, mouse and controller input.",
+     "fix": null,
+     "id": "uinput",
+     "label": "Sending remapped input (/dev/uinput)",
+     "status": "ok"
+    },
+    {
+     "command": null,
+     "detail": "RazerCtrl can reach your Redragon K587 PRO's lighting.",
+     "fix": null,
+     "id": "hidraw",
+     "label": "Keyboard lighting (/dev/hidraw)",
+     "status": "ok"
+    },
+    {
+     "command": null,
+     "detail": "Steam is presenting a controller to games (Steam Input). If a remapped controller acts twice in a game, turn Steam Input off for that game: Properties \u2192 Controller.",
+     "fix": null,
+     "id": "steam",
+     "label": "Steam Input",
+     "status": "info"
+    }
+   ]
+  },
+  "status": 200
+ },
+ "/system/info": {
+  "body": {
+   "hostname": "cachyos-ryzen",
+   "kernel": "7.3.8-1-cachyos",
+   "os": "CachyOS",
+   "user": "albertm"
+  },
+  "status": 200
+ },
+ "/system/stats": {
+  "body": {
+   "cpu": {
+    "load": 54.9,
+    "model": "AMD Ryzen 7 5800X",
+    "sensor": "Tctl",
+    "temp": 84.4
+   },
+   "drives": [
+    {
+     "name": "Sabrent",
+     "temp": 27.9
+    },
+    {
+     "name": "CT2000P3PSSD8",
+     "temp": 39.9
+    }
+   ],
+   "fans": [
+    {
+     "label": "GPU fan",
+     "rpm": 1944
+    }
+   ],
+   "gpus": [
+    {
+     "fan_rpm": 1944.0,
+     "hotspot": 87.0,
+     "load": 87.0,
+     "name": "AMD GPU",
+     "power_w": 132.0,
+     "temp": 72.0,
+     "vram_total": 12868124672,
+     "vram_used": 8692146176
+    }
+   ],
+   "memory": {
+    "total": 33558192128,
+    "used": 17364963328
+   },
+   "power": {
+    "battery": null,
+    "choices": [
+     "power-saver",
+     "balanced",
+     "performance"
+    ],
+    "plugged_in": null,
+    "profile": "performance",
+    "source": "power-profiles-daemon"
+   },
+   "time": 1797363492.4063604
+  },
+  "status": 200
+ }
+}
