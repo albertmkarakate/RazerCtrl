@@ -17,6 +17,7 @@ from .macros import MacroStore
 from .profiles import ProfileManager, ProfileStore
 from .request_guard import RequestGuard, is_local_bind
 from .openrazer_stub import OpenRazerService as MockOpenRazerService
+from .mock_remapper import MockRemapManager
 from .remapper import RemapManager
 from .audio import Audio, AudioError, FakeAudio
 from .system_stats import SystemStats
@@ -35,8 +36,10 @@ except Exception as e:
     )
     OpenRazerService = MockOpenRazerService
 
-# Remapping changes what real keyboards and mice send, so it is off in forced mock mode.
-REMAP_ENABLED = not FORCE_MOCK and input_devices.available()
+# Remapping changes what real keyboards and mice send, so forced mock mode has a mock remapper
+# instead, which only keeps the mock devices' bindings (mock_remapper.py). Both check bindings
+# against python-evdev's key names.
+REMAP_ENABLED = input_devices.available()
 macro_store = MacroStore()
 # Lighting of the non-Razer keyboards the app drives itself (the K587 PRO on its cable). Off in
 # forced mock mode, like remapping: it changes a real keyboard.
@@ -49,7 +52,12 @@ def _razer_connections():
     return [(input_devices.razer_key(name), usb_id) for name, usb_id in razer_service.connections()]
 
 
-remap_manager = RemapManager(macros=macro_store, discover=_razer_connections)
+if FORCE_MOCK:
+    remap_manager = MockRemapManager(
+        macros=macro_store, connected=lambda: {d["remap_id"] for d in _all_devices()}
+    )
+else:
+    remap_manager = RemapManager(macros=macro_store, discover=_razer_connections)
 if REMAP_ENABLED:
     # A device whose bindings use an edited macro restarts with the new version.
     macro_store.listeners.append(remap_manager.refresh)
@@ -288,16 +296,22 @@ def _all_devices():
     """Connected devices: OpenRazer's and the known non-Razer ones. RuntimeError when the
     OpenRazer daemon can't be reached."""
     devices = razer_service.get_devices()
-    present = input_devices.present_ids() if REMAP_ENABLED and BACKEND_MODE != "mock" else {}
+    real = REMAP_ENABLED and BACKEND_MODE == "openrazer"
+    present = input_devices.present_ids() if real else {}
     for dev in devices:
         try:
             ids = input_devices.parse_vid_pid(dev.get("vid_pid") or "")
         except ValueError:
             ids = None
-        dev["capabilities"]["has_remap"] = ids in present
-        # By model, so the bindings are the same over a cable, a dongle or Bluetooth.
-        dev["remap_id"] = input_devices.razer_key(dev.get("name")) or dev.get("vid_pid")
-        if REMAP_ENABLED and ids:
+        # The mock remapper takes every mock device. With OpenRazer missing but remapping on,
+        # the mock devices aren't there to remap.
+        dev["capabilities"]["has_remap"] = (FORCE_MOCK and REMAP_ENABLED) or ids in present
+        # By model, so the bindings are the same over a cable, a dongle or Bluetooth. A mock
+        # device standing in for a non-Razer one brings the remap key the real one has.
+        dev["remap_id"] = (
+            dev.get("remap_id") or input_devices.razer_key(dev.get("name")) or dev.get("vid_pid")
+        )
+        if real and ids:
             remap_manager.learn(dev["remap_id"], dev["vid_pid"])
     extra = _input_devices()
     for dev in extra:
@@ -448,7 +462,7 @@ def _remap_key(remap_id: str) -> str:
     if not REMAP_ENABLED:
         raise HTTPException(
             status_code=503,
-            detail="Remapping is unavailable (mock mode, or python-evdev is not installed)",
+            detail="Remapping is unavailable (python-evdev is not installed)",
         )
     remap_id = remap_id.lower()
     try:

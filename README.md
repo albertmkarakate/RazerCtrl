@@ -136,7 +136,9 @@ npm run launcher # add RazerCtrl to the app menu: it opens in a window of its ow
   UI with hot reload on http://localhost:5173. It needs port 8000, so stop the service first:
   `systemctl --user stop razerctrl-backend` (`npm run service` starts it again).
 - The header shows **OpenRazer · N devices** when it is talking to real hardware.
-- `npm run dev:mock` runs against fake devices (no hardware changes).
+- `npm run dev:mock` runs against fake devices (no hardware changes). Their bindings can be applied
+  on the Customize tab: a mock remapper keeps them until the backend stops, and no keyboard, mouse
+  or controller is touched. Detect can't hear a press there, so it reports nothing pressed.
 - If `python-openrazer` is missing, the backend logs a warning and falls back to mock devices.
 - The app listens on localhost only. Set `RAZERCTRL_HOST=0.0.0.0` to expose it on your network, and
   `RAZERCTRL_PORT` to use another port.

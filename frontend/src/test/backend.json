@@ -224,7 +224,7 @@
      "has_low_battery_threshold": true,
      "has_matrix": true,
      "has_poll_rate": true,
-     "has_remap": false,
+     "has_remap": true,
      "matrix": null,
      "max_dpi": 20000,
      "poll_rates": [
@@ -264,7 +264,7 @@
      "has_low_battery_threshold": false,
      "has_matrix": true,
      "has_poll_rate": false,
-     "has_remap": false,
+     "has_remap": true,
      "matrix": [
       6,
       22
@@ -305,7 +305,7 @@
      "has_low_battery_threshold": false,
      "has_matrix": true,
      "has_poll_rate": false,
-     "has_remap": false,
+     "has_remap": true,
      "matrix": [
       4,
       6
@@ -342,7 +342,7 @@
      "has_low_battery_threshold": false,
      "has_matrix": true,
      "has_poll_rate": false,
-     "has_remap": false,
+     "has_remap": true,
      "has_screensaver_off": true,
      "matrix": [
       6,
@@ -359,7 +359,7 @@
     "firmware": null,
     "id": "redragon-mock-001",
     "name": "Redragon K587 PRO",
-    "remap_id": "razer:redragon-k587-pro",
+    "remap_id": "redragon-k587-pro",
     "type": "keyboard",
     "vid_pid": "258a:010c"
    }
@@ -433,27 +433,59 @@
  },
  "/remap/razer:blackwidow-v3-pro": {
   "body": {
-   "detail": "Remapping is unavailable (mock mode, or python-evdev is not installed)"
+   "active": false,
+   "available": true,
+   "bindings": {},
+   "enabled": false,
+   "error": null,
+   "mock": true,
+   "not_applied": {},
+   "remap_id": "razer:blackwidow-v3-pro",
+   "sends": {}
   },
-  "status": 503
- },
- "/remap/razer:redragon-k587-pro": {
-  "body": {
-   "detail": "Remapping is unavailable (mock mode, or python-evdev is not installed)"
-  },
-  "status": 503
+  "status": 200
  },
  "/remap/razer:tartarus-v2": {
   "body": {
-   "detail": "Remapping is unavailable (mock mode, or python-evdev is not installed)"
+   "active": false,
+   "available": true,
+   "bindings": {},
+   "enabled": false,
+   "error": null,
+   "mock": true,
+   "not_applied": {},
+   "remap_id": "razer:tartarus-v2",
+   "sends": {}
   },
-  "status": 503
+  "status": 200
  },
  "/remap/razer:viper-ultimate": {
   "body": {
-   "detail": "Remapping is unavailable (mock mode, or python-evdev is not installed)"
+   "active": false,
+   "available": true,
+   "bindings": {},
+   "enabled": false,
+   "error": null,
+   "mock": true,
+   "not_applied": {},
+   "remap_id": "razer:viper-ultimate",
+   "sends": {}
   },
-  "status": 503
+  "status": 200
+ },
+ "/remap/redragon-k587-pro": {
+  "body": {
+   "active": false,
+   "available": true,
+   "bindings": {},
+   "enabled": false,
+   "error": null,
+   "mock": true,
+   "not_applied": {},
+   "remap_id": "redragon-k587-pro",
+   "sends": {}
+  },
+  "status": 200
  },
  "/system/checks": {
   "body": {
@@ -468,8 +500,8 @@
     },
     {
      "command": null,
-     "detail": "Handling Razer Basilisk V3 Pro (1532:00aa) and Razer Tartarus V2 (1532:022b). Conexant CONEXANT USB AUDIO (1532:0529) isn't supported by OpenRazer, so the app can't change its settings.",
-     "fix": null,
+     "detail": "A kernel update removed the running kernel's (7.3.8-1-cachyos) drivers from disk. The Razer drivers loaded before that keep working, and they're already built for the new kernel (7.3.9-1-cachyos).",
+     "fix": "Restart the computer when it suits you, to start 7.3.9-1-cachyos.",
      "id": "drivers",
      "label": "Razer drivers",
      "status": "info"
@@ -484,7 +516,7 @@
     },
     {
      "command": null,
-     "detail": "Remapping can read all 42 input devices.",
+     "detail": "Remapping can read all 43 input devices.",
      "fix": null,
      "id": "input",
      "label": "Reading keyboards and controllers",
@@ -538,55 +570,51 @@
  "/system/stats": {
   "body": {
    "cpu": {
-    "load": 54.9,
+    "load": 24.4,
     "model": "AMD Ryzen 7 5800X",
     "sensor": "Tctl",
-    "temp": 84.4
+    "temp": 77.6
    },
    "drives": [
     {
      "name": "Sabrent",
-     "temp": 27.9
+     "temp": 26.9
     },
     {
      "name": "CT2000P3PSSD8",
-     "temp": 39.9
+     "temp": 35.9
     }
    ],
    "fans": [
     {
      "label": "GPU fan",
-     "rpm": 1944
+     "rpm": 957
     }
    ],
    "gpus": [
     {
-     "fan_rpm": 1944.0,
-     "hotspot": 87.0,
-     "load": 87.0,
+     "fan_rpm": 957.0,
+     "hotspot": 51.0,
+     "load": 12.0,
      "name": "AMD GPU",
-     "power_w": 132.0,
-     "temp": 72.0,
+     "power_w": 38.0,
+     "temp": 49.0,
      "vram_total": 12868124672,
-     "vram_used": 8692146176
+     "vram_used": 2893680640
     }
    ],
    "memory": {
-    "total": 33558192128,
-    "used": 17364963328
+    "total": 33558196224,
+    "used": 16590204928
    },
    "power": {
     "battery": null,
-    "choices": [
-     "power-saver",
-     "balanced",
-     "performance"
-    ],
+    "choices": [],
     "plugged_in": null,
-    "profile": "performance",
-    "source": "power-profiles-daemon"
+    "profile": null,
+    "source": null
    },
-   "time": 1797363492.4063604
+   "time": 1797544758.3739107
   },
   "status": 200
  }

@@ -108,6 +108,7 @@ class OpenRazerService:
                 "firmware": None,
                 "connection": "USB",
                 "catalog_id": "redragon-k587-pro",
+                "remap_id": "redragon-k587-pro",
                 "capabilities": {
                     "has_lighting": True,
                     "has_dpi": False,

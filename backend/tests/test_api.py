@@ -148,9 +148,90 @@ def test_system_readings(client):
     assert "hostname" in client.get("/api/system/info").json()
 
 
-def test_remapping_is_off_in_mock_mode(client):
-    assert client.get("/api/remap/1234:5678").status_code == 503
-    assert client.post("/api/remap/1234:5678/detect", json={}).status_code == 503
+@pytest.fixture
+def no_input(monkeypatch):
+    """Fails the test if anything looks at this computer's input devices or starts a remap."""
+    from backend.src import input_devices, remapper
+
+    def touched(*args, **kwargs):
+        raise AssertionError("an input device was used")
+
+    for name in ("node_paths", "present_ids", "list_devices"):
+        monkeypatch.setattr(input_devices, name, touched)
+    monkeypatch.setattr(remapper, "Session", touched)
+    monkeypatch.setattr(remapper, "detect_press", touched)
+
+
+def _saved_remaps():
+    from backend.src import remapper
+
+    path = remapper.CONFIG_PATH
+    return path.exists() and (path.stat().st_mtime_ns, path.read_bytes())
+
+
+def test_mock_devices_are_remapped_in_memory(client, no_input):
+    saved = _saved_remaps()
+    devices = {d["id"]: d for d in client.get("/api/devices").json()}
+    assert all(d["capabilities"]["has_remap"] for d in devices.values())
+    assert devices["viper-mock-001"]["remap_id"] == "razer:viper-ultimate"
+    # The real K587 PRO's key, so the UI treats both alike.
+    assert devices["redragon-mock-001"]["remap_id"] == "redragon-k587-pro"
+
+    url = "/api/remap/razer:viper-ultimate"
+    state = client.get(url).json()
+    assert state["mock"] and state["available"] and not state["enabled"]
+    bindings = {"BTN_SIDE": "key:KEY_F13", "BTN_EXTRA": "Game Mode", "NOPE": "key:KEY_A"}
+    state = client.put(url, json={"enabled": True, "bindings": bindings}).json()
+    assert state["enabled"] and state["active"] and state["error"] is None
+    assert state["bindings"] == bindings
+    # The same reasons as the real remapper.
+    assert set(state["not_applied"]) == {"BTN_EXTRA", "NOPE"}
+    assert state["not_applied"]["NOPE"] == "Unknown control"
+    assert client.get(url).json()["active"]
+    state = client.put(url, json={"enabled": False, "bindings": bindings}).json()
+    assert not state["active"] and state["bindings"] == bindings
+    # Nothing to apply: switched on, but not active.
+    assert not client.put(url, json={"enabled": True, "bindings": {}}).json()["active"]
+    client.put(url, json={"enabled": False, "bindings": {}})
+    assert (
+        client.put("/api/remap/not-a-device", json={"enabled": True, "bindings": {}}).status_code
+        == 400
+    )
+    assert _saved_remaps() == saved
+
+
+def test_a_mock_device_has_nothing_to_detect(client, no_input):
+    found = client.post("/api/remap/razer:tartarus-v2/detect", json={"seconds": 0.5})
+    assert found.json() == {"code": None, "presses": []}
+    # A device that isn't there, as with the real remapper.
+    assert client.post("/api/remap/1234:5678/detect", json={"seconds": 0.5}).status_code == 404
+    body = {"enabled": True, "bindings": {"KEY_A": "key:KEY_B"}}
+    state = client.put("/api/remap/1234:5678", json=body).json()
+    assert state["error"] == "Device is not connected" and not state["active"]
+    client.put("/api/remap/1234:5678", json={"enabled": False, "bindings": {}})
+
+
+def test_profiles_keep_mock_bindings(client, no_input):
+    url = "/api/remap/razer:tartarus-v2"
+    bindings = {"KEY_1": "key:KEY_W"}
+    client.put(url, json={"enabled": True, "bindings": bindings})
+    body = {"name": "Mock bindings", "devices": {"tartarus-mock-001": {"bindings": True}}}
+    assert client.post("/api/profiles", json=body).status_code == 200
+    client.put(url, json={"enabled": False, "bindings": {}})
+    report = client.post("/api/profiles/Mock bindings/apply").json()
+    assert [(r["status"], r["done"]) for r in report["results"]] == [("applied", ["bindings"])]
+    state = client.get(url).json()
+    assert state["enabled"] and state["active"] and state["bindings"] == bindings
+    client.delete("/api/profiles/Mock bindings")
+    client.put(url, json={"enabled": False, "bindings": {}})
+
+
+def test_no_remapping_without_evdev(client, monkeypatch):
+    # Bindings are checked against python-evdev's key names, in mock mode too.
+    monkeypatch.setattr(main, "REMAP_ENABLED", False)
+    assert not any(d["capabilities"]["has_remap"] for d in client.get("/api/devices").json())
+    assert client.get("/api/remap/razer:viper-ultimate").status_code == 503
+    assert client.post("/api/remap/razer:viper-ultimate/detect", json={}).status_code == 503
 
 
 @pytest.fixture

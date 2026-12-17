@@ -55,6 +55,15 @@ describe('DetectControl', () => {
     expect(onSent).not.toHaveBeenCalled();
   });
 
+  it('says a mock device has nothing to press', async () => {
+    const { onSent } = setup({ onDetect: vi.fn(async () => detected(null)), mock: true });
+    await userEvent.click(screen.getByRole('button', { name: /Detect what it sends/ }));
+    expect(
+      await screen.findByText('Nothing came: the Basilisk V3 Pro is a mock device, with no controls to press.'),
+    ).toBeInTheDocument();
+    expect(onSent).not.toHaveBeenCalled();
+  });
+
   it('explains a macro stored on the device', async () => {
     const { onSent } = setup({ onDetect: vi.fn(async () => detected('KEY_H', ['KEY_H', 'KEY_I', 'KEY_I'])) });
     await userEvent.click(screen.getByRole('button', { name: /Detect what it sends/ }));

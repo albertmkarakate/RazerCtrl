@@ -660,10 +660,16 @@ const RemapStatus = ({
         </p>
       )}
       <p className="text-[10px] text-white/30 leading-relaxed">
-        Saved on this computer and kept after restarts.{' '}
-        {controller
-          ? 'Press View + Menu + Home together on a remapped controller to turn all remapping off. Rumble still works while it is remapped.'
-          : 'Left Ctrl + Left Alt + Backspace on a remapped keyboard turns all remapping off.'}
+        {state?.mock ? (
+          'A mock device: its bindings are kept until RazerCtrl stops, and no keyboard, mouse or controller is changed.'
+        ) : (
+          <>
+            Saved on this computer and kept after restarts.{' '}
+            {controller
+              ? 'Press View + Menu + Home together on a remapped controller to turn all remapping off. Rumble still works while it is remapped.'
+              : 'Left Ctrl + Left Alt + Backspace on a remapped keyboard turns all remapping off.'}
+          </>
+        )}
       </p>
     </div>
   );
@@ -774,6 +780,7 @@ const DeviceView = ({
         onDetect={() => api.detectControl(remapId, DETECT_SECONDS)}
         onSent={(code) => remap.setSent(selectedSpot.id, code, remaps)}
         disabled={!remap.state}
+        mock={remap.state?.mock}
       />
     ) : undefined;
 

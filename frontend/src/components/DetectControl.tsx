@@ -22,6 +22,8 @@ interface Props {
   /** Save what the control sends; null puts its usual code back. */
   onSent: (code: string | null) => Promise<void>;
   disabled?: boolean;
+  /** A mock device (mock mode): nothing can be pressed on it. */
+  mock?: boolean;
 }
 
 const plural = (names: string[], one: string, many: string) => (names.length === 1 ? one : many);
@@ -42,6 +44,7 @@ export function DetectControl({
   onDetect,
   onSent,
   disabled = false,
+  mock = false,
 }: Props) {
   const [listening, setListening] = useState(false);
   const [left, setLeft] = useState(DETECT_SECONDS);
@@ -129,7 +132,9 @@ export function DetectControl({
       )}
       {result && !result.code && (
         <p className="text-[10px] leading-relaxed text-white/50">
-          Nothing came from the {deviceName} in {DETECT_SECONDS} s. It may handle this control itself.
+          {mock
+            ? `Nothing came: the ${deviceName} is a mock device, with no controls to press.`
+            : `Nothing came from the ${deviceName} in ${DETECT_SECONDS} s. It may handle this control itself.`}
         </p>
       )}
       {found && found.code === usual && !several && (

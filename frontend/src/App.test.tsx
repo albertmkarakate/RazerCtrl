@@ -17,11 +17,8 @@ const backend = () =>
 
 type Device = { id: string; capabilities: Record<string, unknown> };
 
-// The Tartarus as a backend that can remap reports it (mock mode can't remap), and its remap.
-const devices = () =>
-  (recorded['/devices'].body as Device[]).map((d) =>
-    d.id === 'tartarus-mock-001' ? { ...d, capabilities: { ...d.capabilities, has_remap: true } } : d,
-  );
+const devices = () => recorded['/devices'].body as Device[];
+// A Tartarus binding saved on the mock backend's remapper.
 const TARTARUS_REMAP = {
   remap_id: 'razer:tartarus-v2',
   available: true,
@@ -31,6 +28,7 @@ const TARTARUS_REMAP = {
   active: false,
   error: null,
   not_applied: {},
+  mock: true,
 };
 
 // What jsdom lacks and the lighting previews use: they draw nothing here, but they mustn't fail.
@@ -80,7 +78,7 @@ function stubBrowser() {
 let calls: Call[];
 beforeEach(() => {
   stubBrowser();
-  ({ calls } = mockApi({ ...backend(), '/devices': devices(), '/remap/razer:tartarus-v2': TARTARUS_REMAP }));
+  ({ calls } = mockApi({ ...backend(), '/remap/razer:tartarus-v2': TARTARUS_REMAP }));
   // Studio's live sync sends lighting as it changes; this test only looks.
   localStorage.setItem('razerctrl.studio', JSON.stringify({ liveSync: false }));
 });
@@ -161,6 +159,44 @@ describe('the app, against the mock backend', () => {
     expect(await screen.findByTitle('Key 01 → W')).toHaveClass('is-bound');
     expect(changes()).toEqual([]);
   });
+
+  it('applies a mock device’s bindings, saying it’s a mock', async () => {
+    ({ calls } = mockApi({
+      ...backend(),
+      '/remap/razer:tartarus-v2': TARTARUS_REMAP,
+      'PUT /remap/razer:tartarus-v2': (body) => {
+        const { enabled, bindings } = body as { enabled: boolean; bindings: Record<string, string> };
+        return { ...TARTARUS_REMAP, enabled, bindings, active: enabled };
+      },
+    }));
+    render(<App />);
+    await screen.findByText('Razer Tartarus V2');
+    await open(/^Keypad/);
+    await userEvent.click(await screen.findByRole('button', { name: 'Customize' }));
+    expect(await screen.findByText('Off · the device works as normal')).toBeInTheDocument();
+    expect(screen.getByText(/A mock device: its bindings are kept until RazerCtrl stops/)).toBeInTheDocument();
+    expect(screen.queryByText(/Left Ctrl \+ Left Alt/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('switch'));
+    expect(await screen.findByText('Active · 1 binding on the device')).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'PUT')).toEqual([
+      { method: 'PUT', path: '/remap/razer:tartarus-v2', body: { enabled: true, bindings: { KEY_1: 'key:KEY_W' }, sends: {} } },
+    ]);
+    noProblem();
+  });
+
+  it('lets every mock device be remapped', async () => {
+    render(<App />);
+    await screen.findByText('Razer Tartarus V2');
+    for (const page of [/^Mouse/, /^Keyboard/]) {
+      await open(page);
+      await userEvent.click(await screen.findByRole('button', { name: 'Customize' }));
+      expect(await screen.findByRole('switch')).toBeInTheDocument();
+      expect(screen.queryByText(/can't be remapped from here/)).not.toBeInTheDocument();
+    }
+    for (const path of ['/remap/razer:viper-ultimate', '/remap/razer:blackwidow-v3-pro'])
+      expect(calls).toContainEqual(expect.objectContaining({ method: 'GET', path }));
+    expect(changes()).toEqual([]);
+  });
 });
 
 describe('the device Lighting tab', () => {
@@ -168,7 +204,6 @@ describe('the device Lighting tab', () => {
   const serve = (routes: Record<string, unknown> = {}) => {
     ({ calls } = mockApi({
       ...backend(),
-      '/devices': devices(),
       '/remap/razer:tartarus-v2': TARTARUS_REMAP,
       'POST /lighting': { status: 'success' },
       ...routes,

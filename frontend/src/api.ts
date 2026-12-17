@@ -70,6 +70,8 @@ export interface RemapState {
   error: string | null;
   /** Bound controls that won't change, with the reason. */
   not_applied: Record<string, string>;
+  /** A mock device's remap (mock mode): kept until the backend stops, and nothing is sent. */
+  mock?: boolean;
 }
 
 /** What a control sent when it was pressed, from detectControl. */
