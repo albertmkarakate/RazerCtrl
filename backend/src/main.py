@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
 
 from . import input_devices, system_check
+from .device_actions import DeviceActions
 from .keyboard_lighting import KEYBOARDS, KeyboardLighting
 from .macros import MacroStore
 from .profiles import ProfileManager, ProfileStore
@@ -114,6 +115,14 @@ profile_manager = ProfileManager(
     remap_manager,
     lambda: _all_devices(),
     REMAP_ENABLED,
+)
+# Bindings that change a device (DPI, lighting, profiles) are done by these.
+remap_manager.actions = DeviceActions(
+    razer_service,
+    lambda serial: _lighting_for(serial),
+    lambda serial: _device_state(serial),
+    profile_manager,
+    lambda: _all_devices(),
 )
 
 
@@ -306,15 +315,20 @@ async def get_devices():
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
+def _device_state(serial):
+    """A device's state as /api/device gives it; None if it isn't connected."""
+    if serial.startswith("input:"):
+        state = None if FORCE_MOCK else input_devices.get_device_state(serial)
+        if state and keyboard_lighting.handles(serial):
+            state.update(keyboard_lighting.state(serial))
+        return state
+    return razer_service.get_device_state(serial)
+
+
 @app.get("/api/device/{serial}")
 async def get_device(serial: str):
     try:
-        if serial.startswith("input:"):
-            state = None if FORCE_MOCK else input_devices.get_device_state(serial)
-            if state and keyboard_lighting.handles(serial):
-                state.update(keyboard_lighting.state(serial))
-        else:
-            state = razer_service.get_device_state(serial)
+        state = _device_state(serial)
         if not state:
             raise HTTPException(status_code=404, detail="Device not found")
         return state

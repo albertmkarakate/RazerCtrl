@@ -73,11 +73,12 @@ class FakeDevice:
         # A wireless mouse's battery and power settings, as the device keeps them.
         self.battery_level, self.is_charging = 80, False
         self.idle_time, self.low_battery_threshold = 120, 15
+        self.scroll_smart_reel = False  # a mouse's free-spinning scroll wheel
 
     def has(self, capability):
         if capability == "lighting_profile_led_red":
             return self.type == "keypad"
-        if capability in POWER:
+        if capability in POWER or capability == "scroll_smart_reel":
             return self.type == "mouse"
         return capability == "lighting_led_matrix" and self.fx.advanced is not None
 

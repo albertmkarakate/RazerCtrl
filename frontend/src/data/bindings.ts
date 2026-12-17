@@ -43,19 +43,37 @@ import { macroById, macrosLoaded } from './macros';
  * - `Passthrough` (or missing): the control keeps its default
  * - `key:KEY_LEFTCTRL+KEY_S`: one key or a combo, as Linux evdev key names
  * - `macro:<id>`: a macro saved on the Macros page
+ * - `text:<text>`: Type Text, with the text it types
  * - anything else: an action name from functions.json, e.g. `Volume Up (+1)`
  */
 export const PASSTHROUGH = 'Passthrough';
+export const TYPE_TEXT = 'Type Text';
 const KEY_PREFIX = 'key:';
 const MACRO_PREFIX = 'macro:';
+const TEXT_PREFIX = 'text:';
 
 export type ParsedBinding =
   | { kind: 'none' }
   | { kind: 'keys'; keys: string[] }
   | { kind: 'macro'; id: string }
+  | { kind: 'text'; text: string }
   | { kind: 'action'; name: string };
 
 export const macroBinding = (id: string) => MACRO_PREFIX + id;
+export const textBinding = (text: string) => TEXT_PREFIX + text;
+
+/** Type Text types at most this many characters (see remapper.MAX_TEXT). */
+export const MAX_TEXT = 500;
+
+/** Why Type Text can't type this text, or null when it can (see remapper.TEXT_KEYS). */
+export function textProblem(text: string): string | null {
+  if (!text) return 'Write the text to type.';
+  if (text.length > MAX_TEXT) return `Type Text types at most ${MAX_TEXT} characters.`;
+  if (/[^\x20-\x7e]/.test(text)) {
+    return 'Only the characters of a US keyboard can be typed: letters, digits, symbols and spaces.';
+  }
+  return null;
+}
 
 export type Glyph = { text: string } | { icon: LucideIcon };
 
@@ -86,6 +104,7 @@ export function parseBinding(binding: string | null | undefined): ParsedBinding 
     return keys.length ? { kind: 'keys', keys } : { kind: 'none' };
   }
   if (binding.startsWith(MACRO_PREFIX)) return { kind: 'macro', id: binding.slice(MACRO_PREFIX.length) };
+  if (binding.startsWith(TEXT_PREFIX)) return { kind: 'text', text: binding.slice(TEXT_PREFIX.length) };
   return { kind: 'action', name: binding };
 }
 
@@ -96,6 +115,10 @@ export function bindingLabel(binding: string | null | undefined): string {
   const parsed = parseBinding(binding);
   if (parsed.kind === 'none') return 'Default';
   if (parsed.kind === 'action') return parsed.name;
+  if (parsed.kind === 'text') {
+    const text = parsed.text.length > 24 ? `${parsed.text.slice(0, 23)}…` : parsed.text;
+    return `Type “${text}”`;
+  }
   if (parsed.kind === 'macro') {
     const macro = macroById(parsed.id);
     return macro ? `Macro: ${macro.name}` : macrosLoaded() ? 'Deleted macro' : 'Macro';
@@ -273,6 +296,7 @@ export function bindingGlyph(binding: string | null | undefined): Glyph | null {
   const parsed = parseBinding(binding);
   if (parsed.kind === 'none') return null;
   if (parsed.kind === 'action') return actionGlyph(parsed.name);
+  if (parsed.kind === 'text') return { icon: Type };
   if (parsed.kind === 'macro') return { icon: ListVideo };
   const mods = parsed.keys.filter(isModifier);
   const main = parsed.keys.filter((k) => !isModifier(k));
@@ -299,6 +323,44 @@ export const STICK_MODES = ['Stick: Mouse Pointer', 'Stick: Scroll', 'Stick: WAS
 
 /** Sticks are bound to a stick mode, not to keys or actions. */
 export const isStickCode = (code: string | undefined) => !!code?.startsWith('STICK_');
+
+/** Actions RazerCtrl can't do yet, and why: the picker shows them, but they can't be chosen. */
+export const UNAVAILABLE_ACTIONS: Record<string, string> = {
+  'Open File / URL': "RazerCtrl can't open files or programs yet",
+  'Launch Application': "RazerCtrl can't open files or programs yet",
+  'Game Mode Toggle': 'Not available on Linux yet',
+  'Hyper-Shift': 'Not yet: a device has one set of bindings',
+};
+
+const RAZER_MOUSE = 'this mouse, or your Razer mouse when the control is on another device';
+
+/** What an action does, where its name doesn't say it all; undefined for the rest. */
+export function actionHint(name: string): string | undefined {
+  if (/^(DPI (Up|Down|Cycle)|Sensitivity Stage \d)$/.test(name)) {
+    return `Changes the DPI stage of ${RAZER_MOUSE}.`;
+  }
+  if (name === 'Smart Reel Toggle') return `Switches the scroll wheel's Smart Reel on or off, on ${RAZER_MOUSE}.`;
+  const profile = name.match(/^Profile (\d)$/);
+  if (profile) return `Applies profile ${profile[1]} in the order of the Profiles page.`;
+  if (name === 'Profile Cycle') return 'Applies the next profile on the Profiles page.';
+  if (name === 'Lighting Profile Cycle') {
+    return "Steps this device's lighting through its effects: static, breathing, spectrum, wave…";
+  }
+  if (name === 'Toggle Lighting On/Off') return "Turns this device's lighting off, and back on to its brightness.";
+  if (name.endsWith('(Device)')) return "Changes this device's lighting brightness by 10%.";
+  if (name.startsWith('Virtual Desktop') || name === 'Task View / Mission Control') {
+    return "Sends your desktop's shortcut for it, on KDE Plasma or GNOME.";
+  }
+  if (name === TYPE_TEXT) return 'Types the text you write, as a US keyboard would.';
+  return undefined;
+}
+
+/** What a binding does, where its label doesn't say it all. */
+export function bindingHint(binding: string | null | undefined): string | undefined {
+  const parsed = parseBinding(binding);
+  if (parsed.kind === 'text') return actionHint(TYPE_TEXT);
+  return parsed.kind === 'action' ? actionHint(parsed.name) : undefined;
+}
 
 /** Action categories for the picker (keyboard keys come from keys.ts instead). */
 export const ACTION_CATEGORIES = functionsData.categories.map((c: { name: string; functions: string[] }) => ({

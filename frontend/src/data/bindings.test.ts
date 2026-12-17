@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import functionsData from './functions.json';
 import {
+  ACTION_CATEGORIES,
+  MAX_TEXT,
+  UNAVAILABLE_ACTIONS,
+  actionHint,
   bindingGlyph,
+  bindingHint,
   bindingLabel,
   bindingsByCode,
   codeLabel,
@@ -11,6 +17,8 @@ import {
   keysBinding,
   parseBinding,
   pressesLabel,
+  textBinding,
+  textProblem,
 } from './bindings';
 
 describe('keysBinding', () => {
@@ -28,6 +36,7 @@ describe('parseBinding', () => {
   it('reads each kind of binding', () => {
     expect(parseBinding('key:KEY_LEFTCTRL+KEY_S')).toEqual({ kind: 'keys', keys: ['KEY_LEFTCTRL', 'KEY_S'] });
     expect(parseBinding('macro:abc')).toEqual({ kind: 'macro', id: 'abc' });
+    expect(parseBinding('text:a+b: c')).toEqual({ kind: 'text', text: 'a+b: c' });
     expect(parseBinding('Volume Up (+1)')).toEqual({ kind: 'action', name: 'Volume Up (+1)' });
   });
 
@@ -46,6 +55,11 @@ describe('bindingLabel', () => {
     expect(bindingLabel('key:KEY_LEFTCTRL')).toBe('Left Ctrl');
     expect(bindingLabel('key:KEY_KP1')).toBe('Numpad 1');
     expect(bindingLabel('Screenshot')).toBe('Screenshot');
+  });
+
+  it('quotes the text Type Text types, shortened', () => {
+    expect(bindingLabel(textBinding('gg wp'))).toBe('Type “gg wp”');
+    expect(bindingLabel(textBinding('The quick brown fox jumps over'))).toBe('Type “The quick brown fox jum…”');
   });
 
   it('says "Macro" until the macros have loaded', () => {
@@ -72,6 +86,44 @@ describe('bindingGlyph', () => {
     expect(bindingGlyph('Screenshot')).toHaveProperty('icon');
     expect(bindingGlyph('Volume Up (+5)')).toHaveProperty('icon');
     expect(bindingGlyph('macro:abc')).toHaveProperty('icon');
+    expect(bindingGlyph('text:hello')).toHaveProperty('icon');
+  });
+});
+
+describe('actions', () => {
+  it('lists every action but Passthrough, which is no binding', () => {
+    const all = functionsData.categories.flatMap((c) => c.functions).filter((f) => f !== 'Passthrough');
+    expect(ACTION_CATEGORIES.flatMap((c) => c.actions)).toEqual(all);
+  });
+
+  it('marks the actions the app can’t do, and they are actions (see remapper tests)', () => {
+    const all = ACTION_CATEGORIES.flatMap((c) => c.actions);
+    expect(Object.keys(UNAVAILABLE_ACTIONS).sort()).toEqual([
+      'Game Mode Toggle',
+      'Hyper-Shift',
+      'Launch Application',
+      'Open File / URL',
+    ]);
+    for (const name of Object.keys(UNAVAILABLE_ACTIONS)) expect(all).toContain(name);
+  });
+
+  it('says what the device, desktop and text actions do', () => {
+    expect(actionHint('DPI Up')).toMatch(/DPI stage of this mouse, or your Razer mouse/);
+    expect(actionHint('Sensitivity Stage 2')).toBe(actionHint('DPI Cycle'));
+    expect(actionHint('Profile 3')).toBe('Applies profile 3 in the order of the Profiles page.');
+    expect(actionHint('Brightness Down (Device)')).toMatch(/by 10%/);
+    expect(actionHint('Virtual Desktop Right')).toMatch(/KDE Plasma or GNOME/);
+    expect(actionHint('Screenshot')).toBeUndefined();
+    expect(bindingHint('text:hi')).toMatch(/US keyboard/);
+    expect(bindingHint('key:KEY_A')).toBeUndefined();
+  });
+
+  it('checks the text Type Text can type', () => {
+    expect(textProblem('Hello, world! ~`[]{}\\|')).toBeNull();
+    expect(textProblem('')).toMatch(/Write the text/);
+    expect(textProblem('café')).toMatch(/US keyboard/);
+    expect(textProblem('x'.repeat(MAX_TEXT))).toBeNull();
+    expect(textProblem('x'.repeat(MAX_TEXT + 1))).toMatch(/at most 500/);
   });
 });
 

@@ -256,6 +256,29 @@ def test_bindings_follow_a_razer_mouse_from_cable_to_dongle(tmp_path, monkeypatc
         wireless.close()
 
 
+def test_a_device_action_reaches_the_action_handler(fake_device, tmp_path):
+    """A key bound to DPI Up asks the action handler (a stand-in here) to do it, on its own
+    thread, and sends nothing itself."""
+    hw = fake_device(KEY_CAPS, "RazerCtrl Test Keyboard")
+    called, calls = threading.Event(), []
+
+    def actions(key, name):
+        calls.append((key, name, threading.current_thread().name))
+        called.set()
+
+    manager = remapper.RemapManager(path=tmp_path / "remaps.json", actions=actions)
+    try:
+        state = manager.update("1234:5678", True, {"KEY_A": "DPI Up"})
+        assert state["active"] and state["not_applied"] == {}, state
+        out = reader(manager.sessions["1234:5678"].nodes[0][1])
+        tap(hw, e.KEY_A)
+        assert called.wait(2)
+        assert calls == [("1234:5678", "DPI Up", "remap-actions")]
+        assert events(out, 0.2) == []
+    finally:
+        manager.shutdown()
+
+
 # ---- what a control really sends -------------------------------------------------------------
 
 MACRO_KEYS = {KEY: [e.KEY_MACRO1, e.KEY_MACRO2, e.KEY_MACRO3, e.KEY_MACRO4]}

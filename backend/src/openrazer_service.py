@@ -165,6 +165,8 @@ class OpenRazerService:
                 # [rows, columns] of LEDs that take per-key colours, or None.
                 "matrix": self._matrix_size(device),
                 "has_brightness": device.has("brightness"),
+                # The scroll wheel spins freely when scrolled fast (a binding can toggle it).
+                "has_smart_reel": device.has("scroll_smart_reel"),
                 "has_battery": device.has("battery"),
                 # A wireless device's sleep timer and low-battery level, kept by the device.
                 "has_idle_time": device.has("set_idle_time"),
@@ -214,6 +216,8 @@ class OpenRazerService:
                 state["dpi_stages"] = {"active": active, "stages": [list(v) for v in values]}
         if device.has("poll_rate"):
             state["poll_rate"] = self._safe(lambda: int(device.poll_rate))
+        if device.has("scroll_smart_reel"):
+            state["smart_reel"] = self._safe(lambda: bool(device.scroll_smart_reel))
         if device.has("brightness"):
             state["brightness"] = self._safe(lambda: round(float(device.brightness)))
         if device.has("get_idle_time"):
@@ -416,6 +420,15 @@ class OpenRazerService:
         if not device.has("brightness"):
             raise ValueError(f"{device.name} does not support brightness control")
         device.brightness = float(max(0, min(int(brightness), 100)))
+        return True
+
+    def set_smart_reel(self, serial, enabled):
+        device = self._get_device(serial)
+        if not device:
+            raise LookupError("Device not found")
+        if not device.has("scroll_smart_reel"):
+            raise ValueError(f"{device.name} has no Smart Reel")
+        device.scroll_smart_reel = bool(enabled)
         return True
 
     def set_power(self, serial, idle_time=None, low_battery_threshold=None):

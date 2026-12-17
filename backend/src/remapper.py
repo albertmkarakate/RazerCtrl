@@ -6,7 +6,9 @@ unbound events pass straight through, bound ones are replaced by their binding.
 
 Bindings use the frontend's format: "Passthrough" (unbound), "key:KEY_LEFTCTRL+KEY_S"
 (keys or buttons held together, by Linux evdev name), "macro:<id>" (a saved macro, see
-macros.py) or an action name from functions.json.
+macros.py), "text:<text>" (text typed as on a US keyboard) or an action name from
+functions.json. Most actions are input events; the ones in DEVICE_ACTIONS change a device's
+DPI, lighting or profile instead, through the manager's action handler (device_actions.py).
 Controls are named by the evdev code they send:
 - KEY_*, BTN_*: keys and buttons
 - REL_WHEEL+/-, REL_HWHEEL+/-: wheel directions
@@ -43,6 +45,7 @@ import json
 import logging
 import math
 import os
+import queue
 import re
 import select
 import threading
@@ -59,6 +62,9 @@ CONFIG_PATH = (
 )
 PASSTHROUGH = "Passthrough"
 MACRO_PREFIX = "macro:"
+TEXT_PREFIX = "text:"
+MAX_TEXT = 500
+TEXT_KEY_MS = 3  # pause between typed characters, so no program misses one
 MACRO_MIN_PASS_SECONDS = 0.02  # a repeating macro never loops faster than this
 SUPERVISE_SECONDS = 2.0
 RETRY_SECONDS = 10.0
@@ -124,6 +130,68 @@ ACTIONS = {
     "D-Pad Left": {"axes": [("ABS_HAT0X", -1)]},
     "D-Pad Right": {"axes": [("ABS_HAT0X", 1)]},
 }
+
+# Actions that change a device rather than send input: the session hands them to the manager's
+# action handler, which does them one at a time on a thread of its own.
+DEVICE_ACTIONS = frozenset(
+    {
+        "DPI Up",
+        "DPI Down",
+        "DPI Cycle",
+        *(f"Sensitivity Stage {n}" for n in range(1, 6)),
+        "Profile Cycle",
+        *(f"Profile {n}" for n in range(1, 6)),
+        "Smart Reel Toggle",
+        "Lighting Profile Cycle",
+        "Toggle Lighting On/Off",
+        "Brightness Up (Device)",
+        "Brightness Down (Device)",
+    }
+)
+ACTION_QUEUE = 8  # device actions waiting at most; presses beyond that are dropped
+
+# Desktop actions are the desktop's own shortcuts (their defaults), by XDG_CURRENT_DESKTOP name.
+DESKTOP_SHORTCUTS = {
+    "KDE": {
+        "Virtual Desktop Left": ["KEY_LEFTCTRL", "KEY_LEFTMETA", "KEY_LEFT"],
+        "Virtual Desktop Right": ["KEY_LEFTCTRL", "KEY_LEFTMETA", "KEY_RIGHT"],
+        "Task View / Mission Control": ["KEY_LEFTMETA", "KEY_W"],
+    },
+    "GNOME": {
+        "Virtual Desktop Left": ["KEY_LEFTMETA", "KEY_PAGEUP"],
+        "Virtual Desktop Right": ["KEY_LEFTMETA", "KEY_PAGEDOWN"],
+        "Task View / Mission Control": ["KEY_LEFTMETA", "KEY_S"],
+    },
+}
+DESKTOP_ACTIONS = frozenset(name for shortcuts in DESKTOP_SHORTCUTS.values() for name in shortcuts)
+# A desktop's shell, for when this process started before the desktop told systemd its name
+# (the service starts at login, in parallel with the desktop).
+PROC = Path("/proc")
+DESKTOP_RESCAN_SECONDS = 10.0
+DESKTOP_SHELLS = {
+    "plasmashell": "KDE",
+    "kwin_wayland": "KDE",
+    "kwin_x11": "KDE",
+    "gnome-shell": "GNOME",
+}
+
+# Type Text: the key, and whether Shift is held, for each character of a US keyboard.
+TEXT_KEYS = {" ": ("KEY_SPACE", False), "\n": ("KEY_ENTER", False), "\t": ("KEY_TAB", False)}
+for _c in "abcdefghijklmnopqrstuvwxyz":
+    TEXT_KEYS[_c] = (f"KEY_{_c.upper()}", False)
+    TEXT_KEYS[_c.upper()] = (f"KEY_{_c.upper()}", True)
+for _plain, _shifted, _key in zip(
+    "1234567890-=[]\\;',./`",
+    '!@#$%^&*()_+{}|:"<>?~',
+    "1 2 3 4 5 6 7 8 9 0 MINUS EQUAL LEFTBRACE RIGHTBRACE BACKSLASH SEMICOLON APOSTROPHE COMMA "
+    "DOT SLASH GRAVE".split(),
+):
+    TEXT_KEYS[_plain] = (f"KEY_{_key}", False)
+    TEXT_KEYS[_shifted] = (f"KEY_{_key}", True)
+TEXT_PROBLEM = (
+    f"Type Text types 1 to {MAX_TEXT} characters of a US keyboard: letters, digits, symbols "
+    "and spaces"
+)
 
 # What a whole stick can do: move the pointer, scroll, or press keys (up, left, down, right).
 STICK_MODES = {
@@ -232,16 +300,17 @@ class MacroPlan:
 
 class Output:
     """What a bound control sends: keys held while it is held, keys tapped on press,
-    a wheel step on press, controller axes pushed all the way while it is held, or a macro.
-    Empty means the control does nothing."""
+    a wheel step on press, controller axes pushed all the way while it is held, a macro, or a
+    device action done on press. Empty means the control does nothing."""
 
-    def __init__(self, hold=(), tap=(), count=1, rel=None, axes=(), macro=None):
+    def __init__(self, hold=(), tap=(), count=1, rel=None, axes=(), macro=None, call=None):
         self.hold = [ecodes.ecodes[n] for n in hold]
         self.tap = [ecodes.ecodes[n] for n in tap]
         self.count = count
         self.rel = (ecodes.ecodes[rel[0]], rel[1]) if rel else None
         self.axes = list(axes)  # [(axis, sign)]: logical names until the device is known
         self.macro = macro  # MacroPlan
+        self.call = call  # a DEVICE_ACTIONS name
         self.pad = bool(self.axes) or any(_pad_code(c) for c in self.hold + self.tap)
 
     def key_codes(self):
@@ -318,9 +387,49 @@ def clean_sends(sends):
     return dict(sends)
 
 
+_desktop = None
+_desktop_checked = float("-inf")
+
+
+def current_desktop():
+    """The desktop this session runs ("KDE", "GNOME"), if it is one whose shortcuts are known."""
+    global _desktop, _desktop_checked
+    for name in os.environ.get("XDG_CURRENT_DESKTOP", "").split(":"):
+        if name.upper() in DESKTOP_SHORTCUTS:
+            return name.upper()
+    if _desktop is None and time.monotonic() - _desktop_checked >= DESKTOP_RESCAN_SECONDS:
+        # Started before the desktop said its name: look for its shell among this user's
+        # processes (the desktop doesn't change while it runs, so once found it is kept).
+        _desktop_checked = time.monotonic()
+        uid = os.getuid()
+        for proc in PROC.glob("[0-9]*"):
+            try:
+                if proc.stat().st_uid == uid:
+                    _desktop = DESKTOP_SHELLS.get((proc / "comm").read_text().strip())
+            except OSError:
+                continue
+            if _desktop:
+                break
+    return _desktop
+
+
+def text_plan(text):
+    """Type Text's text as a macro of key presses, or None if it can't be typed."""
+    if not 1 <= len(text) <= MAX_TEXT or any(c not in TEXT_KEYS for c in text):
+        return None
+    steps = []
+    for c in text:
+        key, shift = TEXT_KEYS[c]
+        keys = ["KEY_LEFTSHIFT", key] if shift else [key]
+        steps += [{"key": k, "down": True} for k in keys]
+        steps += [{"key": k, "down": False} for k in reversed(keys)]
+        steps.append({"delay": TEXT_KEY_MS})
+    return MacroPlan({"repeat": "once", "steps": steps})
+
+
 def resolve(binding, macros=None):
-    """Turn a binding string into an Output (or a StickMode); None if it can't be sent as
-    input events. macros: saved macros by id."""
+    """Turn a binding string into an Output (or a StickMode); None if it can't be sent.
+    macros: saved macros by id."""
     if not isinstance(binding, str) or binding == PASSTHROUGH:
         return None
     if binding in STICK_MODES:
@@ -328,6 +437,14 @@ def resolve(binding, macros=None):
     if binding.startswith(MACRO_PREFIX):
         macro = (macros or {}).get(binding[len(MACRO_PREFIX) :])
         return Output(macro=MacroPlan(macro)) if macro else None
+    if binding.startswith(TEXT_PREFIX):
+        plan = text_plan(binding[len(TEXT_PREFIX) :])
+        return Output(macro=plan) if plan else None
+    if binding in DEVICE_ACTIONS:
+        return Output(call=binding)
+    if binding in DESKTOP_ACTIONS:
+        keys = DESKTOP_SHORTCUTS.get(current_desktop(), {}).get(binding)
+        return Output(hold=keys) if keys else None
     if binding.startswith("key:"):
         names = [n for n in binding[4:].split("+") if n]
         if not names or any(not n.startswith(("KEY_", "BTN_")) for n in names):
@@ -337,6 +454,17 @@ def resolve(binding, macros=None):
         return Output(hold=names)
     spec = ACTIONS.get(binding)
     return Output(**spec) if spec is not None else None
+
+
+def why_unsent(binding):
+    """Why resolve() can't send a binding, for the app to show next to the control."""
+    if binding.startswith(MACRO_PREFIX):
+        return "This macro was deleted"
+    if binding.startswith(TEXT_PREFIX):
+        return TEXT_PROBLEM
+    if binding in DESKTOP_ACTIONS:
+        return "RazerCtrl knows this shortcut on KDE Plasma and GNOME only"
+    return "This action can't be sent from Linux yet"
 
 
 def axis_layout(abs_codes):
@@ -384,9 +512,10 @@ def _release_wait(devices):
 class Session(threading.Thread):
     """Runs one device's remap until stopped, unplugged or panicked."""
 
-    def __init__(self, key, bindings, macros, on_panic, ids=()):
+    def __init__(self, key, bindings, macros, on_panic, ids=(), run_action=None):
         super().__init__(name=f"remap-{key}", daemon=True)
         self.key = key
+        self.run_action = run_action  # run_action(key, name) queues a device action
         self.ids = tuple(ids)  # USB IDs of a Razer model (see input_devices.node_paths)
         self.bindings = dict(bindings)
         self.macros = macros  # the saved macros its bindings use, by id
@@ -789,6 +918,10 @@ class Session(threading.Thread):
         ui.syn()
 
     def _press(self, ui, source, out):
+        if out.call is not None:
+            if self.run_action is not None:
+                self.run_action(self.key, out.call)
+            return
         if out.macro is not None:
             self._macro_press(ui, source, out.macro)
             return
@@ -1185,10 +1318,16 @@ class RemapManager:
     Razer USB ID it hasn't seen is connected: the same mouse over its dongle, say.
     """
 
-    def __init__(self, path=CONFIG_PATH, macros=None, discover=None):
+    def __init__(self, path=CONFIG_PATH, macros=None, discover=None, actions=None):
         self.path = Path(path)
         self.macro_store = macros  # MacroStore
         self.discover = discover
+        # actions(key, name) does a device action (see DEVICE_ACTIONS) for a press on key's
+        # device; it may raise LookupError or ValueError when it can't.
+        self.actions = actions
+        self.action_queue = queue.Queue(ACTION_QUEUE)
+        self.action_thread = None
+        self.action_lock = threading.Lock()  # not self.lock: sessions call run_action
         self.lock = threading.RLock()
         self.configs, self.ids = self._load()  # ids: Razer model key -> {"vvvv:pppp"}
         self.unresolved = {}  # Razer USB ID discover didn't name -> (misses, ask again at)
@@ -1308,6 +1447,47 @@ class RemapManager:
             for session in self.sessions.values():
                 session.stop()
             self.sessions.clear()
+        with self.action_lock:
+            if self.action_thread is not None:
+                # Actions still waiting are dropped; one being done is let finish.
+                try:
+                    while True:
+                        self.action_queue.get_nowait()
+                except queue.Empty:
+                    pass
+                self.action_queue.put_nowait(None)
+                self.action_thread = None
+
+    # ---- device actions ----------------------------------------------------------------
+
+    def run_action(self, key, name):
+        """Queue a device action (from a session's thread: it must not wait for the device)."""
+        if self.actions is None:
+            return
+        with self.action_lock:
+            if self.action_thread is None:
+                self.action_thread = threading.Thread(
+                    target=self._do_actions, name="remap-actions", daemon=True
+                )
+                self.action_thread.start()
+        try:
+            self.action_queue.put_nowait((key, name))
+        except queue.Full:
+            logger.warning("Too many device actions waiting: %s on %s dropped", name, key)
+
+    def _do_actions(self):
+        while True:
+            item = self.action_queue.get()
+            if item is None:
+                return
+            key, name = item
+            try:
+                done = self.actions(key, name)
+                logger.info("%s (%s): %s", name, key, done or "done")
+            except (LookupError, ValueError, RuntimeError) as e:
+                logger.warning("%s (%s) not done: %s", name, key, e)
+            except Exception:
+                logger.exception("%s (%s) failed", name, key)
 
     def _supervise(self):
         while not self._stop.wait(SUPERVISE_SECONDS):
@@ -1367,7 +1547,7 @@ class RemapManager:
                 self.errors[key] = "Device is not connected"
             return
         self.errors.pop(key, None)
-        session = Session(key, wanted, used, self._panic, self.ids.get(key, ()))
+        session = Session(key, wanted, used, self._panic, self.ids.get(key, ()), self.run_action)
         self.sessions[key] = session
         session.start()
         if now:
@@ -1402,12 +1582,8 @@ class RemapManager:
             for source, binding in config["bindings"].items():
                 if not parse_source(source):
                     not_applied[source] = "Unknown control"
-                elif binding.startswith(MACRO_PREFIX) and (
-                    binding[len(MACRO_PREFIX) :] not in macros
-                ):
-                    not_applied[source] = "This macro was deleted"
                 elif resolve(binding, macros) is None and binding != PASSTHROUGH:
-                    not_applied[source] = "This action can't be sent from Linux yet"
+                    not_applied[source] = why_unsent(binding)
             missing = session.missing if session else self.missing.get(key, {})
             for source, reason in missing.items():
                 not_applied.setdefault(source, reason)

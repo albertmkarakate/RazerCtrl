@@ -4,15 +4,23 @@ import { Glyph } from './Glyph';
 import { COMBO_MODIFIERS, KEYS, KEY_GROUPS, keyByCode, type KeyDef } from '../data/keys';
 import {
   ACTION_CATEGORIES,
+  MAX_TEXT,
   PASSTHROUGH,
   STICK_MODES,
+  TYPE_TEXT,
+  UNAVAILABLE_ACTIONS,
+  actionHint,
   bindingGlyph,
+  bindingHint,
   bindingLabel,
   hotspotLabel,
   isBound,
   isStickCode,
   keysBinding,
   macroBinding,
+  parseBinding,
+  textBinding,
+  textProblem,
 } from '../data/bindings';
 import { formatButtonId } from '../data/catalog';
 import { REPEAT_LABELS, macroSummary, useMacros } from '../data/macros';
@@ -52,6 +60,8 @@ export function BindingPicker({ buttonId, binding, onChange, code, note, detect 
   const [query, setQuery] = useState('');
   const [mods, setMods] = useState<string[]>([]);
   const [capturing, setCapturing] = useState(false);
+  // Type Text's text, while it is being written (null when the field is closed).
+  const [text, setText] = useState<string | null>(null);
   const { macros, error: macrosError } = useMacros();
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -98,6 +108,8 @@ export function BindingPicker({ buttonId, binding, onChange, code, note, detect 
       window.removeEventListener('blur', cancel);
     };
   }, [capturing]);
+
+  useEffect(() => setText(null), [buttonId]);
 
   const q = query.trim().toLowerCase();
   const matchingKeys = useMemo(
@@ -147,25 +159,81 @@ export function BindingPicker({ buttonId, binding, onChange, code, note, detect 
     </div>
   );
 
+  const parsed = parseBinding(binding);
+  const problem = text === null ? null : textProblem(text);
+  const applyText = () => {
+    if (text === null || problem) return;
+    onChange(textBinding(text));
+    setText(null);
+  };
+  const textField = (
+    <form
+      className="mt-1 mb-2 space-y-1.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        applyText();
+      }}
+    >
+      <div className="flex gap-1.5">
+        <input
+          autoFocus
+          aria-label="Text to type"
+          value={text ?? ''}
+          maxLength={MAX_TEXT}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === 'Escape' && setText(null)}
+          placeholder="Text to type"
+          className="flex-1 min-w-0 bg-surface border border-border rounded-md px-2.5 py-1.5 text-[11px] text-white placeholder:text-white/30 focus:outline-none focus:border-acid/40"
+        />
+        <button
+          type="submit"
+          disabled={!!problem}
+          className="px-3 rounded-md bg-acid text-charcoal text-[10px] font-bold uppercase tracking-widest disabled:opacity-40"
+        >
+          Use
+        </button>
+      </div>
+      {problem && text ? <p className="text-[10px] leading-relaxed text-amber-200/80">{problem}</p> : null}
+    </form>
+  );
+
   const actionList = (actions: string[]) => (
     <div className="space-y-1">
       {actions.map((a) => {
         const g = bindingGlyph(a);
+        const unavailable = UNAVAILABLE_ACTIONS[a];
+        const typeText = a === TYPE_TEXT;
+        const selected = typeText ? parsed.kind === 'text' : binding === a;
         return (
-          <button
-            key={a}
-            onClick={() => onChange(a)}
-            className={`w-full flex items-center gap-3 px-3 py-2 rounded-md border text-left text-[11px] font-bold transition-colors ${
-              binding === a
-                ? 'bg-acid/10 border-acid/40 text-acid'
-                : 'bg-surface border-border text-white/60 hover:border-white/20 hover:text-white'
-            }`}
-          >
-            <span className="w-8 shrink-0 flex justify-center font-mono text-[10px] text-acid/80">
-              {g && <Glyph glyph={g} />}
-            </span>
-            <span className="truncate">{a}</span>
-          </button>
+          <div key={a}>
+            <button
+              disabled={!!unavailable}
+              title={unavailable ?? actionHint(a)}
+              onClick={() =>
+                typeText ? setText((t) => (t === null ? (parsed.kind === 'text' ? parsed.text : '') : null)) : onChange(a)
+              }
+              className={`w-full flex items-center gap-3 px-3 py-2 rounded-md border text-left text-[11px] font-bold transition-colors ${
+                selected
+                  ? 'bg-acid/10 border-acid/40 text-acid'
+                  : unavailable
+                    ? 'bg-surface border-border text-white/25 cursor-not-allowed'
+                    : 'bg-surface border-border text-white/60 hover:border-white/20 hover:text-white'
+              }`}
+            >
+              <span className={`w-8 shrink-0 flex justify-center font-mono text-[10px] ${unavailable ? 'text-white/25' : 'text-acid/80'}`}>
+                {g && <Glyph glyph={g} />}
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate">{a}</span>
+                {unavailable && (
+                  <span className="block text-[10px] leading-snug font-normal text-white/30">
+                    {unavailable}
+                  </span>
+                )}
+              </span>
+            </button>
+            {typeText && text !== null && textField}
+          </div>
         );
       })}
     </div>
@@ -273,6 +341,9 @@ export function BindingPicker({ buttonId, binding, onChange, code, note, detect 
               )}
               <span className="truncate">{isBound(binding) ? bindingLabel(binding) : 'Default (not remapped)'}</span>
             </div>
+            {bindingHint(binding) && (
+              <div className="text-[10px] leading-snug text-white/40 mt-0.5">{bindingHint(binding)}</div>
+            )}
           </div>
           {isBound(binding) && (
             <button

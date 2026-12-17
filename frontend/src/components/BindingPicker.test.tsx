@@ -77,6 +77,53 @@ describe('BindingPicker', () => {
     expect(onChange).toHaveBeenCalledWith('Screenshot');
   });
 
+  it('shows actions it can’t do, and doesn’t bind them', async () => {
+    const { onChange, user } = setup();
+    await user.click(screen.getByRole('button', { name: 'Media' }));
+    const launch = screen.getByRole('button', { name: /Launch Application/ });
+    expect(launch).toBeDisabled();
+    expect(launch).toHaveTextContent("RazerCtrl can't open files or programs yet");
+    await user.click(launch);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('binds Type Text with the text to type', async () => {
+    const { onChange, user } = setup();
+    await user.click(screen.getByRole('button', { name: 'Text' }));
+    await user.click(screen.getByRole('button', { name: /Type Text/ }));
+    const field = screen.getByRole('textbox', { name: 'Text to type' });
+    expect(field).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Use' })).toBeDisabled();
+    await user.type(field, 'gg wp{Enter}');
+    expect(onChange).toHaveBeenCalledWith('text:gg wp');
+    expect(screen.queryByRole('textbox', { name: 'Text to type' })).not.toBeInTheDocument();
+  });
+
+  it('says what Type Text can’t type', async () => {
+    const { onChange, user } = setup();
+    await user.click(screen.getByRole('button', { name: 'Text' }));
+    await user.click(screen.getByRole('button', { name: /Type Text/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Text to type' }), 'naïve');
+    expect(screen.getByText(/Only the characters of a US keyboard/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use' })).toBeDisabled();
+    await user.keyboard('{Enter}');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('opens Type Text on the text it types, and explains it', async () => {
+    const { user } = setup({ binding: 'text:hello' });
+    expect(screen.getByText('Type “hello”')).toBeInTheDocument();
+    expect(screen.getByText(/as a US keyboard would/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Text' }));
+    await user.click(screen.getByRole('button', { name: /Type Text/ }));
+    expect(screen.getByRole('textbox', { name: 'Text to type' })).toHaveValue('hello');
+  });
+
+  it('explains a device action', () => {
+    setup({ binding: 'Profile Cycle' });
+    expect(screen.getByText('Applies the next profile on the Profiles page.')).toBeInTheDocument();
+  });
+
   it('says when nothing matches', async () => {
     const { user } = setup();
     await user.type(screen.getByPlaceholderText('Search keys and actions'), 'zzzz');

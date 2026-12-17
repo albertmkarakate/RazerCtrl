@@ -293,6 +293,13 @@ class OpenRazerService:
         self._state[serial]["lights_off_with_screensaver"] = bool(enabled)
         return True
 
+    def set_smart_reel(self, serial, enabled):
+        device = self._find(serial)
+        if "smart_reel" not in self._state[serial]:
+            raise ValueError(f"{device['name']} has no Smart Reel")
+        self._state[serial]["smart_reel"] = bool(enabled)
+        return True
+
     def set_brightness(self, serial, brightness):
         self._find(serial)
         self._state[serial]["brightness"] = max(0, min(int(brightness), 100))

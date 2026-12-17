@@ -2,6 +2,8 @@
 
 import json
 import threading
+import time
+from pathlib import Path
 
 import pytest
 
@@ -90,6 +92,224 @@ def test_resolve_macro():
     assert out.key_codes() == {e.KEY_A}
 
 
+def test_resolve_device_actions():
+    # DPI, lighting and profile actions are done on a device, not sent as input.
+    for name in ("DPI Up", "Sensitivity Stage 3", "Profile 5", "Toggle Lighting On/Off"):
+        out = resolve(name)
+        assert out.call == name and out.key_codes() == set() and not out.pad
+
+
+def test_resolve_type_text():
+    out = resolve("text:Hi!")
+    shift = e.KEY_LEFTSHIFT
+    assert out.macro.repeat == "once"
+    assert [step for step in out.macro.steps if step[0] is not None] == [
+        (shift, 1),
+        (e.KEY_H, 1),
+        (e.KEY_H, 0),
+        (shift, 0),
+        (e.KEY_I, 1),
+        (e.KEY_I, 0),
+        (shift, 1),
+        (e.KEY_1, 1),
+        (e.KEY_1, 0),
+        (shift, 0),
+    ]
+    assert out.key_codes() == {shift, e.KEY_H, e.KEY_I, e.KEY_1}
+
+
+def test_every_character_of_a_us_keyboard_can_be_typed():
+    assert resolve("text:" + "".join(chr(c) for c in range(32, 127)) + "\n\t") is not None
+
+
+@pytest.mark.parametrize("text", ["", "café", "x" * 501, "\u2014"])
+def test_type_text_only_types_a_us_keyboard(text):
+    assert resolve("text:" + text) is None
+    assert remapper.why_unsent("text:" + text) == remapper.TEXT_PROBLEM
+
+
+@pytest.fixture
+def desktop(monkeypatch, tmp_path):
+    """desktop(name, shells): the desktop named in the environment (None: not named) and the
+    programs running."""
+
+    def set_desktop(name=None, shells=()):
+        if name is None:
+            monkeypatch.delenv("XDG_CURRENT_DESKTOP", raising=False)
+        else:
+            monkeypatch.setenv("XDG_CURRENT_DESKTOP", name)
+        proc = tmp_path / "proc"
+        proc.mkdir(exist_ok=True)
+        for pid, comm in enumerate(shells, 100):
+            (proc / str(pid)).mkdir()
+            (proc / str(pid) / "comm").write_text(comm + "\n")
+        monkeypatch.setattr(remapper, "PROC", proc)
+        monkeypatch.setattr(remapper, "_desktop", None)
+        monkeypatch.setattr(remapper, "_desktop_checked", float("-inf"))
+
+    return set_desktop
+
+
+def test_desktop_actions_send_the_desktops_shortcut(desktop):
+    desktop("KDE")
+    assert resolve("Virtual Desktop Left").hold == [e.KEY_LEFTCTRL, e.KEY_LEFTMETA, e.KEY_LEFT]
+    assert resolve("Task View / Mission Control").hold == [e.KEY_LEFTMETA, e.KEY_W]
+    desktop("ubuntu:GNOME")
+    assert resolve("Virtual Desktop Right").hold == [e.KEY_LEFTMETA, e.KEY_PAGEDOWN]
+
+
+def test_the_desktop_is_found_by_its_shell(desktop):
+    # The service can start before the desktop has told systemd its name.
+    desktop(None, ["bash", "plasmashell"])
+    assert remapper.current_desktop() == "KDE"
+    assert resolve("Virtual Desktop Left") is not None
+
+
+def test_the_shell_is_looked_for_now_and_then(desktop, monkeypatch):
+    desktop(None)
+    assert remapper.current_desktop() is None
+    (remapper.PROC / "200").mkdir()
+    (remapper.PROC / "200" / "comm").write_text("gnome-shell\n")
+    assert remapper.current_desktop() is None  # looked for a moment ago
+    monkeypatch.setattr(remapper, "_desktop_checked", float("-inf"))
+    assert remapper.current_desktop() == "GNOME"
+
+
+def test_shutdown_drops_the_actions_still_waiting(tmp_path):
+    entered, release, done = threading.Event(), threading.Event(), []
+
+    def actions(key, name):
+        entered.set()
+        release.wait(5)
+        done.append(name)
+
+    manager = remapper.RemapManager(path=tmp_path / "remaps.json", actions=actions)
+    manager.run_action("k", "A0")
+    assert entered.wait(2)
+    for n in range(1, remapper.ACTION_QUEUE + 1):
+        manager.run_action("k", f"A{n}")  # the queue is full
+    thread = manager.action_thread
+    manager.shutdown()  # doesn't wait for room in the queue
+    release.set()
+    thread.join(2)
+    assert not thread.is_alive() and done == ["A0"]
+
+
+def test_desktop_actions_on_another_desktop(desktop):
+    desktop("XFCE", ["xfwm4"])
+    assert resolve("Virtual Desktop Left") is None
+    assert remapper.why_unsent("Virtual Desktop Left") == (
+        "RazerCtrl knows this shortcut on KDE Plasma and GNOME only"
+    )
+
+
+def test_every_action_in_the_picker_is_sent_or_marked_unavailable(desktop):
+    desktop("KDE")
+    path = Path(__file__).parents[2] / "frontend" / "src" / "data" / "functions.json"
+    names = {f for c in json.loads(path.read_text())["categories"] for f in c["functions"]}
+    # Passthrough isn't a binding and Type Text is bound with its text ("text:..."); the picker
+    # shows the rest as unavailable (UNAVAILABLE_ACTIONS in bindings.ts).
+    assert {n for n in names if resolve(n) is None} == {
+        "Passthrough",
+        "Type Text",
+        "Open File / URL",
+        "Launch Application",
+        "Game Mode Toggle",
+        "Hyper-Shift",
+    }
+
+
+class RecordingUI:
+    """A virtual device that remembers the keys sent to it."""
+
+    def __init__(self):
+        self.keys = []
+
+    def write(self, kind, code, value):
+        if kind == e.EV_KEY:
+            self.keys.append((code, value))
+
+    def syn(self):
+        pass
+
+
+def test_a_device_action_is_handed_over_on_press():
+    calls = []
+    session = remapper.Session(
+        "razer:basilisk", {}, {}, lambda: None, run_action=lambda *call: calls.append(call)
+    )
+    ui = RecordingUI()
+    session._press(ui, e.KEY_A, resolve("DPI Up"))
+    session._release(e.KEY_A)
+    assert calls == [("razer:basilisk", "DPI Up")] and ui.keys == []
+
+
+def test_type_text_types_its_text():
+    session = remapper.Session("1234:5678", {}, {}, lambda: None)
+    ui = RecordingUI()
+    session._press(ui, e.KEY_A, resolve("text:aB"))
+    deadline = time.monotonic() + 2
+    while session.players and time.monotonic() < deadline:
+        time.sleep(0.002)
+        session._run_macros()
+    shift = e.KEY_LEFTSHIFT
+    assert ui.keys == [
+        (e.KEY_A, 1),
+        (e.KEY_A, 0),
+        (shift, 1),
+        (e.KEY_B, 1),
+        (e.KEY_B, 0),
+        (shift, 0),
+    ]
+
+
+def wait_for(check, seconds=2):
+    deadline = time.monotonic() + seconds
+    while not check() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return check()
+
+
+def test_device_actions_are_done_in_turn_off_the_remap_thread(tmp_path):
+    entered, release, done = threading.Event(), threading.Event(), []
+
+    def actions(key, name):
+        entered.set()
+        release.wait(5)
+        done.append((key, name, threading.current_thread().name))
+
+    manager = remapper.RemapManager(path=tmp_path / "remaps.json", actions=actions)
+    manager.run_action("k", "A0")
+    assert entered.wait(2)
+    # While one is being done, ACTION_QUEUE more wait their turn; presses beyond that are dropped.
+    for n in range(1, remapper.ACTION_QUEUE + 3):
+        manager.run_action("k", f"A{n}")
+    release.set()
+    count = remapper.ACTION_QUEUE + 1
+    assert wait_for(lambda: len(done) == count)
+    assert done == [("k", f"A{n}", "remap-actions") for n in range(count)]
+    manager.shutdown()
+
+
+def test_a_device_action_that_fails_doesnt_stop_the_next(tmp_path, caplog):
+    done = []
+
+    def actions(key, name):
+        if name == "DPI Up":
+            raise LookupError("No connected mouse has DPI stages")
+        if name == "Profile 1":
+            raise ZeroDivisionError
+        done.append(name)
+
+    manager = remapper.RemapManager(path=tmp_path / "remaps.json", actions=actions)
+    for name in ("DPI Up", "Profile 1", "Brightness Up (Device)"):
+        manager.run_action("razer:basilisk", name)
+    assert wait_for(lambda: done == ["Brightness Up (Device)"])
+    assert "DPI Up (razer:basilisk) not done: No connected mouse has DPI stages" in caplog.text
+    assert "Profile 1 (razer:basilisk) failed" in caplog.text
+    manager.shutdown()
+
+
 def test_axis_layout():
     xpad = axis_layout({e.ABS_X, e.ABS_Y, e.ABS_RX, e.ABS_RY, e.ABS_Z, e.ABS_RZ})
     assert xpad["ABS_RX"] == e.ABS_RX and xpad["ABS_Z"] == e.ABS_Z
@@ -134,6 +354,24 @@ def test_manager_saves_bindings_and_reports_what_it_cant_send(tmp_path, monkeypa
     assert saved["version"] == 1 and saved["devices"]["1234:9999"]["enabled"] is True
     reloaded = remapper.RemapManager(path=path, macros=Macros()).state("1234:9999")
     assert reloaded["bindings"] == state["bindings"] and reloaded["enabled"]
+
+
+def test_manager_says_why_an_action_cant_be_sent(tmp_path, monkeypatch, desktop):
+    desktop("XFCE")
+    monkeypatch.setattr(input_devices, "node_paths", lambda key, ids=(): [])
+    manager = remapper.RemapManager(path=tmp_path / "remaps.json")
+    bindings = {
+        "KEY_A": "text:naïve",
+        "KEY_B": "Virtual Desktop Left",
+        "KEY_C": "Hyper-Shift",
+        "KEY_D": "DPI Up",
+        "KEY_E": "text:hello",
+    }
+    assert manager.update("1234:9999", True, bindings)["not_applied"] == {
+        "KEY_A": remapper.TEXT_PROBLEM,
+        "KEY_B": "RazerCtrl knows this shortcut on KDE Plasma and GNOME only",
+        "KEY_C": "This action can't be sent from Linux yet",
+    }
 
 
 def test_manager_rejects_bad_keys_and_ignores_broken_files(tmp_path):
@@ -227,7 +465,7 @@ def test_learning_keeps_the_models_own_remap(tmp_path, monkeypatch):
 class FakeSession:
     started = []
 
-    def __init__(self, key, bindings, macros, on_panic, ids=()):
+    def __init__(self, key, bindings, macros, on_panic, ids=(), run_action=None):
         self.key, self.ids, self.error, self.missing = key, set(ids), None, {}
         self.bindings, self.macros, self.active = bindings, macros, True
         self.ready = threading.Event()

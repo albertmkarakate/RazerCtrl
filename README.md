@@ -16,7 +16,7 @@ A high-fidelity, open-source Linux desktop suite for professional configuration 
 - 🌈 **Chroma Studio**: Pick an effect, colour, speed and direction for one device, one zone or all of them, with a live preview, brightness, presets and Live Sync. **Per-key** gives each LED its own colour (the Tartarus V2's keys, the Basilisk V3 Pro's wheel, logo and underglow, or any device with an LED matrix): paint them on a grid or on the device's photo. RazerCtrl remembers them in `~/.config/razerctrl/frames.json` and draws them again when the device is plugged back in or the OpenRazer daemon restarts.
 - 🟥 **Redragon K587 PRO lighting** (on its USB cable): RazerCtrl drives its lights itself: Static, Breathing, Spectrum, Wave, Off and Per-key colours, with brightness, from the Lighting tab or Chroma Studio. **Built-in** hands them back to the keyboard's own effect (the one its Fn keys pick), which it also returns to whenever RazerCtrl isn't running. Its lights can go off while the screen saver or lock screen is on. M1, G2 and G3 keep the colours the keyboard gives them (macros and colours set in Redragon's Windows software stay on the keyboard). Stored in `~/.config/razerctrl/keyboard_lighting.json`.
 - ⚡ **Performance Tuning**: Granular DPI adjustment, with up to five DPI stages you can add, remove and set, and high-frequency polling rate control. A wireless mouse's sleep timer (1 to 15 minutes) and the battery level at which it blinks to warn it's low (5% to 25%).
-- ⌨️ **Key Remapping**: Bind any key, button or wheel to keys, combos, media and mouse actions; applied by the built-in evdev/uinput remapper, also for non-Razer devices such as the Redragon K587 PRO.
+- ⌨️ **Key Remapping**: Bind any key, button or wheel to keys, combos, typed text, media and mouse actions, or to DPI, lighting and profile actions; applied by the built-in evdev/uinput remapper, also for non-Razer devices such as the Redragon K587 PRO.
 - ⏺️ **Macros**: Record key presses and pauses, edit them, and bind a macro to a key on a remapped device.
 - 🌡️ **System Monitor**: The dashboard shows live CPU and GPU temperature and load, memory, fans, drive temperatures and the power profile, read from the kernel's sensors.
 - 🔊 **Audio**: Volume and mute for every output, microphone and app, the default devices, and which output each app plays through, via PipeWire or PulseAudio (`pactl`).
@@ -148,7 +148,20 @@ everything you didn't bind works as usual.
 - **Left Ctrl + Left Alt + Backspace** on a remapped keyboard switches all remapping off; stopping the
   backend releases every device too.
 - Controls a device handles itself (DPI buttons, the K587's G-keys and Fn) are shown dashed and can't
-  be remapped. DPI/profile and app-launch actions aren't sent yet.
+  be remapped.
+- Actions that change a device rather than send input:
+  - **DPI Up / Down / Cycle** and **Sensitivity Stage 1–5** step through the mouse's DPI stages, and
+    **Smart Reel Toggle** switches its free-spinning wheel. On a keyboard or keypad they change your
+    Razer mouse.
+  - **Brightness Up / Down (Device)**, **Toggle Lighting On/Off** and **Lighting Profile Cycle**
+    (static, breathing, spectrum, wave…) change the lights of the device the control is on.
+  - **Profile 1–5** applies that profile, in the order of the Profiles page, and **Profile Cycle**
+    the next one.
+- **Virtual Desktop Left / Right** and **Task View** send your desktop's own shortcut (KDE Plasma and
+  GNOME, their default shortcuts). **Type Text** types the text you write as a US keyboard would:
+  letters, digits, symbols and spaces, up to 500 characters.
+- Opening files and programs, Game Mode and Hyper-Shift are listed in the picker but can't be chosen
+  yet.
 - Every mouse and keyboard in the app knows what its standard controls send. A control it doesn't
   know yet (such as a mouse's third side button) can be found with **Detect what it sends**: press it once.
   A mouse or keyboard the app has no drawing for gets a standard layout: mouse buttons and wheel, or a
