@@ -143,6 +143,85 @@ def test_drivers_handling_devices(system):
     )
 
 
+@pytest.mark.parametrize(
+    "release, flavour",
+    [
+        ("7.3.8-1-cachyos", "cachyos"),
+        ("7.3.9-1-cachyos-bore", "cachyos-bore"),
+        ("6.8.0-45-generic", "generic"),
+        ("6.10.6-200.fc40.x86_64", "fc40.x86_64"),
+    ],
+)
+def test_kernel_flavours(release, flavour):
+    assert sc._flavour(release) == flavour
+
+
+def kernel_updated(system, new_kernel_has_drivers=True):
+    """The running kernel (6.9.1-test) was updated: its module folder is gone. Installed now:
+    its update 6.9.2-test, and a newer kernel of another flavour, both with the drivers."""
+    system("/etc/os-release", ARCH)
+    system("/etc/udev/rules.d/99-razer.rules", RULES)
+    system("/usr/lib/modules/6.9.2-test/pkgbase", "linux-test\n")
+    system("/lib/modules/6.10.0-1-other/modules.alias", ALIAS)
+    if new_kernel_has_drivers:
+        system("/lib/modules/6.9.2-test/modules.alias", ALIAS)
+    # Razer's USB sound card, which OpenRazer doesn't drive whatever the kernel.
+    hid_device(system, "Conexant CONEXANT USB AUDIO", "0529", "hid-generic")
+
+
+def test_a_kernel_update_waiting_for_a_restart(system):
+    """The update removed the running kernel's drivers from disk; those loaded keep working."""
+    kernel_updated(system)
+    system("/proc/modules", "razerkbd 1 0 - Live 0x0\n")
+    hid_device(system, "Razer Razer Tartarus V2", "022b", "razerkbd")
+    check = sc.driver_check()
+    assert check == sc._check(
+        "drivers",
+        "Razer drivers",
+        "info",
+        "A kernel update removed the running kernel's (6.9.1-test) drivers from disk. The Razer"
+        " drivers loaded before that keep working, and they're already built for the new kernel"
+        " (6.9.2-test).",
+        "Restart the computer when it suits you, to start 6.9.2-test.",
+    )
+
+
+def test_a_kernel_update_with_no_razer_device_plugged_in(system):
+    kernel_updated(system)
+    check = sc.driver_check()
+    assert check["status"] == "info" and check["command"] is None
+    assert "No Razer devices need the drivers now" in check["detail"]
+
+
+def test_a_kernel_update_keeps_a_new_device_from_working(system):
+    """Plugged in after the update, a device's driver can't be loaded from disk."""
+    kernel_updated(system)
+    hid_device(system, "Razer Razer Tartarus V2", "022b", "hid-generic")
+    check = sc.driver_check()
+    assert check["status"] == "fail" and check["command"] is None
+    assert "Razer Tartarus V2 (1532:022b) can't be controlled" in check["detail"]
+    assert "CONEXANT" not in check["detail"]
+    assert check["fix"] == "Restart the computer to start 6.9.2-test."
+
+
+@pytest.mark.parametrize("loaded, status", [(True, "warn"), (False, "fail")])
+def test_a_kernel_update_without_the_drivers(system, loaded, status):
+    kernel_updated(system, new_kernel_has_drivers=False)
+    system("/proc/modules", "razerkbd 1 0 - Live 0x0\n" if loaded else "")
+    check = sc.driver_check()
+    assert check["status"] == status
+    assert "aren't built for the new kernel (6.9.2-test)" in check["detail"]
+    assert ("keep working until then" in check["detail"]) == loaded
+    assert check["command"] == "sudo pacman -S --needed linux-test-headers && sudo dkms autoinstall"
+
+
+def test_no_module_folder_and_no_other_kernel(system):
+    system("/etc/udev/rules.d/99-razer.rules", RULES)
+    check = sc.driver_check()
+    assert check["status"] == "fail"
+    assert "aren't built for the running kernel (6.9.1-test)" in check["detail"]
+
+
 # ---- groups and device access ----------------------------------------------------------------
 
 

@@ -186,6 +186,7 @@ everything you didn't bind works as usual.
 
 - **Start with the System page**: it checks the OpenRazer daemon, the Razer drivers, your groups, `/dev/uinput`, a plugged-in Redragon keyboard's lighting access and Steam Input, and gives a command to fix each problem.
 - **Razer devices vanished after a kernel update**: the drivers weren't rebuilt for the new kernel. Install that kernel's headers and run `sudo dkms autoinstall`, then reboot.
+- **The System page says a kernel update removed the running kernel's drivers**: updating the kernel package deletes the running kernel's modules from disk. The Razer drivers already loaded keep working until you restart, but one that isn't loaded yet can't load, so a Razer device plugged in since may not work. Restart to start the new kernel; the check says whether the drivers are built for it.
 - **Device not detected**: Ensure `openrazer-daemon` is running (`systemctl --user enable --now openrazer-daemon`) and you are in OpenRazer's group (`openrazer`, or `plugdev` on older releases).
 - **Remapping says it has no permission**: join the `input` group and give it `/dev/uinput` (see *Groups and device access* above), then log out and back in.
 - **UI says "Backend offline"**: start it with `npm start` or `npm run service`. If it's installed as a service, `systemctl --user status razerctrl-backend` says whether it's running, and `journalctl --user -u razerctrl-backend` shows its log.

@@ -187,6 +187,36 @@ def _supported_products(release):
     return {m.group(1).lower() for m in map(pattern.match, text.splitlines()) if m}
 
 
+def _has_modules(release):
+    """Whether the kernel's module folder is on disk. Updating a kernel package deletes the
+    running kernel's folder; the modules already loaded keep working until a restart."""
+    return any(Path(f"{root}/{release}").is_dir() for root in ("/lib/modules", "/usr/lib/modules"))
+
+
+def _flavour(release):
+    """A kernel's flavour, what stays the same when it's updated: "7.3.8-1-cachyos" -> "cachyos",
+    "6.8.0-45-generic" -> "generic"."""
+    return re.sub(r"^\d+(?:\.\d+)*(?:-\d+)?[.-]?", "", release)
+
+
+def _other_kernels(release):
+    """The installed kernels other than the running one: those of its flavour first (the one
+    an update of it brings), newest first."""
+    names = set()
+    for root in ("/lib/modules", "/usr/lib/modules"):
+        try:
+            names |= {p.name for p in Path(root).iterdir() if p.is_dir()}
+        except OSError:
+            pass
+    names.discard(release)
+
+    def order(name):
+        version = [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", name)]
+        return (_flavour(name) == _flavour(release), version)
+
+    return sorted(names, key=order, reverse=True)
+
+
 def _razer_hid_devices():
     """{product_id: {"name", "drivers"}} for the Razer HID interfaces the kernel sees."""
     found = {}
@@ -244,6 +274,10 @@ def driver_check():
         )
 
     supported = _supported_products(release)
+    if not supported and not _has_modules(release):
+        updated = _kernel_updated(label, release)
+        if updated:
+            return updated
     if not supported:
         return _check(
             "drivers",
@@ -302,6 +336,60 @@ def driver_check():
             " its settings.",
         )
     return _check("drivers", label, "ok", detail)
+
+
+def _kernel_updated(label, release):
+    """The check when the running kernel's modules were removed by a kernel update that waits
+    for a restart, or None if no other kernel is installed."""
+    others = _other_kernels(release)
+    if not others:
+        return None
+    new = others[0]
+    loaded = {line.split()[0] for line in _read("/proc/modules").splitlines() if line.strip()}
+    running = any(m in loaded for m in RAZER_MODULES)
+    # The new kernel's drivers are the same version, so they say which devices they handle.
+    supported = _supported_products(new)
+    stuck = {
+        p: i
+        for p, i in _razer_hid_devices().items()
+        if p in supported and not any(d.startswith("razer") for d in i["drivers"])
+    }
+    updated = f"A kernel update removed the running kernel's ({release}) drivers from disk"
+    names = _join(_device_label(p, i) for p, i in stuck.items())
+
+    if supported:
+        if stuck:
+            return _check(
+                "drivers",
+                label,
+                "fail",
+                f"{updated}, so the Razer drivers can't load and {names} can't be controlled."
+                f" They're already built for the new kernel ({new}).",
+                f"Restart the computer to start {new}.",
+            )
+        now = (
+            "The Razer drivers loaded before that keep working"
+            if running
+            else "No Razer devices need the drivers now"
+        )
+        return _check(
+            "drivers",
+            label,
+            "info",
+            f"{updated}. {now}, and they're already built for the new kernel ({new}).",
+            f"Restart the computer when it suits you, to start {new}.",
+        )
+
+    works = " The ones loaded now keep working until then." if running and not stuck else ""
+    return _check(
+        "drivers",
+        label,
+        "warn" if running and not stuck else "fail",
+        f"{updated}, and the Razer drivers aren't built for the new kernel ({new}), so they"
+        f" won't load once you restart.{works}",
+        "Install the new kernel's headers and rebuild the drivers, then restart the computer.",
+        _headers_command(new),
+    )
 
 
 def group_check():
