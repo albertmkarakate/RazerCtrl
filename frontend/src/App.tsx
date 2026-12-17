@@ -1,6 +1,15 @@
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { api, type Device, type DeviceState, type Health, type RemapState, type SystemCheck, type SystemInfo } from './api';
+import {
+  api,
+  type Device,
+  type DeviceState,
+  type Health,
+  type RemapState,
+  type SystemCheck,
+  type SystemInfo,
+  type ZoneLighting,
+} from './api';
 import {
   LayoutDashboard,
   MousePointer2,
@@ -713,6 +722,13 @@ const DeviceView = ({
   const [color, setColor] = useState('#00ff41');
   const [zone, setZone] = useState('matrix');
   const [direction, setDirection] = useState<'left' | 'right'>('right');
+  const [speed, setSpeed] = useState(2);
+  // What each lighting zone shows now (GET /api/lighting), read when the Lighting tab opens.
+  const [looks, setLooks] = useState<Record<string, ZoneLighting> | null>(null);
+  // Counts lighting changes, so a look read while one was made doesn't undo it.
+  const lightingEdits = useRef(0);
+  const zoneRef = useRef(zone);
+  zoneRef.current = zone;
   const [selectedHotspot, setSelectedHotspot] = useState<string | null>(null);
   // A generic layout is shared by every device the catalog doesn't know: keep each one's bindings apart.
   const [remaps, setBinding, replaceBindings] = useDeviceBindings(
@@ -769,6 +785,7 @@ const DeviceView = ({
     setNotice(null);
     setEffect(null);
     setZone('matrix');
+    setLooks(null);
     setPollingRate(null);
     setIdleTime(null);
     setLowBattery(null);
@@ -792,6 +809,37 @@ const DeviceView = ({
       cancelled = true;
     };
   }, [liveId]);
+
+  /** Show a zone's current look on the Lighting tab: its effect, and the colour, direction and
+   * speed it uses (as Studio does). Per-key colours and effects the app can't set pick no effect. */
+  const adoptLook = (look: ZoneLighting | undefined) => {
+    const name = look?.effect;
+    setEffect(name ?? null);
+    if (!look || !name) return;
+    if (COLOR_EFFECTS.has(name) && look.colour_hex && /^#[0-9a-f]{6}$/i.test(look.colour_hex))
+      setColor(look.colour_hex.toLowerCase());
+    if (look.direction === 'left' || look.direction === 'right') setDirection(look.direction);
+    if (look.speed) setSpeed(Math.max(1, Math.min(3, Math.round(look.speed))));
+  };
+  const lightingOpen = activeSubTab === 'Lighting' && !!caps?.has_lighting;
+  useEffect(() => {
+    if (!liveId || !lightingOpen) return;
+    let cancelled = false;
+    const edits = lightingEdits.current;
+    api
+      .getLighting(liveId)
+      .then((zones) => {
+        if (cancelled) return;
+        setLooks(zones);
+        if (edits === lightingEdits.current) adoptLook(zones[zoneRef.current]);
+      })
+      .catch(() => !cancelled && setLooks(null));
+    return () => {
+      cancelled = true;
+    };
+    // adoptLook only sets state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveId, lightingOpen]);
 
   // Devices without DPI/polling (e.g. keypads) open on the Lighting tab, and devices without
   // lighting either (e.g. controllers) open on Customize.
@@ -920,21 +968,25 @@ const DeviceView = ({
   };
   const applyEffect = (name: string, overrides: { color?: string; direction?: 'left' | 'right' } = {}) => {
     if (!live) return;
+    lightingEdits.current += 1;
     setEffect(name);
-    run(EFFECT_LABELS[name] ?? name, () =>
-      api.setLighting({
-        serial: live.id,
-        zone,
-        effect: name,
-        colour_hex: overrides.color ?? color,
-        direction: overrides.direction ?? direction,
-      }),
-    );
+    const look = { effect: name, colour_hex: overrides.color ?? color, direction: overrides.direction ?? direction, speed };
+    const at = zone;
+    run(EFFECT_LABELS[name] ?? name, async () => {
+      await api.setLighting({ serial: live.id, zone: at, ...look });
+      setLooks((l) => ({ ...l, [at]: look }));
+    });
   };
+  const changeZone = (z: string) => {
+    setZone(z);
+    if (looks) adoptLook(looks[z]);
+  };
+  const shownLook = looks?.[zone];
   const commitColor = useDebounced((value: string) => {
     if (effect && COLOR_EFFECTS.has(effect)) applyEffect(effect, { color: value });
   }, 200);
   const changeColor = (value: string) => {
+    lightingEdits.current += 1;
     setColor(value);
     commitColor(value);
   };
@@ -1162,7 +1214,8 @@ const DeviceView = ({
                           {caps.zones.map((z) => (
                             <button
                               key={z}
-                              onClick={() => setZone(z)}
+                              onClick={() => changeZone(z)}
+                              aria-pressed={zone === z}
                               className={`px-3 py-1.5 rounded-full border text-[10px] font-bold uppercase tracking-widest transition-all ${zone === z ? 'bg-acid/10 border-acid text-acid' : 'bg-surface border-border text-white/40 hover:text-white'}`}
                             >
                               {ZONE_LABELS[z] ?? z}
@@ -1188,11 +1241,19 @@ const DeviceView = ({
 
                     <div className="space-y-6 pt-8 border-t border-border">
                       <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Effects</h3>
+                      {(shownLook?.effect === 'custom' || shownLook?.unsupported) && (
+                        <p className="text-[11px] text-white/40 leading-relaxed">
+                          {shownLook.effect === 'custom'
+                            ? 'Showing per-key colours from Chroma Studio. Picking an effect replaces them.'
+                            : `Showing an effect RazerCtrl can't set (${shownLook.unsupported}). Picking an effect replaces it.`}
+                        </p>
+                      )}
                       <div className="grid grid-cols-2 gap-3">
                         {zoneEffects(caps, zone).map((name) => (
                           <button
                             key={name}
                             onClick={() => applyEffect(name)}
+                            aria-pressed={effect === name}
                             className={`p-4 rounded-lg border flex flex-col items-center gap-2 transition-all ${effect === name ? 'bg-acid/10 border-acid text-acid' : 'bg-surface border-border text-white/40 hover:border-white/20'}`}
                           >
                             <Palette size={16} />
@@ -1211,6 +1272,7 @@ const DeviceView = ({
                                 setDirection(d);
                                 applyEffect('wave', { direction: d });
                               }}
+                              aria-pressed={direction === d}
                               className={`flex-1 py-2 rounded-lg border text-[10px] font-bold uppercase tracking-widest ${direction === d ? 'bg-acid/10 border-acid text-acid' : 'bg-surface border-border text-white/40'}`}
                             >
                               {d}

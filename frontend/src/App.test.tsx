@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
@@ -160,5 +160,122 @@ describe('the app, against the mock backend', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Customize' }));
     expect(await screen.findByTitle('Key 01 → W')).toHaveClass('is-bound');
     expect(changes()).toEqual([]);
+  });
+});
+
+describe('the device Lighting tab', () => {
+  /** The mock backend, with some answers replaced, and posting lighting allowed. */
+  const serve = (routes: Record<string, unknown> = {}) => {
+    ({ calls } = mockApi({
+      ...backend(),
+      '/devices': devices(),
+      '/remap/razer:tartarus-v2': TARTARUS_REMAP,
+      'POST /lighting': { status: 'success' },
+      ...routes,
+    }));
+  };
+  const openLighting = async (page: RegExp) => {
+    render(<App />);
+    await screen.findByText('Razer Tartarus V2');
+    await open(page);
+    await userEvent.click(await screen.findByRole('button', { name: 'Lighting' }));
+  };
+  const picked = () => screen.getAllByRole('button', { pressed: true }).map((b) => b.textContent);
+  const lightingPosts = () => calls.filter((c) => c.method === 'POST' && c.path === '/lighting').map((c) => c.body);
+
+  it('shows the effect and colour the device has now', async () => {
+    serve();
+    await openLighting(/^Keypad/);
+    expect(await screen.findByRole('button', { name: 'Static', pressed: true })).toBeInTheDocument();
+    expect(screen.getByLabelText('Lighting colour')).toHaveValue('#44d62c');
+    expect(picked()).toEqual(['Static']);
+    expect(changes()).toEqual([]);
+  });
+
+  it('changes the colour of the effect showing, keeping its speed', async () => {
+    serve({
+      '/lighting/tartarus-mock-001': { matrix: { effect: 'reactive', colour_hex: '#FF0000', speed: 3, direction: 'right' } },
+    });
+    await openLighting(/^Keypad/);
+    expect(await screen.findByRole('button', { name: 'Reactive', pressed: true })).toBeInTheDocument();
+    expect(screen.getByLabelText('Lighting colour')).toHaveValue('#ff0000');
+    fireEvent.change(screen.getByLabelText('Lighting colour'), { target: { value: '#0000ff' } });
+    await waitFor(() => expect(lightingPosts()).toHaveLength(1));
+    expect(lightingPosts()[0]).toEqual({
+      serial: 'tartarus-mock-001',
+      zone: 'matrix',
+      effect: 'reactive',
+      colour_hex: '#0000ff',
+      speed: 3,
+      direction: 'right',
+    });
+  });
+
+  it('shows the wave’s direction', async () => {
+    serve({ '/lighting/tartarus-mock-001': { matrix: { effect: 'wave', direction: 'left' } } });
+    await openLighting(/^Keypad/);
+    expect(await screen.findByRole('button', { name: 'left', pressed: true })).toBeInTheDocument();
+    expect(picked()).toEqual(['Wave', 'left']);
+  });
+
+  it('says when per-key colours are showing', async () => {
+    serve({ '/lighting/tartarus-mock-001': { matrix: { effect: 'custom', frame: [['#ff0000']] } } });
+    await openLighting(/^Keypad/);
+    expect(await screen.findByText(/Showing per-key colours from Chroma Studio/)).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { pressed: true })).toEqual([]);
+  });
+
+  it('says when an effect it can’t set is showing', async () => {
+    serve({ '/lighting/tartarus-mock-001': { matrix: { unsupported: 'breathDual' } } });
+    await openLighting(/^Keypad/);
+    expect(await screen.findByText(/an effect RazerCtrl can't set \(breathDual\)/)).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { pressed: true })).toEqual([]);
+  });
+
+  it('shows each zone’s own look', async () => {
+    const zoned = devices().map((d) =>
+      d.id === 'viper-mock-001'
+        ? {
+            ...d,
+            capabilities: {
+              ...d.capabilities,
+              zones: ['matrix', 'logo'],
+              zone_effects: { matrix: ['static', 'spectrum', 'none'], logo: ['static', 'breath', 'none'] },
+            },
+          }
+        : d,
+    );
+    serve({
+      '/devices': zoned,
+      '/lighting/viper-mock-001': {
+        matrix: { effect: 'spectrum' },
+        logo: { effect: 'breath', colour_hex: '#00e5ff' },
+      },
+    });
+    await openLighting(/^Mouse/);
+    expect(await screen.findByRole('button', { name: 'Spectrum', pressed: true })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Logo' }));
+    expect(picked()).toEqual(['Logo', 'Breathing']);
+    expect(screen.getByLabelText('Lighting colour')).toHaveValue('#00e5ff');
+    // An effect set on a zone is what that zone shows when it's picked again.
+    await userEvent.click(screen.getByRole('button', { name: 'Static' }));
+    await userEvent.click(screen.getByRole('button', { name: 'All' }));
+    expect(picked()).toEqual(['All', 'Spectrum']);
+    await userEvent.click(screen.getByRole('button', { name: 'Logo' }));
+    await waitFor(() => expect(picked()).toEqual(['Logo', 'Static']));
+    expect(lightingPosts()).toEqual([
+      { serial: 'viper-mock-001', zone: 'logo', effect: 'static', colour_hex: '#00e5ff', speed: 2, direction: 'right' },
+    ]);
+  });
+
+  it('keeps a change made while the look was being read', async () => {
+    let answer: (look: unknown) => void = () => {};
+    serve({ '/lighting/tartarus-mock-001': () => new Promise((resolve) => (answer = resolve)) });
+    await openLighting(/^Keypad/);
+    await userEvent.click(await screen.findByRole('button', { name: 'Spectrum' }));
+    answer({ matrix: { effect: 'static', colour_hex: '#44d62c' } });
+    await waitFor(() => expect(lightingPosts()).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(picked()).toEqual(['Spectrum']);
   });
 });
