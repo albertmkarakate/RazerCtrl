@@ -60,7 +60,8 @@ The installer:
 - installs OpenRazer, python-evdev, Node.js and npm (Arch/CachyOS, Debian/Ubuntu; on Fedora it points you to OpenRazer's repository), plus your kernel's headers on Arch so the Razer drivers can build;
 - adds you to OpenRazer's group (`openrazer`, or `plugdev` on older releases) and to `input`;
 - lets the `input` group use `/dev/uinput`, which remapping needs, and loads it at boot;
-- sets up a `razerctrl-backend` user service that runs the app at http://localhost:8000 when you log in.
+- sets up a `razerctrl-backend` user service that runs the app at http://localhost:8000 when you log in;
+- adds RazerCtrl to your app menu: it opens in a window of its own.
 
 > **Note**: Log out and back in (or reboot) after the first installation so the group changes apply. Then open the **System** page: it checks the drivers, groups and permissions and tells you how to fix anything that's missing.
 
@@ -113,6 +114,7 @@ Then log out and back in.
 npm run setup   # creates .venv (with access to system openrazer) + installs npm deps
 npm start       # builds the UI and runs the whole app at http://localhost:8000
 npm run service # or: run it as a service that starts when you log in (no sudo)
+npm run launcher # add RazerCtrl to the app menu: it opens in a window of its own
 ```
 
 - `npm start` runs one process: the backend serves the API and the built UI from the same address.
@@ -122,6 +124,14 @@ npm run service # or: run it as a service that starts when you log in (no sudo)
   away, and running it again after an update restarts it with the new code. `npm run service:remove`
   stops and removes it. The installer sets up the same service. The **System** page says whether
   RazerCtrl runs as the service.
+- `npm run launcher` adds RazerCtrl to the app menu (no sudo), with its icon; `npm run open` opens
+  the same window from a terminal. The window is an app window of Chrome, Chromium, Brave, Edge or
+  Vivaldi (native or Flatpak): your default browser if it's one of them, else the first one
+  installed. Without any of them RazerCtrl opens in a browser tab. If RazerCtrl isn't running, the
+  launcher starts it: the service if it's installed, otherwise a `razerctrl-app` user unit that
+  runs until you log out. It keeps `RAZERCTRL_HOST`, `RAZERCTRL_PORT` and `RAZERCTRL_BROWSER` if
+  they're set when you add it; run `npm run launcher` again after changing them, moving the folder
+  or switching browsers. `npm run launcher:remove` takes it off the menu.
 - `npm run dev` is for working on the code: backend on 127.0.0.1:8000 (reloads on changes) and the
   UI with hot reload on http://localhost:5173. It needs port 8000, so stop the service first:
   `systemctl --user stop razerctrl-backend` (`npm run service` starts it again).
@@ -190,6 +200,8 @@ everything you didn't bind works as usual.
 - **Device not detected**: Ensure `openrazer-daemon` is running (`systemctl --user enable --now openrazer-daemon`) and you are in OpenRazer's group (`openrazer`, or `plugdev` on older releases).
 - **Remapping says it has no permission**: join the `input` group and give it `/dev/uinput` (see *Groups and device access* above), then log out and back in.
 - **UI says "Backend offline"**: start it with `npm start` or `npm run service`. If it's installed as a service, `systemctl --user status razerctrl-backend` says whether it's running, and `journalctl --user -u razerctrl-backend` shows its log.
+- **RazerCtrl opens in a browser tab, not a window of its own**: the launcher needs Chrome, Chromium, Brave, Edge or Vivaldi for that; Firefox can't open a page as an app window. To use a browser it doesn't know, set `RAZERCTRL_BROWSER` to its command (it's given `--app=<address>`) and run `npm run launcher` again, or set it for `npm run open`.
+- **The app menu's RazerCtrl doesn't open**: it says why in a notification. If RazerCtrl had to be started, its log is in `journalctl --user -u razerctrl-app` (or `-u razerctrl-backend` for the service).
 - **UI says "Mock devices"**: the backend can't import `openrazer`. Install `python-openrazer` and re-run `npm run setup`.
 
 ---

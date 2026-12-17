@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # RazerCtrl installer for Linux: system packages, groups and device access, the app's
-# dependencies, and a systemd user service that starts it when you log in.
+# dependencies, a systemd user service that starts it when you log in, and an app menu entry.
 # Run it from the RazerCtrl folder as your normal user; it asks for sudo when it needs it.
 set -euo pipefail
 
@@ -97,9 +97,13 @@ npm run build
 # login, once the new groups apply (`npm run service` starts it now).
 bash scripts/service.sh enable
 
+# 7. App menu entry that opens RazerCtrl in a window of its own.
+echo "==> Adding RazerCtrl to the app menu"
+bash scripts/launcher.sh install >/dev/null
+
 echo "--------------------------------------------------"
 echo "RazerCtrl is installed."
 echo "Log out and back in (or reboot) so the group changes apply."
-echo "RazerCtrl then starts by itself: open http://localhost:8000."
+echo "RazerCtrl then starts by itself: open it from your app menu, or at http://localhost:8000."
 echo "Its System page checks that drivers, groups and permissions are set up."
 echo "--------------------------------------------------"
