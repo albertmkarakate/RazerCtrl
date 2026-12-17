@@ -99,7 +99,18 @@ export interface ProfileDevice {
   type?: string | null;
   lighting?: Record<string, ProfileZone>;
   brightness?: number;
-  performance?: { dpi?: number[]; dpi_stage?: number; dpi_stages?: number[][]; poll_rate?: number };
+  /** Whether the lights go off while the screen saver or lock screen is on. */
+  screensaver_off?: boolean;
+  performance?: {
+    dpi?: number[];
+    dpi_stage?: number;
+    dpi_stages?: number[][];
+    poll_rate?: number;
+    /** Seconds without use before a wireless device sleeps. */
+    idle_time?: number;
+    /** Battery percent at which it warns it's low. */
+    low_battery_threshold?: number;
+  };
   bindings?: { enabled: boolean; bindings: Record<string, string> };
   /** What couldn't be saved, and why. */
   notes?: string[];

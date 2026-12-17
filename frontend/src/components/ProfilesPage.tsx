@@ -24,6 +24,7 @@ import {
   connectedDevice,
   formatWhen,
   lightingSummary,
+  lockSummary,
   performanceSummary,
   profileColours,
   reloadProfiles,
@@ -295,6 +296,7 @@ function ProfileCard({
             const bits = [
               lighting,
               entry.brightness != null ? `${entry.brightness}% brightness` : null,
+              lockSummary(entry),
               performanceSummary(entry),
               bindingsSummary(entry),
             ].filter(Boolean);
@@ -396,7 +398,7 @@ function ProfileCard({
 }
 
 /**
- * Profiles: save the devices' lighting, DPI and button bindings as they are, and put them back
+ * Profiles: save the devices' lighting, DPI, power settings and button bindings as they are, and put them back
  * with one click.
  */
 export function ProfilesPage({ devices }: { devices: Device[] | null }) {
@@ -443,7 +445,8 @@ export function ProfilesPage({ devices }: { devices: Device[] | null }) {
         <div>
           <h1 className="text-4xl font-display font-bold tracking-tight">PROFILES</h1>
           <p className="text-white/40 text-sm mt-1 max-w-2xl">
-            A profile keeps your devices’ lighting, DPI and button bindings, and puts them all back in one click.
+            A profile keeps your devices’ lighting, DPI, power settings and button bindings, and puts them all back
+            in one click.
           </p>
         </div>
         <button

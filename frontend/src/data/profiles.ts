@@ -61,17 +61,19 @@ export async function applyProfile(name: string): Promise<ProfileApplyReport> {
 
 export const PART_LABELS: Record<ProfilePart, string> = {
   lighting: 'Lighting',
-  performance: 'DPI & polling',
+  performance: 'Performance',
   bindings: 'Bindings',
 };
 
-/** The parts of a device a profile can save. */
+/** The parts of a device a profile can save: lighting (also the keyboards RazerCtrl lights
+ * itself), and on Razer devices the Performance tab's DPI, polling and power settings. */
 export function savableParts(device: Device): ProfilePart[] {
   const caps = device.capabilities;
   const razer = !device.id.startsWith('input:');
   const parts: ProfilePart[] = [];
-  if (razer && (caps.has_lighting || caps.has_brightness)) parts.push('lighting');
-  if (razer && (caps.has_dpi || caps.has_poll_rate)) parts.push('performance');
+  if (caps.has_lighting || (razer && caps.has_brightness)) parts.push('lighting');
+  if (razer && (caps.has_dpi || caps.has_poll_rate || caps.has_idle_time || caps.has_low_battery_threshold))
+    parts.push('performance');
   if (caps.has_remap) parts.push('bindings');
   return parts;
 }
@@ -79,7 +81,7 @@ export function savableParts(device: Device): ProfilePart[] {
 /** The parts a saved device entry holds. */
 export function savedParts(entry: ProfileDevice): ProfilePart[] {
   const parts: ProfilePart[] = [];
-  if (entry.lighting || entry.brightness != null) parts.push('lighting');
+  if (entry.lighting || entry.brightness != null || entry.screensaver_off != null) parts.push('lighting');
   if (entry.performance) parts.push('performance');
   if (entry.bindings) parts.push('bindings');
   return parts;
@@ -121,7 +123,7 @@ export function lightingSummary(entry: ProfileDevice): string | null {
   return zones.length > 1 ? `${label}${where} · +${zones.length - 1} ${zones.length === 2 ? 'zone' : 'zones'}` : `${label}${where}`;
 }
 
-/** "1600 DPI · stage 2 of 5 · 1000 Hz" */
+/** "1600 DPI · stage 2 of 5 · 1000 Hz · sleeps after 5 min · low battery at 10%" */
 export function performanceSummary(entry: ProfileDevice): string | null {
   const p = entry.performance;
   if (!p) return null;
@@ -129,7 +131,16 @@ export function performanceSummary(entry: ProfileDevice): string | null {
   if (p.dpi) parts.push(`${p.dpi[0] === p.dpi[1] ? p.dpi[0] : p.dpi.join('×')} DPI`);
   if (p.dpi_stage) parts.push(p.dpi_stages ? `stage ${p.dpi_stage} of ${p.dpi_stages.length}` : `stage ${p.dpi_stage}`);
   if (p.poll_rate) parts.push(`${p.poll_rate} Hz`);
+  if (p.idle_time != null)
+    parts.push(`sleeps after ${p.idle_time % 60 === 0 ? `${p.idle_time / 60} min` : `${p.idle_time} s`}`);
+  if (p.low_battery_threshold != null) parts.push(`low battery at ${p.low_battery_threshold}%`);
   return parts.join(' · ') || null;
+}
+
+/** Whether the saved lights go off while the screen is locked. */
+export function lockSummary(entry: ProfileDevice): string | null {
+  if (entry.screensaver_off == null) return null;
+  return entry.screensaver_off ? 'lights off when locked' : 'lights stay on when locked';
 }
 
 /** "3 bindings, applied" / "No bindings" */

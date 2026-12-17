@@ -20,7 +20,7 @@ A high-fidelity, open-source Linux desktop suite for professional configuration 
 - ⏺️ **Macros**: Record key presses and pauses, edit them, and bind a macro to a key on a remapped device.
 - 🌡️ **System Monitor**: The dashboard shows live CPU and GPU temperature and load, memory, fans, drive temperatures and the power profile, read from the kernel's sensors.
 - 🔊 **Audio**: Volume and mute for every output, microphone and app, the default devices, and which output each app plays through, via PipeWire or PulseAudio (`pactl`).
-- 📁 **Profiles**: Save your devices' lighting, brightness, DPI and DPI stages, polling rate and button bindings, and switch between setups in one click from the Profiles page or the dashboard. Stored in `~/.config/razerctrl/profiles/`.
+- 📁 **Profiles**: Save your devices' lighting (the K587 PRO's too), brightness, DPI and DPI stages, polling rate, a wireless mouse's sleep timer and low-battery warning, and button bindings, and switch between setups in one click from the Profiles page or the dashboard. Stored in `~/.config/razerctrl/profiles/`.
 
 ---
 

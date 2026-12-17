@@ -115,6 +115,8 @@ profile_manager = ProfileManager(
     remap_manager,
     lambda: _all_devices(),
     REMAP_ENABLED,
+    lighting_for=lambda serial: _lighting_for(serial),
+    device_state=lambda serial: _device_state(serial),
 )
 # Bindings that change a device (DPI, lighting, profiles) are done by these.
 remap_manager.actions = DeviceActions(

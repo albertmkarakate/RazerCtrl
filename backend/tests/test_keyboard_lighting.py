@@ -294,6 +294,18 @@ def test_the_lighting_routes_reach_the_keyboard(client, k587, monkeypatch):
     assert refused.status_code == 400
 
 
+def test_profiles_reach_the_keyboard(k587, monkeypatch):
+    """Profiles read and set the K587's lighting through the app's own driver, as the lighting
+    routes do (test_profiles.py saves and applies it)."""
+    from backend.src import main
+
+    lighting, keyboard = k587
+    monkeypatch.setattr(main, "keyboard_lighting", lighting)
+    assert main.profile_manager.lighting_for(K587) is lighting
+    assert main.profile_manager.lighting_for("viper-mock-001") is main.razer_service
+    assert main.profile_manager.device_state("viper-mock-001")["idle_time"] == 300
+
+
 def test_the_mock_k587(client):
     caps = {d["id"]: d["capabilities"] for d in client.get("/api/devices").json()}
     assert caps["redragon-mock-001"]["matrix"] == [6, 21]
