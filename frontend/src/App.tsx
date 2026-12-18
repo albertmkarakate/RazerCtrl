@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
+import React, { lazy, Suspense, useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   api,
@@ -55,15 +55,20 @@ import { DeviceArt } from './components/DeviceArt';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BindingPicker } from './components/BindingPicker';
 import { DETECT_SECONDS, DetectControl } from './components/DetectControl';
-import { MacrosPage } from './components/MacrosPage';
-import { StudioPage } from './components/StudioPage';
-import { ActiveProfileCard, ProfilesPage } from './components/ProfilesPage';
-import { AudioPage } from './components/AudioPage';
+import { ActiveProfileCard } from './components/ActiveProfileCard';
 import { SystemStatsCard } from './components/SystemStatsCard';
 import { COLOR_EFFECTS, EFFECT_LABELS, ZONE_LABELS, hasPerKey, zoneEffects } from './data/lighting';
 import { useMacros } from './data/macros';
 import { Glyph } from './components/Glyph';
 import type { Hotspot } from './components/types';
+
+// Pages with code of their own load when first opened, so the app starts with less to download.
+// A page that fails to load (say, after an update replaced its file) shows the page's error
+// screen, where Reload app fetches the new version.
+const StudioPage = lazy(() => import('./components/StudioPage').then((m) => ({ default: m.StudioPage })));
+const AudioPage = lazy(() => import('./components/AudioPage').then((m) => ({ default: m.AudioPage })));
+const MacrosPage = lazy(() => import('./components/MacrosPage').then((m) => ({ default: m.MacrosPage })));
+const ProfilesPage = lazy(() => import('./components/ProfilesPage').then((m) => ({ default: m.ProfilesPage })));
 
 // --- Types ---
 type ViewType =
@@ -132,6 +137,13 @@ const AcidSlider = ({ value, onChange, label, min = 0, max = 100, step = 1, disp
     </div>
   );
 };
+
+/** Shown while a page's code loads, which is quick: it comes from this computer. */
+const PageLoading = () => (
+  <p role="status" className="p-8 text-[10px] font-bold uppercase tracking-widest text-white/30">
+    Loading…
+  </p>
+);
 
 const connectedLabel = (count: number) => `${count} connected`;
 const problemsLabel = (count: number) => `${count} setup ${count === 1 ? 'problem' : 'problems'}`;
@@ -1776,6 +1788,7 @@ export default function App() {
                 <ErrorBoundary
                   what={activeView === 'Dashboard' ? 'The dashboard' : `The ${activeView === 'Macro' ? 'Macros' : activeView} page`}
                 >
+                <Suspense fallback={<PageLoading />}>
                 {activeView === 'Dashboard' ? (
                   <DashboardView
                     devices={devices}
@@ -1804,6 +1817,7 @@ export default function App() {
                     onShowing={showDevice}
                   />
                 )}
+                </Suspense>
                 </ErrorBoundary>
               </motion.div>
             </AnimatePresence>

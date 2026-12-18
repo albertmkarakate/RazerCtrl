@@ -4,6 +4,7 @@ HID link in place of the keyboard, and its API routes. Nothing reaches a real ke
 import pytest
 
 from backend.src import keyboard_lighting as kl
+from backend.tests.client import api_client
 
 K587 = "input:redragon-k587-pro"
 GREEN = (0x00, 0xFF, 0x41)
@@ -264,12 +265,7 @@ def test_off_in_mock_mode(tmp_path):
 
 @pytest.fixture
 def client():
-    pytest.importorskip("httpx")
-    from fastapi.testclient import TestClient
-
-    from backend.src import main
-
-    return TestClient(main.app, base_url="http://localhost:8000")
+    return api_client()
 
 
 def test_the_lighting_routes_reach_the_keyboard(client, k587, monkeypatch):

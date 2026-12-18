@@ -7,16 +7,12 @@ the mock devices. Neither reaches a real device.
 import pytest
 
 from backend.src.power import check_idle_time, check_low_battery
+from backend.tests.client import api_client
 
 
 @pytest.fixture(scope="module")
 def client():
-    pytest.importorskip("httpx")
-    from fastapi.testclient import TestClient
-
-    from backend.src import main
-
-    return TestClient(main.app, base_url="http://localhost:8000")
+    return api_client()
 
 
 # ---- checking ------------------------------------------------------------------------------

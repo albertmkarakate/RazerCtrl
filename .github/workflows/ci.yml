@@ -5,8 +5,8 @@ jobs:
   backend-lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
       - run: pip install flake8 black
@@ -17,8 +17,8 @@ jobs:
   backend-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       # The remapper tests make fake devices with uinput and read them back. Open uinput and
@@ -32,6 +32,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --subsystem-match=input --subsystem-match=misc || true
           ls -l /dev/uinput || true
+      # The launcher's tests check the app menu entry it writes with desktop-file-validate.
+      - name: Install desktop-file-validate
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq desktop-file-utils
       - run: pip install -r backend/requirements-dev.txt evdev
       - run: python -m pytest -rs
 
@@ -41,8 +44,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
