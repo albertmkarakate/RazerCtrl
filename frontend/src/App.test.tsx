@@ -160,6 +160,40 @@ describe('the app, against the mock backend', () => {
     expect(changes()).toEqual([]);
   });
 
+  it('names the sidebar’s controls for screen readers', async () => {
+    render(<App />);
+    await screen.findByText('Razer Tartarus V2');
+    const pages = screen.getByRole('navigation', { name: 'Pages' });
+    expect(within(pages).getByRole('button', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+    // The counts are read as words, not run into the name ("Mouse1").
+    expect(await within(pages).findByRole('button', { name: 'Mouse, 1 connected' })).not.toHaveAttribute('aria-current');
+    expect(within(pages).getByRole('button', { name: 'Keyboard, 2 connected' })).toBeInTheDocument();
+    expect(within(pages).getByRole('button', { name: 'Controller' })).toBeInTheDocument();
+    expect(await within(pages).findByRole('button', { name: 'System, 1 setup problem' })).toBeInTheDocument();
+    await userEvent.click(within(pages).getByRole('button', { name: 'Mouse, 1 connected' }));
+    // The open page shows no count.
+    expect(within(pages).getByRole('button', { name: 'Mouse' })).toHaveAttribute('aria-current', 'page');
+
+    const toggle = screen.getByRole('button', { name: 'Collapse the sidebar' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute('aria-controls', pages.id);
+    await userEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Expand the sidebar' })).toHaveAttribute('aria-expanded', 'false');
+    noProblem();
+  });
+
+  it('labels the search boxes', async () => {
+    render(<App />);
+    await screen.findByText('Razer Tartarus V2');
+    await open(/^Macros/);
+    expect(await screen.findByRole('searchbox', { name: 'Search macros' })).toBeInTheDocument();
+    await open(/^Keypad/);
+    await userEvent.click(await screen.findByRole('button', { name: 'Customize' }));
+    await userEvent.click(await screen.findByTitle('Key 01 → W'));
+    expect(await screen.findByRole('searchbox', { name: 'Search keys and actions' })).toBeInTheDocument();
+    noProblem();
+  });
+
   it('applies a mock device’s bindings, saying it’s a mock', async () => {
     ({ calls } = mockApi({
       ...backend(),

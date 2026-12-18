@@ -72,7 +72,7 @@ describe('BindingPicker', () => {
 
   it('finds actions by searching', async () => {
     const { onChange, user } = setup();
-    await user.type(screen.getByPlaceholderText('Search keys and actions'), 'screensh');
+    await user.type(screen.getByRole('searchbox', { name: 'Search keys and actions' }), 'screensh');
     await user.click(screen.getByRole('button', { name: /Screenshot/ }));
     expect(onChange).toHaveBeenCalledWith('Screenshot');
   });
@@ -126,7 +126,7 @@ describe('BindingPicker', () => {
 
   it('says when nothing matches', async () => {
     const { user } = setup();
-    await user.type(screen.getByPlaceholderText('Search keys and actions'), 'zzzz');
+    await user.type(screen.getByRole('searchbox', { name: 'Search keys and actions' }), 'zzzz');
     expect(screen.getByText('Nothing matches “zzzz”.')).toBeInTheDocument();
   });
 
@@ -145,7 +145,7 @@ describe('BindingPicker', () => {
 
   it('offers a controller stick its modes instead of keys', async () => {
     const { onChange, user } = setup({ buttonId: 'stick-left', code: 'STICK_LEFT' });
-    expect(screen.queryByPlaceholderText('Search keys and actions')).not.toBeInTheDocument();
+    expect(screen.queryByRole('searchbox', { name: 'Search keys and actions' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Mouse Pointer/ }));
     expect(onChange).toHaveBeenCalledWith('Stick: Mouse Pointer');
   });

@@ -378,9 +378,11 @@ export function BindingPicker({ buttonId, binding, onChange, code, note, detect 
       <div className="relative">
         <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-white/30" />
         <input
+          type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search keys and actions"
+          aria-label="Search keys and actions"
           className="w-full bg-surface border border-border rounded-lg py-2 pl-9 pr-3 text-[11px] text-white placeholder:text-white/30 focus:outline-none focus:border-acid/40"
         />
       </div>

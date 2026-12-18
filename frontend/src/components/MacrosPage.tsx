@@ -199,10 +199,11 @@ export function MacrosPage() {
         <div className="w-72 shrink-0 flex flex-col gap-4">
           <div className="relative">
             <input
-              type="text"
+              type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search macros..."
+              aria-label="Search macros"
               className="w-full bg-surface border border-border rounded-lg px-10 py-3 text-xs font-medium outline-none focus:border-acid/50 transition-colors"
             />
             <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20" />

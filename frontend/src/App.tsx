@@ -133,15 +133,44 @@ const AcidSlider = ({ value, onChange, label, min = 0, max = 100, step = 1, disp
   );
 };
 
-const SidebarItem = ({ icon: Icon, label, active, onClick, badge, alert }: any) => (
-  <button 
+const connectedLabel = (count: number) => `${count} connected`;
+const problemsLabel = (count: number) => `${count} setup ${count === 1 ? 'problem' : 'problems'}`;
+
+const SidebarItem = ({
+  icon: Icon,
+  label,
+  active,
+  onClick,
+  badge = 0,
+  badgeLabel,
+  alert = false,
+}: {
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  label: string;
+  active: boolean;
+  onClick: () => void;
+  badge?: number;
+  /** What the badge counts, for screen readers: the item reads "Mouse, 1 connected", not "Mouse1". */
+  badgeLabel?: (count: number) => string;
+  alert?: boolean;
+}) => (
+  <button
     onClick={onClick}
+    aria-current={active ? 'page' : undefined}
     className={`w-full flex items-center gap-4 px-4 py-3 rounded-lg transition-all duration-300 group ${active ? 'bg-acid/10 text-acid' : 'text-white/40 hover:text-white/80 hover:bg-white/5'}`}
   >
     <Icon size={20} className={active ? 'drop-shadow-[0_0_5px_rgba(0,255,65,0.5)]' : ''} />
     <span className="font-display font-medium text-sm tracking-wide">{label}</span>
     {badge > 0 && !active && (
-      <span className={`ml-auto text-[9px] font-mono font-bold rounded px-1.5 py-0.5 ${alert ? 'text-amber-300 bg-amber-400/10' : 'text-acid/70 bg-acid/10'}`}>{badge}</span>
+      <>
+        <span
+          aria-hidden="true"
+          className={`ml-auto text-[9px] font-mono font-bold rounded px-1.5 py-0.5 ${alert ? 'text-amber-300 bg-amber-400/10' : 'text-acid/70 bg-acid/10'}`}
+        >
+          {badge}
+        </span>
+        <span className="sr-only">, {badgeLabel ? badgeLabel(badge) : badge}</span>
+      </>
     )}
     {active && <motion.div layoutId="sidebar-active" className="ml-auto w-1 h-4 bg-acid rounded-full shadow-neon" />}
   </button>
@@ -1667,27 +1696,31 @@ export default function App() {
             )}
             <button
               onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+              aria-label={isSidebarCollapsed ? 'Expand the sidebar' : 'Collapse the sidebar'}
+              aria-expanded={!isSidebarCollapsed}
+              aria-controls="sidebar-pages"
+              title={isSidebarCollapsed ? 'Expand the sidebar' : 'Collapse the sidebar'}
               className="p-2 rounded-lg hover:bg-white/5 text-white/40 hover:text-white transition-colors"
             >
               {isSidebarCollapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
             </button>
           </div>
 
-          <div className="flex-1 px-4 py-2 space-y-1 overflow-y-auto custom-scrollbar">
+          <nav id="sidebar-pages" aria-label="Pages" className="flex-1 px-4 py-2 space-y-1 overflow-y-auto custom-scrollbar">
             <SidebarItem icon={LayoutDashboard} label="Dashboard" active={activeView === 'Dashboard'} onClick={() => setActiveView('Dashboard')} />
             <div className="pt-4 pb-2 px-4 text-[10px] font-bold text-white/20 uppercase tracking-[0.2em]">Hardware</div>
-            <SidebarItem icon={MousePointer2} label="Mouse" badge={countOf('mouse')} active={activeView === 'Mouse'} onClick={() => setActiveView('Mouse')} />
-            <SidebarItem icon={Keyboard} label="Keyboard" badge={countOf('keyboard')} active={activeView === 'Keyboard'} onClick={() => setActiveView('Keyboard')} />
-            <SidebarItem icon={Gamepad2} label="Keypad" badge={countOf('keypad')} active={activeView === 'Keypad'} onClick={() => setActiveView('Keypad')} />
-            <SidebarItem icon={Gamepad} label="Controller" badge={countOf('controller')} active={activeView === 'Controller'} onClick={() => setActiveView('Controller')} />
+            <SidebarItem icon={MousePointer2} label="Mouse" badge={countOf('mouse')} badgeLabel={connectedLabel} active={activeView === 'Mouse'} onClick={() => setActiveView('Mouse')} />
+            <SidebarItem icon={Keyboard} label="Keyboard" badge={countOf('keyboard')} badgeLabel={connectedLabel} active={activeView === 'Keyboard'} onClick={() => setActiveView('Keyboard')} />
+            <SidebarItem icon={Gamepad2} label="Keypad" badge={countOf('keypad')} badgeLabel={connectedLabel} active={activeView === 'Keypad'} onClick={() => setActiveView('Keypad')} />
+            <SidebarItem icon={Gamepad} label="Controller" badge={countOf('controller')} badgeLabel={connectedLabel} active={activeView === 'Controller'} onClick={() => setActiveView('Controller')} />
             <SidebarItem icon={Headphones} label="Audio" active={activeView === 'Audio'} onClick={() => setActiveView('Audio')} />
-            <SidebarItem icon={Monitor} label="System" badge={setupProblems} alert active={activeView === 'System'} onClick={() => setActiveView('System')} />
+            <SidebarItem icon={Monitor} label="System" badge={setupProblems} badgeLabel={problemsLabel} alert active={activeView === 'System'} onClick={() => setActiveView('System')} />
 
             <div className="pt-4 pb-2 px-4 text-[10px] font-bold text-white/20 uppercase tracking-[0.2em]">Software</div>
             <SidebarItem icon={Layers} label="Profiles" active={activeView === 'Profiles'} onClick={() => setActiveView('Profiles')} />
             <SidebarItem icon={Palette} label="Studio" active={activeView === 'Studio'} onClick={() => setActiveView('Studio')} />
             <SidebarItem icon={Cpu} label="Macros" active={activeView === 'Macro'} onClick={() => setActiveView('Macro')} />
-          </div>
+          </nav>
 
           <div className="p-4 border-t border-border">
             <div
