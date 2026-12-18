@@ -71,8 +71,42 @@ function stripLayout(): Layout {
   return { width: 12 * PITCH + 10, height: 22, cells };
 }
 
+/** A desktop's case from the front: the alien head, the ring around the ports, and the
+ *  lettering down the side beside it. */
+function pcLayout(): Layout {
+  const body = new Path2D();
+  body.roundRect(6, 4, 44, 104, 22);
+  const cells: Cell[] = [{ x: 25, y: 22, w: 6, h: 7, r: 3, zone: 'head' }];
+  // The ring: a tall loop of lights, 7 wide and 72 high, round at both ends.
+  const [cx, top, bottom, radius] = [28, 18, 90, 7];
+  const lengths = [Math.PI * radius, bottom - top, Math.PI * radius, bottom - top];
+  const perimeter = lengths.reduce((a, b) => a + b, 0);
+  const count = 34;
+  for (let i = 0; i < count; i++) {
+    let d = (i / count) * perimeter;
+    let x: number;
+    let y: number;
+    if (d < lengths[0]) {
+      const a = Math.PI + d / radius; // the top end, left to right
+      [x, y] = [cx + radius * Math.cos(a), top + radius * Math.sin(a)];
+    } else if ((d -= lengths[0]) < lengths[1]) {
+      [x, y] = [cx + radius, top + d]; // down the right
+    } else if ((d -= lengths[1]) < lengths[2]) {
+      const a = d / radius; // the bottom end, right to left
+      [x, y] = [cx + radius * Math.cos(a), bottom + radius * Math.sin(a)];
+    } else {
+      d -= lengths[2];
+      [x, y] = [cx - radius, bottom - d]; // up the left
+    }
+    cells.push({ x: x - 1.2, y: y - 1.2, w: 2.4, h: 2.4, r: 1.2, zone: 'ring' });
+  }
+  for (let i = 0; i < 9; i++) cells.push({ x: 58, y: 30 + i * 6, w: 3, h: 4, r: 1, zone: 'lettering' });
+  return { width: 66, height: 112, cells, body };
+}
+
 const layoutFor = (type: string): Layout => {
   const t = type.toLowerCase();
+  if (t === 'pc') return pcLayout();
   if (t === 'keyboard') return keyboardLayout();
   if (t === 'keypad') return keypadLayout();
   if (t === 'mouse') return mouseLayout();

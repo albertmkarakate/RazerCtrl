@@ -44,6 +44,15 @@ HIDRAW_RULE_COMMAND = (
     " && sudo udevadm control --reload"
     " && sudo udevadm trigger --action=change --subsystem-match=hidraw"
 )
+# An Alienware desktop's case lighting controller (alienware_lighting.py), also raw HID.
+ALIENWARE_LIGHTING = ("187C", "0550", "Alienware")
+ALIENWARE_RULE_COMMAND = (
+    'echo \'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="187c", ATTRS{idProduct}=="0550",'
+    ' GROUP="input", MODE="0660"\''
+    " | sudo tee /etc/udev/rules.d/99-razerctrl-alienware.rules"
+    " && sudo udevadm control --reload"
+    " && sudo udevadm trigger --action=change --subsystem-match=hidraw"
+)
 # Steam Input's virtual "Microsoft X-Box 360 pad".
 STEAM_PAD = "Vendor=28de Product=11ff"
 # The systemd user service `npm run service` installs (scripts/service.sh), and the RazerCtrl
@@ -534,47 +543,76 @@ def _hidraw_nodes(vendor, product):
     return sorted(nodes)
 
 
+def _hidraw_check(id_, label, nodes, what, root_only, rule_command):
+    """Whether RazerCtrl can open a device's raw HID nodes: `what` names its lighting ("your
+    Redragon K587 PRO's lighting"), `root_only` says what a root-only node means."""
+    if all(os.access(node, os.R_OK | os.W_OK) for node in nodes):
+        return _check(id_, label, "ok", f"RazerCtrl can reach {what}.")
+    try:
+        input_gid = grp.getgrnam("input").gr_gid
+    except KeyError:
+        input_gid = None
+    if any(n.stat().st_gid != input_gid or n.stat().st_mode & 0o060 != 0o060 for n in nodes):
+        return _check(
+            id_,
+            label,
+            "warn",
+            root_only,
+            "Let the input group use it. You also need to be in that group.",
+            rule_command,
+        )
+    if _group_state("input") == "pending":
+        return _check(
+            id_,
+            label,
+            "warn",
+            "You were added to the input group after this session started.",
+            RELOGIN,
+        )
+    return _check(
+        id_,
+        label,
+        "warn",
+        f"You aren't in the input group, so RazerCtrl can't set {what}.",
+        "Add yourself to it, then log out and back in.",
+        "sudo gpasswd -a $USER input",
+    )
+
+
 def keyboard_lighting_check():
     """Whether RazerCtrl can reach the lighting of a plugged-in keyboard it drives over raw HID.
     Shown only while one is plugged in by cable."""
-    label = "Keyboard lighting (/dev/hidraw)"
     for vendor, product, name in HIDRAW_KEYBOARDS:
         nodes = _hidraw_nodes(vendor, product)
-        if not nodes:
-            continue
-        if all(os.access(node, os.R_OK | os.W_OK) for node in nodes):
-            return _check("hidraw", label, "ok", f"RazerCtrl can reach your {name}'s lighting.")
-        try:
-            input_gid = grp.getgrnam("input").gr_gid
-        except KeyError:
-            input_gid = None
-        if any(n.stat().st_gid != input_gid or n.stat().st_mode & 0o060 != 0o060 for n in nodes):
-            return _check(
+        if nodes:
+            return _hidraw_check(
                 "hidraw",
-                label,
-                "warn",
+                "Keyboard lighting (/dev/hidraw)",
+                nodes,
+                f"your {name}'s lighting",
                 f"Your {name}'s lighting connection is root-only, so RazerCtrl can't set its"
                 " lighting. The keyboard itself works.",
-                "Let the input group use it. You also need to be in that group.",
                 HIDRAW_RULE_COMMAND,
             )
-        if _group_state("input") == "pending":
-            return _check(
-                "hidraw",
-                label,
-                "warn",
-                "You were added to the input group after this session started.",
-                RELOGIN,
-            )
-        return _check(
-            "hidraw",
-            label,
-            "warn",
-            f"You aren't in the input group, so RazerCtrl can't set your {name}'s lighting.",
-            "Add yourself to it, then log out and back in.",
-            "sudo gpasswd -a $USER input",
-        )
     return None
+
+
+def case_lighting_check():
+    """Whether RazerCtrl can reach an Alienware desktop's case lighting controller. Shown only on
+    a computer that has one."""
+    vendor, product, name = ALIENWARE_LIGHTING
+    nodes = _hidraw_nodes(vendor, product)
+    if not nodes:
+        return None
+    return _hidraw_check(
+        "case-lighting",
+        "Case lighting (/dev/hidraw)",
+        nodes,
+        f"your {name}'s case lighting",
+        f"Your {name}'s lighting controller is root-only, so RazerCtrl can't set the case"
+        " lights.",
+        ALIENWARE_RULE_COMMAND,
+    )
 
 
 def steam_check():
@@ -683,6 +721,7 @@ def run_checks(mode, forced_mock, daemon_running, daemon_version):
         ("input", "Reading keyboards and controllers", input_check),
         ("uinput", "Sending remapped input (/dev/uinput)", uinput_check),
         ("hidraw", "Keyboard lighting (/dev/hidraw)", keyboard_lighting_check),
+        ("case-lighting", "Case lighting (/dev/hidraw)", case_lighting_check),
         ("steam", "Steam Input", steam_check),
         ("service", "RazerCtrl service", service_check),
     )

@@ -127,6 +127,41 @@ class OpenRazerService:
                     "matrix": [6, 21],
                 },
             },
+            {
+                # Not a Razer device either: an Alienware desktop's case lighting, which the real
+                # app drives itself (alienware_lighting.py). "matrix" is every zone ("All").
+                "id": "alienware-mock-001",
+                "name": "Alienware Aurora R10",
+                "type": "pc",
+                "vid_pid": "187c:0550",
+                "firmware": "1.1.7",
+                "connection": "Internal USB",
+                "catalog_id": "alienware-aurora-r10",
+                "remap_id": None,
+                "capabilities": {
+                    "has_lighting": True,
+                    "has_dpi": False,
+                    "has_dpi_stages": False,
+                    "has_poll_rate": False,
+                    "has_matrix": False,
+                    "has_brightness": True,
+                    "has_battery": False,
+                    "has_idle_time": False,
+                    "has_low_battery_threshold": False,
+                    "has_screensaver_off": True,
+                    "max_dpi": None,
+                    "poll_rates": [],
+                    "effects": ["static", "breath", "spectrum", "none", "onboard"],
+                    "zones": ["matrix", "head", "ring", "lettering"],
+                    "zone_effects": {
+                        "matrix": ["static", "breath", "spectrum", "none", "onboard"],
+                        "head": ["static", "breath", "spectrum", "none"],
+                        "ring": ["static", "breath", "spectrum", "none"],
+                        "lettering": ["static", "breath", "spectrum", "none"],
+                    },
+                    "matrix": None,
+                },
+            },
         ]
         self._state = {
             "viper-mock-001": {
@@ -161,6 +196,12 @@ class OpenRazerService:
                 "brightness": 100,
                 "lights_off_with_screensaver": True,
             },
+            "alienware-mock-001": {
+                "battery": None,
+                "charging": None,
+                "brightness": 100,
+                "lights_off_with_screensaver": False,
+            },
         }
         self._lighting = {
             "viper-mock-001": {
@@ -189,6 +230,14 @@ class OpenRazerService:
             },
         }
         self._lighting["redragon-mock-001"] = {
+            "matrix": {
+                "effect": "onboard",
+                "colour_hex": "#00ff41",
+                "speed": 2,
+                "direction": "right",
+            }
+        }
+        self._lighting["alienware-mock-001"] = {
             "matrix": {
                 "effect": "onboard",
                 "colour_hex": "#00ff41",

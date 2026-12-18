@@ -15,12 +15,13 @@ A high-fidelity, open-source Linux desktop suite for professional configuration 
 - 🖱️ **Device Ecosystem**: Automatic detection and management of Razer mice, keyboards, and headsets via OpenRazer.
 - 🌈 **Chroma Studio**: Pick an effect, colour, speed and direction for one device, one zone or all of them, with a live preview, brightness, presets and Live Sync. Studio and each device's Lighting tab open on what the device shows now. **Per-key** gives each LED its own colour (the Tartarus V2's keys, the Basilisk V3 Pro's wheel, logo and underglow, or any device with an LED matrix): paint them on a grid or on the device's photo. RazerCtrl remembers them in `~/.config/razerctrl/frames.json` and draws them again when the device is plugged back in or the OpenRazer daemon restarts.
 - 🟥 **Redragon K587 PRO lighting** (on its USB cable): RazerCtrl drives its lights itself: Static, Breathing, Spectrum, Wave, Off and Per-key colours, with brightness, from the Lighting tab or Chroma Studio. **Built-in** hands them back to the keyboard's own effect (the one its Fn keys pick), which it also returns to whenever RazerCtrl isn't running. Its lights can go off while the screen saver or lock screen is on. M1, G2 and G3 keep the colours the keyboard gives them (macros and colours set in Redragon's Windows software stay on the keyboard). Stored in `~/.config/razerctrl/keyboard_lighting.json`.
+- 🖥️ **Alienware case lighting** (Aurora R10): the **PC** page sets the alien head, the front ring and the lettering on the side, together or each on its own: Static, Breathing, Spectrum and Off, with brightness, from there or Chroma Studio. **Built-in** plays the look stored in the PC (the one set in Alienware Command Center), which is also what it shows at power-on, since RazerCtrl never writes to the PC's lighting memory: it sends its look again when the app starts and after the PC wakes from sleep. The lights can go off while the screen saver or lock screen is on. Stored in `~/.config/razerctrl/alienware_lighting.json`. Other Alienware models are listed but left alone until their lights are mapped.
 - ⚡ **Performance Tuning**: Granular DPI adjustment, with up to five DPI stages you can add, remove and set, and high-frequency polling rate control. A wireless mouse's sleep timer (1 to 15 minutes) and the battery level at which it blinks to warn it's low (5% to 25%).
 - ⌨️ **Key Remapping**: Bind any key, button or wheel to keys, combos, typed text, media and mouse actions, or to DPI, lighting and profile actions; applied by the built-in evdev/uinput remapper, also for non-Razer devices such as the Redragon K587 PRO.
 - ⏺️ **Macros**: Record key presses and pauses, edit them, and bind a macro to a key on a remapped device.
 - 🌡️ **System Monitor**: The dashboard shows live CPU and GPU temperature and load, memory, fans, drive temperatures and the power profile, read from the kernel's sensors.
 - 🔊 **Audio**: Volume and mute for every output, microphone and app, the default devices, and which output each app plays through, via PipeWire or PulseAudio (`pactl`).
-- 📁 **Profiles**: Save your devices' lighting (the K587 PRO's too), brightness, DPI and DPI stages, polling rate, a wireless mouse's sleep timer and low-battery warning, and button bindings, and switch between setups in one click from the Profiles page or the dashboard. Stored in `~/.config/razerctrl/profiles/`.
+- 📁 **Profiles**: Save your devices' lighting (the K587 PRO's and an Alienware's case lights too), brightness, DPI and DPI stages, polling rate, a wireless mouse's sleep timer and low-battery warning, and button bindings, and switch between setups in one click from the Profiles page or the dashboard. Stored in `~/.config/razerctrl/profiles/`.
 
 ---
 
@@ -104,6 +105,8 @@ echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput
 echo uinput | sudo tee /etc/modules-load.d/razerctrl-uinput.conf
 # Redragon K587 PRO lighting (on its cable): lets the input group reach its raw HID nodes
 echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="258a", ATTRS{idProduct}=="010c", GROUP="input", MODE="0660"' | sudo tee /etc/udev/rules.d/99-razerctrl-keyboards.rules
+# Alienware case lighting: the same for its lighting controller (the installer adds it on an Alienware)
+echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="187c", ATTRS{idProduct}=="0550", GROUP="input", MODE="0660"' | sudo tee /etc/udev/rules.d/99-razerctrl-alienware.rules
 systemctl --user enable openrazer-daemon
 ```
 Then log out and back in.
@@ -196,7 +199,7 @@ everything you didn't bind works as usual.
 
 ## ❓ Troubleshooting
 
-- **Start with the System page**: it checks the OpenRazer daemon, the Razer drivers, your groups, `/dev/uinput`, a plugged-in Redragon keyboard's lighting access and Steam Input, and gives a command to fix each problem.
+- **Start with the System page**: it checks the OpenRazer daemon, the Razer drivers, your groups, `/dev/uinput`, a plugged-in Redragon keyboard's and an Alienware's lighting access and Steam Input, and gives a command to fix each problem.
 - **Razer devices vanished after a kernel update**: the drivers weren't rebuilt for the new kernel. Install that kernel's headers and run `sudo dkms autoinstall`, then reboot.
 - **The System page says a kernel update removed the running kernel's drivers**: updating the kernel package deletes the running kernel's modules from disk. The Razer drivers already loaded keep working until you restart, but one that isn't loaded yet can't load, so a Razer device plugged in since may not work. Restart to start the new kernel; the check says whether the drivers are built for it.
 - **Device not detected**: Ensure `openrazer-daemon` is running (`systemctl --user enable --now openrazer-daemon`) and you are in OpenRazer's group (`openrazer`, or `plugdev` on older releases).

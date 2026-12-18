@@ -169,7 +169,9 @@ def _saved_remaps():
 def test_mock_devices_are_remapped_in_memory(client, no_input):
     saved = _saved_remaps()
     devices = {d["id"]: d for d in client.get("/api/devices").json()}
-    assert all(d["capabilities"]["has_remap"] for d in devices.values())
+    # Every one but the PC, which has only lights.
+    remappable = {id_ for id_, d in devices.items() if d["capabilities"]["has_remap"]}
+    assert remappable == set(devices) - {"alienware-mock-001"}
     assert devices["viper-mock-001"]["remap_id"] == "razer:viper-ultimate"
     # The real K587 PRO's key, so the UI treats both alike.
     assert devices["redragon-mock-001"]["remap_id"] == "redragon-k587-pro"

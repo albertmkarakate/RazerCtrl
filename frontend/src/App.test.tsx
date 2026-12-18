@@ -231,6 +231,22 @@ describe('the app, against the mock backend', () => {
       expect(calls).toContainEqual(expect.objectContaining({ method: 'GET', path }));
     expect(changes()).toEqual([]);
   });
+
+  it('shows an Alienware PC’s case lights on a page of their own', async () => {
+    render(<App />);
+    expect(await screen.findByText('Alienware Aurora R10')).toBeInTheDocument(); // on the dashboard
+    await open(/^PC/);
+    // Lights are all it has: no performance settings or controls to remap.
+    expect(await screen.findByRole('button', { name: 'Lighting' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Performance' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Customize' })).not.toBeInTheDocument();
+    for (const zone of ['All', 'Alien Head', 'Front Ring', 'Lettering'])
+      expect(await screen.findByRole('button', { name: zone })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Built-in', pressed: true })).toBeInTheDocument();
+    expect(calls.some((c) => c.path.startsWith('/remap/') && c.path.includes('alienware'))).toBe(false);
+    noProblem();
+    expect(changes()).toEqual([]);
+  });
 });
 
 describe('the device Lighting tab', () => {
@@ -335,6 +351,20 @@ describe('the device Lighting tab', () => {
     expect(lightingPosts()).toEqual([
       { serial: 'viper-mock-001', zone: 'logo', effect: 'static', colour_hex: '#00e5ff', speed: 2, direction: 'right' },
     ]);
+  });
+
+  it('sets one of a PC’s zones, and Built-in only for all of them', async () => {
+    serve();
+    render(<App />);
+    await screen.findByText('Alienware Aurora R10');
+    await open(/^PC/);
+    await userEvent.click(await screen.findByRole('button', { name: 'Front Ring' }));
+    expect(screen.queryByRole('button', { name: 'Built-in' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Static' }));
+    await waitFor(() => expect(lightingPosts()).toHaveLength(1));
+    expect(lightingPosts()[0]).toMatchObject({ serial: 'alienware-mock-001', zone: 'ring', effect: 'static' });
+    await userEvent.click(screen.getByRole('button', { name: 'All' }));
+    expect(screen.getByRole('button', { name: 'Built-in' })).toBeInTheDocument();
   });
 
   it('keeps a change made while the look was being read', async () => {

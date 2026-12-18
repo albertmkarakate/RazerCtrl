@@ -2418,6 +2418,18 @@
           "y": 45
         }
       ]
+    },
+    {
+      "id": "alienware-aurora-r10",
+      "name": "Alienware Aurora R10",
+      "category": "PC",
+      "asset": "pcs/alienware-aurora-r10.svg",
+      "lightingZones": [
+        "head",
+        "ring",
+        "lettering"
+      ],
+      "hotspots": []
     }
   ],
   "generic": {

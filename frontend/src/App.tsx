@@ -13,6 +13,7 @@ import {
 import {
   LayoutDashboard,
   MousePointer2,
+  PcCase,
   Keyboard,
   Headphones,
   Monitor,
@@ -77,6 +78,7 @@ type ViewType =
   | 'Keyboard'
   | 'Keypad'
   | 'Controller'
+  | 'PC'
   | 'Headset'
   | 'Audio'
   | 'System'
@@ -85,8 +87,10 @@ type ViewType =
   | 'Macro'
   | (string & {}); // other OpenRazer device types get a generic device page
 
-/** OpenRazer device type ("mouse", "keypad", ...) -> view name ("Mouse", "Keypad", ...). */
-const viewForDeviceType = (type: string): ViewType => type.charAt(0).toUpperCase() + type.slice(1);
+/** OpenRazer device type ("mouse", "keypad", ...) -> view name ("Mouse", "Keypad", ...). An
+ *  Alienware desktop's case lighting is type "pc", on the PC page. */
+const viewForDeviceType = (type: string): ViewType =>
+  type === 'pc' ? 'PC' : type.charAt(0).toUpperCase() + type.slice(1);
 
 // --- Components ---
 
@@ -893,15 +897,20 @@ const DeviceView = ({
   // lighting either (e.g. controllers) open on Customize.
   const hasLighting = !!caps?.has_lighting;
   const isController = type.toLowerCase() === 'controller';
+  // A PC has only its case lights: no performance settings or controls to remap.
+  const isPc = type.toLowerCase() === 'pc';
+  const tabs = isPc ? ['Lighting'] : ['Performance', 'Lighting', 'Customize'];
   useEffect(() => {
-    if (live && !hasPerformance) {
+    if (isPc) {
+      setActiveSubTab('Lighting');
+    } else if (live && !hasPerformance) {
       const first = hasLighting ? 'Lighting' : 'Customize';
       setActiveSubTab((tab) => (tab === 'Performance' || (tab === 'Lighting' && !hasLighting) ? first : tab));
     } else if (!live && isController) {
       setActiveSubTab('Customize');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [liveId, hasPerformance, hasLighting, isController]);
+  }, [liveId, hasPerformance, hasLighting, isController, isPc]);
 
   useEffect(() => {
     if (!notice) return;
@@ -1049,12 +1058,16 @@ const DeviceView = ({
 
   const noDeviceMessage = (
     <div className="glass-card p-6 space-y-3">
-      <div className="text-xs font-bold uppercase tracking-widest">No {type.toLowerCase()} connected</div>
+      <div className="text-xs font-bold uppercase tracking-widest">
+        {isPc ? 'No case lighting found' : `No ${type.toLowerCase()} connected`}
+      </div>
       <p className="text-[11px] text-white/40 leading-relaxed">
         {devicesError ??
           (isController
             ? "Connect an Xbox-style controller (USB or Bluetooth) to remap it. You're viewing a preview."
-            : `Connect a Razer ${type.toLowerCase()} supported by OpenRazer to configure it. You're viewing a preview.`)}
+            : isPc
+              ? "RazerCtrl sets the case lights of Alienware desktops it knows. This computer's lighting controller isn't one of them. You're viewing a preview."
+              : `Connect a Razer ${type.toLowerCase()} supported by OpenRazer to configure it. You're viewing a preview.`)}
       </p>
     </div>
   );
@@ -1073,7 +1086,7 @@ const DeviceView = ({
     <div className="h-full flex flex-col overflow-hidden">
       {/* Sub Tabs */}
       <div className="h-14 border-b border-border bg-surface/50 backdrop-blur-md flex items-center justify-center gap-12 px-8 shrink-0">
-        {['Performance', 'Lighting', 'Customize'].map((tab) => (
+        {tabs.map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveSubTab(tab)}
@@ -1725,6 +1738,9 @@ export default function App() {
             <SidebarItem icon={Keyboard} label="Keyboard" badge={countOf('keyboard')} badgeLabel={connectedLabel} active={activeView === 'Keyboard'} onClick={() => setActiveView('Keyboard')} />
             <SidebarItem icon={Gamepad2} label="Keypad" badge={countOf('keypad')} badgeLabel={connectedLabel} active={activeView === 'Keypad'} onClick={() => setActiveView('Keypad')} />
             <SidebarItem icon={Gamepad} label="Controller" badge={countOf('controller')} badgeLabel={connectedLabel} active={activeView === 'Controller'} onClick={() => setActiveView('Controller')} />
+            {(countOf('pc') > 0 || activeView === 'PC') && (
+              <SidebarItem icon={PcCase} label="PC" badge={countOf('pc')} badgeLabel={connectedLabel} active={activeView === 'PC'} onClick={() => setActiveView('PC')} />
+            )}
             <SidebarItem icon={Headphones} label="Audio" active={activeView === 'Audio'} onClick={() => setActiveView('Audio')} />
             <SidebarItem icon={Monitor} label="System" badge={setupProblems} badgeLabel={problemsLabel} alert active={activeView === 'System'} onClick={() => setActiveView('System')} />
 

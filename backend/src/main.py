@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
 
 from . import input_devices, system_check
+from .alienware_lighting import AlienwareLighting
 from .device_actions import DeviceActions
 from .keyboard_lighting import KEYBOARDS, KeyboardLighting
 from .macros import MacroStore
@@ -44,6 +45,8 @@ macro_store = MacroStore()
 # Lighting of the non-Razer keyboards the app drives itself (the K587 PRO on its cable). Off in
 # forced mock mode, like remapping: it changes a real keyboard.
 keyboard_lighting = KeyboardLighting(enabled=not FORCE_MOCK)
+# An Alienware desktop's case lighting (alienware_lighting.py): off in forced mock mode too.
+alienware_lighting = AlienwareLighting(enabled=not FORCE_MOCK)
 
 
 def _razer_connections():
@@ -86,10 +89,12 @@ async def lifespan(_app):
     if BACKEND_MODE == "openrazer":
         threading.Thread(target=_keep_frames, name="frames", daemon=True).start()
     keyboard_lighting.start()
+    alienware_lighting.start()
     yield
     _stop_frames.set()
     remap_manager.shutdown()
     keyboard_lighting.shutdown()
+    alienware_lighting.shutdown()
 
 
 app = FastAPI(title="RazerCtrl API", lifespan=lifespan)
@@ -287,8 +292,10 @@ def _input_devices():
 
 
 def _lighting_for(serial):
-    """The service that sets a device's lighting: the app's own for the keyboards it drives,
-    OpenRazer's (or the mock's) for the rest."""
+    """The service that sets a device's lighting: the app's own for the keyboards and the case
+    lighting it drives, OpenRazer's (or the mock's) for the rest."""
+    if alienware_lighting.handles(serial):
+        return alienware_lighting
     return keyboard_lighting if keyboard_lighting.handles(serial) else razer_service
 
 
@@ -299,6 +306,10 @@ def _all_devices():
     real = REMAP_ENABLED and BACKEND_MODE == "openrazer"
     present = input_devices.present_ids() if real else {}
     for dev in devices:
+        if dev.get("type") == "pc":
+            # The mock Aurora: case lights, nothing to remap.
+            dev["capabilities"]["has_remap"] = False
+            continue
         try:
             ids = input_devices.parse_vid_pid(dev.get("vid_pid") or "")
         except ValueError:
@@ -316,7 +327,7 @@ def _all_devices():
     extra = _input_devices()
     for dev in extra:
         dev["capabilities"]["has_remap"] = REMAP_ENABLED
-    return devices + extra
+    return devices + extra + alienware_lighting.devices()
 
 
 @app.get("/api/devices")
@@ -333,6 +344,8 @@ async def get_devices():
 
 def _device_state(serial):
     """A device's state as /api/device gives it; None if it isn't connected."""
+    if alienware_lighting.handles(serial):
+        return alienware_lighting.device_state(serial)
     if serial.startswith("input:"):
         state = None if FORCE_MOCK else input_devices.get_device_state(serial)
         if state and keyboard_lighting.handles(serial):
@@ -361,7 +374,12 @@ def get_lighting(serial: str):
     {"matrix": {effect: "custom", frame}} for per-key colours, or {zone: {unsupported: name}}
     for an effect the app can't set. (Runs in a thread.)"""
     try:
-        if keyboard_lighting.handles(serial):
+        if alienware_lighting.handles(serial):
+            try:
+                lighting = alienware_lighting.get_lighting(serial)
+            except LookupError:
+                lighting = None
+        elif keyboard_lighting.handles(serial):
             lighting = None if FORCE_MOCK else keyboard_lighting.get_lighting(serial)
         else:
             lighting = None if serial.startswith("input:") else razer_service.get_lighting(serial)

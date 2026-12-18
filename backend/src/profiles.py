@@ -33,7 +33,15 @@ CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") 
 NAME_PATTERN = re.compile(r"^[\w\- .]{1,64}$")
 PARTS = ("lighting", "performance", "bindings")
 MAX_PROFILES = 100
-ZONE_NAMES = {"matrix": "Lighting", "logo": "Logo", "scroll": "Scroll wheel"}
+ZONE_NAMES = {
+    "matrix": "Lighting",
+    "logo": "Logo",
+    "scroll": "Scroll wheel",
+    # An Alienware desktop's case lights.
+    "head": "Alien head",
+    "ring": "Front ring",
+    "lettering": "Lettering",
+}
 LOOK_KEYS = ("lighting", "brightness", "screensaver_off")
 
 

@@ -1,4 +1,4 @@
-export type DeviceCategory = 'Mouse' | 'Keyboard' | 'Keypad' | 'Headset' | 'Controller';
+export type DeviceCategory = 'Mouse' | 'Keyboard' | 'Keypad' | 'Headset' | 'Controller' | 'PC';
 
 export interface Hotspot {
   id: string;

@@ -119,6 +119,19 @@
   },
   "status": 200
  },
+ "/device/alienware-mock-001": {
+  "body": {
+   "battery": null,
+   "brightness": 100,
+   "charging": null,
+   "firmware": "1.1.7",
+   "lights_off_with_screensaver": false,
+   "name": "Alienware Aurora R10",
+   "serial": "alienware-mock-001",
+   "type": "pc"
+  },
+  "status": 200
+ },
  "/device/blackwidow-mock-001": {
   "body": {
    "battery": null,
@@ -362,6 +375,72 @@
     "remap_id": "redragon-k587-pro",
     "type": "keyboard",
     "vid_pid": "258a:010c"
+   },
+   {
+    "capabilities": {
+     "effects": [
+      "static",
+      "breath",
+      "spectrum",
+      "none",
+      "onboard"
+     ],
+     "has_battery": false,
+     "has_brightness": true,
+     "has_dpi": false,
+     "has_dpi_stages": false,
+     "has_idle_time": false,
+     "has_lighting": true,
+     "has_low_battery_threshold": false,
+     "has_matrix": false,
+     "has_poll_rate": false,
+     "has_remap": false,
+     "has_screensaver_off": true,
+     "matrix": null,
+     "max_dpi": null,
+     "poll_rates": [],
+     "zone_effects": {
+      "head": [
+       "static",
+       "breath",
+       "spectrum",
+       "none"
+      ],
+      "lettering": [
+       "static",
+       "breath",
+       "spectrum",
+       "none"
+      ],
+      "matrix": [
+       "static",
+       "breath",
+       "spectrum",
+       "none",
+       "onboard"
+      ],
+      "ring": [
+       "static",
+       "breath",
+       "spectrum",
+       "none"
+      ]
+     },
+     "zones": [
+      "matrix",
+      "head",
+      "ring",
+      "lettering"
+     ]
+    },
+    "catalog_id": "alienware-aurora-r10",
+    "connection": "Internal USB",
+    "firmware": "1.1.7",
+    "id": "alienware-mock-001",
+    "name": "Alienware Aurora R10",
+    "remap_id": null,
+    "type": "pc",
+    "vid_pid": "187c:0550"
    }
   ],
   "status": 200
@@ -371,6 +450,17 @@
    "daemon": true,
    "mode": "mock",
    "status": "ok"
+  },
+  "status": 200
+ },
+ "/lighting/alienware-mock-001": {
+  "body": {
+   "matrix": {
+    "colour_hex": "#00ff41",
+    "direction": "right",
+    "effect": "onboard",
+    "speed": 2
+   }
   },
   "status": 200
  },
@@ -500,8 +590,8 @@
     },
     {
      "command": null,
-     "detail": "A kernel update removed the running kernel's (7.3.8-1-cachyos) drivers from disk. The Razer drivers loaded before that keep working, and they're already built for the new kernel (7.3.9-1-cachyos).",
-     "fix": "Restart the computer when it suits you, to start 7.3.9-1-cachyos.",
+     "detail": "Handling Razer Tartarus V2 (1532:022b) and Razer Basilisk V3 Pro (1532:00aa). Conexant CONEXANT USB AUDIO (1532:0529) isn't supported by OpenRazer, so the app can't change its settings.",
+     "fix": null,
      "id": "drivers",
      "label": "Razer drivers",
      "status": "info"
@@ -516,7 +606,7 @@
     },
     {
      "command": null,
-     "detail": "Remapping can read all 43 input devices.",
+     "detail": "Remapping can read all 42 input devices.",
      "fix": null,
      "id": "input",
      "label": "Reading keyboards and controllers",
@@ -536,6 +626,14 @@
      "fix": null,
      "id": "hidraw",
      "label": "Keyboard lighting (/dev/hidraw)",
+     "status": "ok"
+    },
+    {
+     "command": null,
+     "detail": "RazerCtrl can reach your Alienware's case lighting.",
+     "fix": null,
+     "id": "case-lighting",
+     "label": "Case lighting (/dev/hidraw)",
      "status": "ok"
     },
     {
@@ -561,7 +659,7 @@
  "/system/info": {
   "body": {
    "hostname": "cachyos-ryzen",
-   "kernel": "7.3.8-1-cachyos",
+   "kernel": "7.3.9-1-cachyos",
    "os": "CachyOS",
    "user": "albertm"
   },
@@ -570,10 +668,10 @@
  "/system/stats": {
   "body": {
    "cpu": {
-    "load": 24.4,
+    "load": 20.0,
     "model": "AMD Ryzen 7 5800X",
     "sensor": "Tctl",
-    "temp": 77.6
+    "temp": 73.4
    },
    "drives": [
     {
@@ -582,30 +680,30 @@
     },
     {
      "name": "CT2000P3PSSD8",
-     "temp": 35.9
+     "temp": 34.9
     }
    ],
    "fans": [
     {
      "label": "GPU fan",
-     "rpm": 957
+     "rpm": 958
     }
    ],
    "gpus": [
     {
-     "fan_rpm": 957.0,
-     "hotspot": 51.0,
-     "load": 12.0,
+     "fan_rpm": 958.0,
+     "hotspot": 52.0,
+     "load": 58.0,
      "name": "AMD GPU",
-     "power_w": 38.0,
-     "temp": 49.0,
+     "power_w": 30.0,
+     "temp": 50.0,
      "vram_total": 12868124672,
-     "vram_used": 2893680640
+     "vram_used": 2567589888
     }
    ],
    "memory": {
-    "total": 33558196224,
-    "used": 16590204928
+    "total": 33558179840,
+    "used": 13537644544
    },
    "power": {
     "battery": null,
@@ -614,7 +712,7 @@
     "profile": null,
     "source": null
    },
-   "time": 1797544758.3739107
+   "time": 1797629779.3026764
   },
   "status": 200
  }

@@ -309,6 +309,30 @@ def test_keyboard_lighting_check(system, monkeypatch):
     assert sc.keyboard_lighting_check()["command"] == "sudo gpasswd -a $USER input"
 
 
+def test_case_lighting_check(system, monkeypatch):
+    assert sc.case_lighting_check() is None  # not an Alienware desktop
+
+    system("/sys/bus/hid/devices/0003:187C:0550.000C/hidraw/hidraw11/uevent")
+    system("/sys/bus/hid/devices/0003:258A:010C.0001/hidraw/hidraw0/uevent")
+    nodes = [system("/dev/hidraw11"), system("/dev/hidraw0")]
+    asked = []
+    monkeypatch.setattr(sc.os, "access", lambda path, mode: asked.append(path.name) or True)
+    ok = sc.case_lighting_check()
+    assert ok["status"] == "ok" and ok["id"] == "case-lighting"
+    assert asked == ["hidraw11"]  # only the lighting controller's node
+
+    monkeypatch.setattr(sc.os, "access", lambda path, mode: False)
+    monkeypatch.setattr(sc.grp, "getgrnam", lambda name: types.SimpleNamespace(gr_gid=os.getgid()))
+    nodes[0].chmod(0o600)  # root-only
+    missing = sc.case_lighting_check()
+    assert missing["status"] == "warn" and missing["command"] == sc.ALIENWARE_RULE_COMMAND
+    assert "99-razerctrl-alienware.rules" in missing["command"] and "Alienware" in missing["detail"]
+
+    nodes[0].chmod(0o660)  # open to the group, but this session isn't in it yet
+    monkeypatch.setattr(sc, "_group_state", lambda name: "pending")
+    assert sc.case_lighting_check()["fix"] == sc.RELOGIN
+
+
 def test_steam_check(system):
     system("/proc/bus/input/devices", "I: Bus=0003 Vendor=046d Product=c52b Version=0111\n")
     assert sc.steam_check()["status"] == "ok"

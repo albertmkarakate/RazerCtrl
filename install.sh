@@ -80,6 +80,16 @@ sudo modprobe uinput
 sudo udevadm control --reload
 sudo udevadm trigger --action=change --sysname-match=uinput
 
+# An Alienware desktop's case lighting controller (USB 187c:0550) is raw HID, root-only by
+# default: let the input group reach it, so RazerCtrl can set the case lights.
+if ls /sys/bus/hid/devices/*:187C:0550.* >/dev/null 2>&1; then
+    echo "==> Letting the input group set this Alienware's case lighting (/dev/hidraw)"
+    echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="187c", ATTRS{idProduct}=="0550", GROUP="input", MODE="0660"' |
+        sudo tee /etc/udev/rules.d/99-razerctrl-alienware.rules >/dev/null
+    sudo udevadm control --reload
+    sudo udevadm trigger --action=change --subsystem-match=hidraw
+fi
+
 # 4. OpenRazer runs as a user service. Enable it now; it starts at your next login, once the
 # new groups apply.
 if systemctl --user cat openrazer-daemon.service &>/dev/null; then

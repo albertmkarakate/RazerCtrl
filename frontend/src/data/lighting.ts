@@ -11,7 +11,8 @@ export const EFFECT_LABELS: Record<string, string> = {
   starlight: 'Starlight',
   starlight_random: 'Starlight Random',
   ripple: 'Ripple',
-  // A keyboard RazerCtrl drives itself (the K587 PRO) showing its own effect, set with its Fn keys.
+  // A device RazerCtrl drives itself showing its own effect: the K587 PRO's, set with its Fn keys,
+  // or the look an Alienware's lighting controller has stored.
   onboard: 'Built-in',
   // Studio's per-key colours (a frame), set one device at a time rather than as an effect.
   custom: 'Per-key',
@@ -39,4 +40,8 @@ export const ZONE_LABELS: Record<string, string> = {
   backlight: 'Backlight',
   left: 'Left',
   right: 'Right',
+  // An Alienware desktop's case lights.
+  head: 'Alien Head',
+  ring: 'Front Ring',
+  lettering: 'Lettering',
 };
