@@ -1,0 +1,8 @@
+# Test tools for the backend. Install into the app's environment, then run `npm test`:
+#   .venv/bin/pip install -r backend/requirements-dev.txt
+-r requirements.txt
+pytest>=7
+# Starlette's test client: httpx2 from Starlette 1.2 on, which then warns that httpx is
+# deprecated; httpx before that.
+httpx2>=2.0; python_version >= "3.11"
+httpx>=0.24

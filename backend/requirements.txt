@@ -1,0 +1,10 @@
+# Python deps for the RazerCtrl backend, installed into .venv by `npm run setup`.
+#
+# openrazer (python-openrazer), dbus-python and evdev come from your distro
+# packages; the venv is created with --system-site-packages so it can see them:
+#   Arch/CachyOS: sudo pacman -S openrazer-daemon python-openrazer python-evdev
+#   Debian/Ubuntu: sudo apt install openrazer-meta python3-evdev
+# Without them the backend falls back to mock devices.
+fastapi>=0.100.0
+uvicorn[standard]>=0.23.0
+pydantic>=2.0
