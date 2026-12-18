@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { DeviceLightingPreview } from './components/LightingPhoto';
 import { json, mockApi, type Call } from './test/api';
 import recorded from './test/backend.json';
 
@@ -168,7 +169,7 @@ describe('the app, against the mock backend', () => {
     // The counts are read as words, not run into the name ("Mouse1").
     expect(await within(pages).findByRole('button', { name: 'Mouse, 1 connected' })).not.toHaveAttribute('aria-current');
     expect(within(pages).getByRole('button', { name: 'Keyboard, 2 connected' })).toBeInTheDocument();
-    expect(within(pages).getByRole('button', { name: 'Controller' })).toBeInTheDocument();
+    expect(within(pages).getByRole('button', { name: 'Controller, 1 connected' })).toBeInTheDocument();
     expect(await within(pages).findByRole('button', { name: 'System, 1 setup problem' })).toBeInTheDocument();
     await userEvent.click(within(pages).getByRole('button', { name: 'Mouse, 1 connected' }));
     // The open page shows no count.
@@ -365,6 +366,32 @@ describe('the device Lighting tab', () => {
     expect(lightingPosts()[0]).toMatchObject({ serial: 'alienware-mock-001', zone: 'ring', effect: 'static' });
     await userEvent.click(screen.getByRole('button', { name: 'All' }));
     expect(screen.getByRole('button', { name: 'Built-in' })).toBeInTheDocument();
+  });
+
+  it('sets a GameSir controller’s lights, saying they’re saved on it', async () => {
+    serve();
+    render(<App />);
+    await screen.findByText('GameSir T4 Kaleid');
+    await open(/^Controller/);
+    // Lighting comes first: a controller has no performance settings.
+    expect(await screen.findByText(/keeps these lights itself/)).toBeInTheDocument();
+    for (const zone of ['All', 'Left', 'Right', 'Logo'])
+      expect(await screen.findByRole('button', { name: zone })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Built-in', pressed: true })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Logo' }));
+    expect(screen.queryByRole('button', { name: 'Built-in' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Static' }));
+    await waitFor(() => expect(lightingPosts()).toHaveLength(1));
+    expect(lightingPosts()[0]).toMatchObject({ serial: 'gamesir-mock-001', zone: 'logo', effect: 'static' });
+  });
+
+  it('previews a controller’s lights on a sketch, since the stand-in photo has none', () => {
+    const settings = { effect: 'static', color: '#ff0000', speed: 2, direction: 'right' as const, brightness: 100 };
+    const pad = { name: 'GameSir T4 Kaleid', type: 'controller', catalog_id: 'xbox-controller' };
+    render(<DeviceLightingPreview device={pad} zones={['logo']} settings={settings} />);
+    // The Xbox photo's lights aren't mapped, so the drawn sketch (unlabelled) stands in for it.
+    expect(screen.queryByRole('img', { name: /lighting preview/ })).not.toBeInTheDocument();
+    expect(document.querySelector('canvas')).toBeInTheDocument();
   });
 
   it('keeps a change made while the look was being read', async () => {

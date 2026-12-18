@@ -333,6 +333,32 @@ def test_case_lighting_check(system, monkeypatch):
     assert sc.case_lighting_check()["fix"] == sc.RELOGIN
 
 
+def test_controller_lighting_check(system, monkeypatch):
+    assert sc.controller_lighting_check() is None  # no GameSir plugged in
+
+    system("/sys/bus/usb/devices/1-10/idVendor", "1532\n")
+    system("/sys/bus/usb/devices/1-10/idProduct", "00aa\n")
+    system("/sys/bus/usb/devices/1-13/idVendor", "3537\n")
+    system("/sys/bus/usb/devices/1-13/idProduct", "1004\n")
+    system("/usr/lib/udev/rules.d/60-other.rules", 'ATTRS{idVendor}=="3537", MODE="0660"\n')
+    missing = sc.controller_lighting_check()
+    assert missing["status"] == "warn" and missing["id"] == "controller-lighting"
+    assert missing["command"] == sc.GAMESIR_RULE_COMMAND
+    assert "99-razerctrl-gamesir.rules" in missing["command"] and "9129" in missing["command"]
+
+    system("/etc/udev/rules.d/99-razerctrl-gamesir.rules", sc.GAMESIR_RULE_COMMAND.split("'")[1])
+    monkeypatch.setattr(sc, "_group_state", lambda name: "active")
+    assert sc.controller_lighting_check()["status"] == "ok"
+    monkeypatch.setattr(sc, "_group_state", lambda name: "pending")
+    assert sc.controller_lighting_check()["fix"] == sc.RELOGIN
+    monkeypatch.setattr(sc, "_group_state", lambda name: "absent")
+    assert "gpasswd" in sc.controller_lighting_check()["command"]
+
+    # In its app mode, while its lighting is saved, it's still the controller.
+    system("/sys/bus/usb/devices/1-13/idProduct", "9129\n")
+    assert sc.controller_lighting_check() is not None
+
+
 def test_steam_check(system):
     system("/proc/bus/input/devices", "I: Bus=0003 Vendor=046d Product=c52b Version=0111\n")
     assert sc.steam_check()["status"] == "ok"

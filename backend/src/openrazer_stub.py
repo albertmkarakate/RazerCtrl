@@ -1,5 +1,6 @@
 from .dpi import check_stages
 from .frames import check_frame
+from .gamesir_lighting import NOTES as GAMESIR_NOTES
 from .power import check_idle_time, check_low_battery
 
 
@@ -162,6 +163,41 @@ class OpenRazerService:
                     "matrix": None,
                 },
             },
+            {
+                # Not a Razer device either: a GameSir T4 Kaleid, whose lighting the real app saves
+                # on the controller (gamesir_lighting.py). It keeps the real one's remap key.
+                "id": "gamesir-mock-001",
+                "name": "GameSir T4 Kaleid",
+                "type": "controller",
+                "vid_pid": "3537:1004",
+                "firmware": None,
+                "connection": "USB",
+                "catalog_id": "xbox-controller",
+                "remap_id": "3537:1004",
+                "capabilities": {
+                    "has_lighting": True,
+                    "has_dpi": False,
+                    "has_dpi_stages": False,
+                    "has_poll_rate": False,
+                    "has_matrix": False,
+                    "has_brightness": True,
+                    "has_battery": False,
+                    "has_idle_time": False,
+                    "has_low_battery_threshold": False,
+                    "max_dpi": None,
+                    "poll_rates": [],
+                    "effects": ["static", "breath", "spectrum", "wave", "none", "onboard"],
+                    "zones": ["matrix", "left", "right", "logo"],
+                    "zone_effects": {
+                        "matrix": ["static", "breath", "spectrum", "wave", "none", "onboard"],
+                        "left": ["static", "breath", "spectrum", "wave", "none"],
+                        "right": ["static", "breath", "spectrum", "wave", "none"],
+                        "logo": ["static", "breath", "spectrum", "wave", "none"],
+                    },
+                    "matrix": None,
+                    "lighting_note": GAMESIR_NOTES["ok"],
+                },
+            },
         ]
         self._state = {
             "viper-mock-001": {
@@ -196,6 +232,7 @@ class OpenRazerService:
                 "brightness": 100,
                 "lights_off_with_screensaver": True,
             },
+            "gamesir-mock-001": {"battery": None, "charging": None, "brightness": 100},
             "alienware-mock-001": {
                 "battery": None,
                 "charging": None,
@@ -230,6 +267,14 @@ class OpenRazerService:
             },
         }
         self._lighting["redragon-mock-001"] = {
+            "matrix": {
+                "effect": "onboard",
+                "colour_hex": "#00ff41",
+                "speed": 2,
+                "direction": "right",
+            }
+        }
+        self._lighting["gamesir-mock-001"] = {
             "matrix": {
                 "effect": "onboard",
                 "colour_hex": "#00ff41",

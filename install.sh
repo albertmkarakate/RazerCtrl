@@ -90,6 +90,15 @@ if ls /sys/bus/hid/devices/*:187C:0550.* >/dev/null 2>&1; then
     sudo udevadm trigger --action=change --subsystem-match=hidraw
 fi
 
+# A GameSir T4 Kaleid's lighting is saved through its app mode (USB 3537:9129), raw HID and
+# root-only by default. It's only there for a moment while the lighting is saved, so no trigger.
+if grep -qsx 3537 /sys/bus/usb/devices/*/idVendor; then
+    echo "==> Letting the input group set the GameSir T4 Kaleid's lighting (/dev/hidraw)"
+    echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3537", ATTRS{idProduct}=="9129", GROUP="input", MODE="0660"' |
+        sudo tee /etc/udev/rules.d/99-razerctrl-gamesir.rules >/dev/null
+    sudo udevadm control --reload
+fi
+
 # 4. OpenRazer runs as a user service. Enable it now; it starts at your next login, once the
 # new groups apply.
 if systemctl --user cat openrazer-daemon.service &>/dev/null; then

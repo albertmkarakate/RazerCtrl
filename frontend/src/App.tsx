@@ -1261,6 +1261,9 @@ const DeviceView = ({
                   )
                 ) : (
                   <>
+                    {caps.lighting_note && (
+                      <p className="text-[11px] text-white/40 leading-relaxed">{caps.lighting_note}</p>
+                    )}
                     {caps.has_brightness && (
                       <div className="space-y-6">
                         <h3 className="text-xs font-bold uppercase tracking-widest text-white/60">Brightness</h3>

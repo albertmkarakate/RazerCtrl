@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional
 from . import input_devices, system_check
 from .alienware_lighting import AlienwareLighting
 from .device_actions import DeviceActions
+from .gamesir_lighting import GameSirLighting
 from .keyboard_lighting import KEYBOARDS, KeyboardLighting
 from .macros import MacroStore
 from .profiles import ProfileManager, ProfileStore
@@ -47,6 +48,9 @@ macro_store = MacroStore()
 keyboard_lighting = KeyboardLighting(enabled=not FORCE_MOCK)
 # An Alienware desktop's case lighting (alienware_lighting.py): off in forced mock mode too.
 alienware_lighting = AlienwareLighting(enabled=not FORCE_MOCK)
+# The GameSir T4 Kaleid's lighting (gamesir_lighting.py), saved on the controller: off in forced
+# mock mode too.
+gamesir_lighting = GameSirLighting(enabled=not FORCE_MOCK)
 
 
 def _razer_connections():
@@ -90,11 +94,13 @@ async def lifespan(_app):
         threading.Thread(target=_keep_frames, name="frames", daemon=True).start()
     keyboard_lighting.start()
     alienware_lighting.start()
+    gamesir_lighting.start()
     yield
     _stop_frames.set()
     remap_manager.shutdown()
     keyboard_lighting.shutdown()
     alienware_lighting.shutdown()
+    gamesir_lighting.shutdown()
 
 
 app = FastAPI(title="RazerCtrl API", lifespan=lifespan)
@@ -288,14 +294,18 @@ def _input_devices():
     for dev in devices:
         if dev.get("catalog_id") in KEYBOARDS:
             dev["capabilities"].update(keyboard_lighting.capabilities(dev["catalog_id"]))
+        elif gamesir_lighting.handles(dev["id"]):
+            dev["capabilities"].update(gamesir_lighting.capabilities())
     return devices
 
 
 def _lighting_for(serial):
-    """The service that sets a device's lighting: the app's own for the keyboards and the case
-    lighting it drives, OpenRazer's (or the mock's) for the rest."""
+    """The service that sets a device's lighting: the app's own for the keyboards, the case
+    lighting and the GameSir controller it drives, OpenRazer's (or the mock's) for the rest."""
     if alienware_lighting.handles(serial):
         return alienware_lighting
+    if gamesir_lighting.handles(serial):
+        return gamesir_lighting
     return keyboard_lighting if keyboard_lighting.handles(serial) else razer_service
 
 
@@ -350,6 +360,8 @@ def _device_state(serial):
         state = None if FORCE_MOCK else input_devices.get_device_state(serial)
         if state and keyboard_lighting.handles(serial):
             state.update(keyboard_lighting.state(serial))
+        elif state and gamesir_lighting.handles(serial):
+            state.update(gamesir_lighting.state(serial))
         return state
     return razer_service.get_device_state(serial)
 
@@ -381,6 +393,11 @@ def get_lighting(serial: str):
                 lighting = None
         elif keyboard_lighting.handles(serial):
             lighting = None if FORCE_MOCK else keyboard_lighting.get_lighting(serial)
+        elif gamesir_lighting.handles(serial):
+            try:
+                lighting = None if FORCE_MOCK else gamesir_lighting.get_lighting(serial)
+            except LookupError:
+                lighting = None
         else:
             lighting = None if serial.startswith("input:") else razer_service.get_lighting(serial)
     except Exception as e:

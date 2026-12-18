@@ -21,8 +21,10 @@ logger = logging.getLogger(__name__)
 # phys of the virtual devices the remapper creates; never treat them as hardware. They keep
 # the real device's name so desktop settings (pointer speed etc.) still apply.
 VIRTUAL_PHYS = "razerctrl/remap"
-# Other programs' virtual controllers: Steam Input's "Microsoft X-Box 360 pad N".
-IGNORED_IDS = {(0x28DE, 0x11FF)}
+# Other programs' virtual controllers: Steam Input's "Microsoft X-Box 360 pad N". And the GameSir
+# T4 Kaleid's app mode, which it is in for a moment while its lighting is saved
+# (gamesir_lighting.py).
+IGNORED_IDS = {(0x28DE, 0x11FF), (0x3537, 0x9129)}
 
 BUS_NAMES = {0x03: "USB", 0x05: "Bluetooth"}
 

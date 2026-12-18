@@ -15,6 +15,8 @@ import re
 import shlex
 from pathlib import Path
 
+from .gamesir_lighting import rule_installed
+
 logger = logging.getLogger(__name__)
 
 RAZER_VENDOR = "1532"
@@ -52,6 +54,16 @@ ALIENWARE_RULE_COMMAND = (
     " | sudo tee /etc/udev/rules.d/99-razerctrl-alienware.rules"
     " && sudo udevadm control --reload"
     " && sudo udevadm trigger --action=change --subsystem-match=hidraw"
+)
+# The GameSir T4 Kaleid's app mode (USB 3537:9129), which RazerCtrl puts it in for a moment to save
+# its lighting (gamesir_lighting.py): raw HID too, but only there while the lighting is saved, so
+# the rule needs no trigger.
+GAMESIR = ("3537", ("1004", "9129"), "GameSir T4 Kaleid")
+GAMESIR_RULE_COMMAND = (
+    'echo \'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3537", ATTRS{idProduct}=="9129",'
+    ' GROUP="input", MODE="0660"\''
+    " | sudo tee /etc/udev/rules.d/99-razerctrl-gamesir.rules"
+    " && sudo udevadm control --reload"
 )
 # Steam Input's virtual "Microsoft X-Box 360 pad".
 STEAM_PAD = "Vendor=28de Product=11ff"
@@ -615,6 +627,61 @@ def case_lighting_check():
     )
 
 
+def _usb_present(vendor, products):
+    """Whether a USB device with this vendor and one of these product IDs is plugged in."""
+    try:
+        entries = list(Path("/sys/bus/usb/devices").iterdir())
+    except OSError:
+        return False
+    for entry in entries:
+        ids = (
+            _read(entry / "idVendor").strip().lower(),
+            _read(entry / "idProduct").strip().lower(),
+        )
+        if ids[0] == vendor and ids[1] in products:
+            return True
+    return False
+
+
+def controller_lighting_check():
+    """Whether RazerCtrl can save a GameSir T4 Kaleid's lighting: a udev rule opens its app mode
+    to the input group, which you're in. Shown only while one is plugged in."""
+    vendor, products, name = GAMESIR
+    if not _usb_present(vendor, products):
+        return None
+    id_, label = "controller-lighting", "Controller lighting (/dev/hidraw)"
+    dirs = tuple(Path(d) for d in ("/etc", "/run", "/usr/lib", "/lib"))
+    if not rule_installed(tuple(d / "udev" / "rules.d" for d in dirs)):
+        return _check(
+            id_,
+            label,
+            "warn",
+            f"The connection your {name}'s lighting is set over is root-only, so RazerCtrl can't"
+            " set its lights. The controller itself works.",
+            "Let the input group use it. You also need to be in that group.",
+            GAMESIR_RULE_COMMAND,
+        )
+    state = _group_state("input")
+    if state == "pending":
+        return _check(
+            id_,
+            label,
+            "warn",
+            "You were added to the input group after this session started.",
+            RELOGIN,
+        )
+    if state != "active":
+        return _check(
+            id_,
+            label,
+            "warn",
+            f"You aren't in the input group, so RazerCtrl can't set your {name}'s lighting.",
+            "Add yourself to it, then log out and back in.",
+            "sudo gpasswd -a $USER input",
+        )
+    return _check(id_, label, "ok", f"RazerCtrl can reach your {name}'s lighting.")
+
+
 def steam_check():
     label = "Steam Input"
     if STEAM_PAD in _read("/proc/bus/input/devices"):
@@ -722,6 +789,7 @@ def run_checks(mode, forced_mock, daemon_running, daemon_version):
         ("uinput", "Sending remapped input (/dev/uinput)", uinput_check),
         ("hidraw", "Keyboard lighting (/dev/hidraw)", keyboard_lighting_check),
         ("case-lighting", "Case lighting (/dev/hidraw)", case_lighting_check),
+        ("controller-lighting", "Controller lighting (/dev/hidraw)", controller_lighting_check),
         ("steam", "Steam Input", steam_check),
         ("service", "RazerCtrl service", service_check),
     )

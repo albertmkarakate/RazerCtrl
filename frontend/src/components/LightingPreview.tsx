@@ -104,9 +104,35 @@ function pcLayout(): Layout {
   return { width: 66, height: 112, cells, body };
 }
 
+/** A gamepad from the front, lit like the GameSir T4 Kaleid: a strip down the outside of each grip
+ *  (an upper and a lower light on each side) and the logo in the middle. */
+function controllerLayout(): Layout {
+  // One outline (the body is stroked, so overlapping shapes would show their seams).
+  const body = new Path2D();
+  body.moveTo(34, 9);
+  body.lineTo(86, 9);
+  body.bezierCurveTo(100, 9, 108, 18, 111, 32); // right shoulder
+  body.bezierCurveTo(115, 50, 117, 70, 104, 74); // down the right grip
+  body.bezierCurveTo(95, 77, 90, 66, 84, 56);
+  body.bezierCurveTo(78, 50, 42, 50, 36, 56); // between the grips
+  body.bezierCurveTo(30, 66, 25, 77, 16, 74);
+  body.bezierCurveTo(3, 70, 5, 50, 9, 32); // up the left grip
+  body.bezierCurveTo(12, 18, 20, 9, 34, 9);
+  body.closePath();
+  const cells: Cell[] = [
+    { x: 13, y: 25, w: 4, h: 16, r: 2, zone: 'left' },
+    { x: 11, y: 45, w: 4, h: 20, r: 2, zone: 'left' },
+    { x: 103, y: 25, w: 4, h: 16, r: 2, zone: 'right' },
+    { x: 105, y: 45, w: 4, h: 20, r: 2, zone: 'right' },
+    { x: 54, y: 17, w: 12, h: 12, r: 6, zone: 'logo' },
+  ];
+  return { width: 120, height: 80, cells, body };
+}
+
 const layoutFor = (type: string): Layout => {
   const t = type.toLowerCase();
   if (t === 'pc') return pcLayout();
+  if (t === 'controller') return controllerLayout();
   if (t === 'keyboard') return keyboardLayout();
   if (t === 'keypad') return keypadLayout();
   if (t === 'mouse') return mouseLayout();

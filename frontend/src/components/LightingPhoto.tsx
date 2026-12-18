@@ -593,13 +593,15 @@ interface Props {
   indicators?: Indicators;
 }
 
-/** The effect on the device's own render, or on a sketch of its shape when there's no render. */
+/** The effect on the device's own render, or on a sketch of its shape when there's no render or
+ *  the render's lights aren't mapped (a generic entry, such as the Xbox controller's, standing in
+ *  for a controller that has lights). */
 export function DeviceLightingPreview({ device, zones, settings, maxHeight = 260, onPaint, indicators }: Props) {
   const entry = catalogEntryFor(device);
   const photo = photoFor(entry?.id);
   const [failed, setFailed] = useState<string | null>(null);
   const shown = zones && zones.length === 0 ? { ...settings, effect: 'none' } : settings;
-  if (entry && photo && failed !== photo) {
+  if (entry && photo && entry.lightingZones.length > 0 && failed !== photo) {
     return (
       <LightingPhoto
         src={photo}

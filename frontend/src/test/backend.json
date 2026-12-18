@@ -144,6 +144,18 @@
   },
   "status": 200
  },
+ "/device/gamesir-mock-001": {
+  "body": {
+   "battery": null,
+   "brightness": 100,
+   "charging": null,
+   "firmware": null,
+   "name": "GameSir T4 Kaleid",
+   "serial": "gamesir-mock-001",
+   "type": "controller"
+  },
+  "status": 200
+ },
  "/device/redragon-mock-001": {
   "body": {
    "battery": null,
@@ -441,6 +453,77 @@
     "remap_id": null,
     "type": "pc",
     "vid_pid": "187c:0550"
+   },
+   {
+    "capabilities": {
+     "effects": [
+      "static",
+      "breath",
+      "spectrum",
+      "wave",
+      "none",
+      "onboard"
+     ],
+     "has_battery": false,
+     "has_brightness": true,
+     "has_dpi": false,
+     "has_dpi_stages": false,
+     "has_idle_time": false,
+     "has_lighting": true,
+     "has_low_battery_threshold": false,
+     "has_matrix": false,
+     "has_poll_rate": false,
+     "has_remap": true,
+     "lighting_note": "The controller keeps these lights itself, on any PC or console. While a change is saved to it, it disconnects for about two seconds.",
+     "matrix": null,
+     "max_dpi": null,
+     "poll_rates": [],
+     "zone_effects": {
+      "left": [
+       "static",
+       "breath",
+       "spectrum",
+       "wave",
+       "none"
+      ],
+      "logo": [
+       "static",
+       "breath",
+       "spectrum",
+       "wave",
+       "none"
+      ],
+      "matrix": [
+       "static",
+       "breath",
+       "spectrum",
+       "wave",
+       "none",
+       "onboard"
+      ],
+      "right": [
+       "static",
+       "breath",
+       "spectrum",
+       "wave",
+       "none"
+      ]
+     },
+     "zones": [
+      "matrix",
+      "left",
+      "right",
+      "logo"
+     ]
+    },
+    "catalog_id": "xbox-controller",
+    "connection": "USB",
+    "firmware": null,
+    "id": "gamesir-mock-001",
+    "name": "GameSir T4 Kaleid",
+    "remap_id": "3537:1004",
+    "type": "controller",
+    "vid_pid": "3537:1004"
    }
   ],
   "status": 200
@@ -470,6 +553,17 @@
     "colour_hex": "#ffffff",
     "direction": "right",
     "effect": "spectrum",
+    "speed": 2
+   }
+  },
+  "status": 200
+ },
+ "/lighting/gamesir-mock-001": {
+  "body": {
+   "matrix": {
+    "colour_hex": "#00ff41",
+    "direction": "right",
+    "effect": "onboard",
     "speed": 2
    }
   },
@@ -518,6 +612,20 @@
   "body": {
    "active": null,
    "profiles": []
+  },
+  "status": 200
+ },
+ "/remap/3537:1004": {
+  "body": {
+   "active": false,
+   "available": true,
+   "bindings": {},
+   "enabled": false,
+   "error": null,
+   "mock": true,
+   "not_applied": {},
+   "remap_id": "3537:1004",
+   "sends": {}
   },
   "status": 200
  },
@@ -638,6 +746,14 @@
     },
     {
      "command": null,
+     "detail": "RazerCtrl can reach your GameSir T4 Kaleid's lighting.",
+     "fix": null,
+     "id": "controller-lighting",
+     "label": "Controller lighting (/dev/hidraw)",
+     "status": "ok"
+    },
+    {
+     "command": null,
      "detail": "Steam is presenting a controller to games (Steam Input). If a remapped controller acts twice in a game, turn Steam Input off for that game: Properties \u2192 Controller.",
      "fix": null,
      "id": "steam",
@@ -668,42 +784,42 @@
  "/system/stats": {
   "body": {
    "cpu": {
-    "load": 20.0,
+    "load": 3.6,
     "model": "AMD Ryzen 7 5800X",
     "sensor": "Tctl",
-    "temp": 73.4
+    "temp": 70.9
    },
    "drives": [
     {
      "name": "Sabrent",
-     "temp": 26.9
+     "temp": 27.9
     },
     {
      "name": "CT2000P3PSSD8",
-     "temp": 34.9
+     "temp": 35.9
     }
    ],
    "fans": [
     {
      "label": "GPU fan",
-     "rpm": 958
+     "rpm": 959
     }
    ],
    "gpus": [
     {
-     "fan_rpm": 958.0,
-     "hotspot": 52.0,
-     "load": 58.0,
+     "fan_rpm": 959.0,
+     "hotspot": 51.0,
+     "load": 1.0,
      "name": "AMD GPU",
-     "power_w": 30.0,
+     "power_w": 26.0,
      "temp": 50.0,
      "vram_total": 12868124672,
-     "vram_used": 2567589888
+     "vram_used": 2600300544
     }
    ],
    "memory": {
     "total": 33558179840,
-    "used": 13537644544
+    "used": 14098333696
    },
    "power": {
     "battery": null,
@@ -712,7 +828,7 @@
     "profile": null,
     "source": null
    },
-   "time": 1797629779.3026764
+   "time": 1797634483.6356874
   },
   "status": 200
  }
