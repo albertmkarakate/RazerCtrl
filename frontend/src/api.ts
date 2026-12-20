@@ -144,10 +144,36 @@ export interface ProfileApplyReport {
   results: ProfileApplyResult[];
 }
 
+/** One drive: what's mounted from it, its temperature and how fast it's reading and writing. */
+export interface DriveStats {
+  /** Stays the same across restarts, unlike `device` (sda and sdb can swap at boot). */
+  id: string;
+  name: string;
+  /** The kernel's name, e.g. "nvme0n1" or "sda". */
+  device: string;
+  kind: 'nvme' | 'ssd' | 'hdd' | 'usb' | 'sd';
+  /** Bytes. */
+  size: number;
+  temp: number | null;
+  /** Bytes; each filesystem once, at its shortest mount point. */
+  filesystems: { mount: string; fstype: string; size: number; used: number; free: number }[];
+  /** Bytes per second since the last reading (null on the first). */
+  read_bps: number | null;
+  write_bps: number | null;
+}
+
 /** Live readings of this computer; a reading it doesn't have is null or missing. */
 export interface SystemStats {
   time: number;
-  cpu: { model: string | null; temp: number | null; sensor: string | null; load: number | null } | null;
+  cpu: {
+    model: string | null;
+    temp: number | null;
+    sensor: string | null;
+    load: number | null;
+    /** The fastest core's clock. */
+    mhz?: number | null;
+    cores?: { load: number | null; mhz: number | null }[];
+  } | null;
   gpus:
     | {
         name: string;
@@ -157,14 +183,19 @@ export interface SystemStats {
         fan_rpm: number | null;
         fan_percent?: number | null;
         power_w: number | null;
+        power_cap_w?: number | null;
+        clock_mhz?: number | null;
+        mem_clock_mhz?: number | null;
         vram_used: number | null;
         vram_total: number | null;
       }[]
     | null;
   fans: { label: string; rpm: number }[] | null;
-  drives: { name: string; temp: number }[] | null;
+  drives: DriveStats[] | null;
   /** Bytes. */
-  memory: { total: number; used: number } | null;
+  memory: { total: number; used: number; swap_total?: number; swap_used?: number } | null;
+  /** The network adapters together, in bytes per second. */
+  network?: { adapters: string[]; down_bps: number | null; up_bps: number | null } | null;
   power: {
     profile: string | null;
     choices: string[];
@@ -227,6 +258,8 @@ export interface SystemInfo {
   hostname: string;
   os: string;
   kernel: string;
+  /** Where the app keeps its settings, e.g. "~/.config/razerctrl". */
+  config_dir?: string;
 }
 
 /** A lighting zone's current look, or `unsupported`: an effect the app can't set (such as custom frames). */

@@ -32,13 +32,8 @@ import {
   Gamepad2,
   Plus,
   Minus,
-  Copy,
   Check,
-  CircleCheck,
-  CircleX,
   Info,
-  RefreshCw,
-  Terminal,
   TriangleAlert,
 } from 'lucide-react';
 import { catalog, findCatalogEntry, formatButtonId, genericLayoutFor, isGenericLayout } from './data/catalog';
@@ -59,7 +54,9 @@ import { BindingPicker } from './components/BindingPicker';
 import { DETECT_SECONDS, DetectControl } from './components/DetectControl';
 import { ActiveProfileCard } from './components/ActiveProfileCard';
 import { SystemStatsCard } from './components/SystemStatsCard';
-import { ThemePicker } from './components/ThemePicker';
+import { SystemPage, problemCount, savedSystemTab, saveSystemTab, type SystemTab } from './components/SystemPage';
+import { useDashboardSettings } from './data/dashboard';
+import { ProfileSwitcher } from './components/ProfileSwitcher';
 import { CtrlLogo, CtrlMark } from './components/Logo';
 import wavesArt from './assets/art/dashboard-waves.webp';
 import { COLOR_EFFECTS, EFFECT_LABELS, ZONE_LABELS, hasPerKey, zoneEffects } from './data/lighting';
@@ -264,6 +261,7 @@ const DashboardView = ({
   setupProblems,
   onOpenSystem,
   onOpenProfiles,
+  onCustomize,
   user,
 }: {
   devices: Device[] | null;
@@ -272,9 +270,12 @@ const DashboardView = ({
   setupProblems: number;
   onOpenSystem: () => void;
   onOpenProfiles: () => void;
+  /** Opens the System page's Dashboard tab. */
+  onCustomize: () => void;
   /** Who is logged in, to greet them. */
   user?: string | null;
 }) => {
+  const { cards } = useDashboardSettings();
   const [deviceStates, setDeviceStates] = useState<Record<string, DeviceState>>({});
   const deviceIds = (devices ?? []).map((d) => d.id).join(',');
 
@@ -299,50 +300,56 @@ const DashboardView = ({
 
   return (
     <div className="space-y-8 p-8">
-      <section aria-labelledby="dashboard-heading" className="relative overflow-hidden rounded-2xl border border-border bg-surface">
-        {/* The artwork is light on black, used as a mask, so it's painted in the theme's accent. */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-acid opacity-60"
-          style={{
-            maskImage: `url(${wavesArt})`,
-            WebkitMaskImage: `url(${wavesArt})`,
-            maskSize: 'cover',
-            WebkitMaskSize: 'cover',
-            maskPosition: 'right center',
-            WebkitMaskPosition: 'right center',
-          }}
-        />
-        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-surface via-surface/70 to-transparent" />
-        <div className="relative px-8 py-8 flex flex-wrap items-end justify-between gap-6">
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-[0.3em] text-acid/80">
-              {greeting}
-              {user ? `, ${user}` : ''}
+      {cards.hero ? (
+        <section aria-labelledby="dashboard-heading" className="relative overflow-hidden rounded-2xl border border-border bg-surface">
+          {/* The artwork is light on black, used as a mask, so it's painted in the theme's accent. */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-acid opacity-60"
+            style={{
+              maskImage: `url(${wavesArt})`,
+              WebkitMaskImage: `url(${wavesArt})`,
+              maskSize: 'cover',
+              WebkitMaskSize: 'cover',
+              maskPosition: 'right center',
+              WebkitMaskPosition: 'right center',
+            }}
+          />
+          <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-surface via-surface/70 to-transparent" />
+          <div className="relative px-8 py-8 flex flex-wrap items-end justify-between gap-6">
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-[0.3em] text-acid/80">
+                {greeting}
+                {user ? `, ${user}` : ''}
+              </div>
+              <h1 id="dashboard-heading" className="text-4xl font-display font-bold tracking-tight mt-2">
+                DASHBOARD
+              </h1>
+              <p className="text-white/50 text-sm mt-1">Manage your connected hardware ecosystem</p>
             </div>
-            <h1 id="dashboard-heading" className="text-4xl font-display font-bold tracking-tight mt-2">
-              DASHBOARD
-            </h1>
-            <p className="text-white/50 text-sm mt-1">Manage your connected hardware ecosystem</p>
-          </div>
-          <dl className="flex flex-wrap gap-3">
-            <HeroStat label="Connected" value={devices ? `${devices.length} ${devices.length === 1 ? 'device' : 'devices'}` : '—'} />
-            {lowest && (
+            <dl className="flex flex-wrap gap-3">
+              <HeroStat label="Connected" value={devices ? `${devices.length} ${devices.length === 1 ? 'device' : 'devices'}` : '—'} />
+              {lowest && (
+                <HeroStat
+                  label="Lowest battery"
+                  value={`${deviceStates[lowest.id].battery}%`}
+                  detail={lowest.name}
+                  tone={deviceStates[lowest.id].battery! <= 15 ? 'warn' : 'ok'}
+                />
+              )}
               <HeroStat
-                label="Lowest battery"
-                value={`${deviceStates[lowest.id].battery}%`}
-                detail={lowest.name}
-                tone={deviceStates[lowest.id].battery! <= 15 ? 'warn' : 'ok'}
+                label="Setup"
+                value={setupProblems ? `${setupProblems} to fix` : 'All set'}
+                tone={setupProblems ? 'warn' : 'ok'}
               />
-            )}
-            <HeroStat
-              label="Setup"
-              value={setupProblems ? `${setupProblems} to fix` : 'All set'}
-              tone={setupProblems ? 'warn' : 'ok'}
-            />
-          </dl>
-        </div>
-      </section>
+            </dl>
+          </div>
+        </section>
+      ) : (
+        <h1 id="dashboard-heading" className="text-4xl font-display font-bold tracking-tight">
+          DASHBOARD
+        </h1>
+      )}
 
       {setupProblems > 0 && (
         <button
@@ -362,211 +369,74 @@ const DashboardView = ({
         </button>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {loading ? (
-          Array.from({ length: 2 }).map((_, i) => <div key={i} className="glass-card h-64 animate-pulse bg-white/5" />)
-        ) : devices && devices.length > 0 ? (
-          devices.map((device) => {
-            const state = deviceStates[device.id];
-            return (
-              <GlassCard key={device.id} onClick={() => onDeviceClick(viewForDeviceType(device.type))}>
-                <div className="flex justify-between items-start mb-4">
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-white/40">{device.type}</div>
-                  {device.capabilities.has_battery && (
-                    <div className="flex items-center gap-2 text-[10px] font-mono text-acid">
-                      {state?.charging ? <Zap size={12} /> : <Battery size={12} />}
-                      {state?.battery != null ? `${state.battery}%` : '--%'}
-                    </div>
-                  )}
-                </div>
-                <div className="aspect-square relative mb-6 overflow-hidden rounded-lg bg-charcoal/50 border border-white/5 p-4">
-                  <DeviceArt
-                    name={device.name}
-                    catalogId={device.catalog_id}
-                    className="w-full h-full group-hover:scale-105 transition-transform duration-700"
-                  />
-                </div>
-                <h3 className="font-display font-bold text-lg tracking-wide group-hover:text-acid transition-colors">
-                  {device.name}
-                </h3>
-                <div className="flex items-center gap-2 mt-2 text-[10px] font-bold text-white/20 uppercase tracking-widest">
-                  <Cpu size={10} />
-                  {device.connection ?? 'USB'} {device.vid_pid}
-                  {device.firmware ? ` · FW ${device.firmware}` : ''}
-                </div>
-              </GlassCard>
-            );
-          })
-        ) : (
-          <div className="glass-card p-8 md:col-span-2 lg:col-span-4 flex items-center gap-6">
-            <div className="w-12 h-12 rounded-full border-2 border-current flex items-center justify-center text-white/20 shrink-0">
-              <Plus size={24} />
-            </div>
-            <div className="space-y-1">
-              <div className="text-sm font-bold uppercase tracking-widest">
-                {error ? 'Cannot reach your devices' : 'No Razer devices detected'}
-              </div>
-              <div className="text-xs text-white/40">
-                {error ?? 'Plug in a device supported by OpenRazer. It will appear here automatically.'}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <SystemStatsCard className="lg:col-span-2" />
-        <ActiveProfileCard devices={devices} onOpenProfiles={onOpenProfiles} />
-      </div>
-    </div>
-  );
-};
-
-const CHECK_STYLES: Record<
-  SystemCheck['status'],
-  { icon: React.ElementType; tone: string; border: string; word: string }
-> = {
-  ok: { icon: CircleCheck, tone: 'text-acid', border: 'border-white/5', word: 'OK' },
-  info: { icon: Info, tone: 'text-sky-300', border: 'border-white/5', word: 'Note' },
-  warn: { icon: TriangleAlert, tone: 'text-amber-300', border: 'border-amber-400/30', word: 'Attention' },
-  fail: { icon: CircleX, tone: 'text-red-400', border: 'border-red-500/40', word: 'Problem' },
-};
-
-/** Text with `code` spans, as the backend writes commands inside sentences. */
-const WithCode = ({ text }: { text: string }) => (
-  <>
-    {text.split('`').map((part, i) =>
-      i % 2 ? (
-        <code key={i} className="font-mono text-[11px] text-white bg-white/10 rounded px-1 py-0.5">
-          {part}
-        </code>
-      ) : (
-        <React.Fragment key={i}>{part}</React.Fragment>
-      ),
-    )}
-  </>
-);
-
-const CommandLine = ({ command }: { command: string }) => {
-  const [copied, setCopied] = useState(false);
-  const copy = () => {
-    navigator.clipboard
-      ?.writeText(command)
-      .then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      })
-      .catch(() => {});
-  };
-  return (
-    <div className="flex items-start gap-3 rounded-lg bg-black/40 border border-white/10 px-4 py-3">
-      <Terminal size={14} className="text-white/30 mt-0.5 shrink-0" />
-      <code className="flex-1 font-mono text-[11px] leading-relaxed text-white/80 break-words select-all">{command}</code>
-      <button
-        onClick={copy}
-        title="Copy the command"
-        className="shrink-0 flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-white/40 hover:text-acid transition-colors"
-      >
-        {copied ? <Check size={12} /> : <Copy size={12} />}
-        {copied ? 'Copied' : 'Copy'}
-      </button>
-    </div>
-  );
-};
-
-const SystemView = ({
-  checks,
-  error,
-  loading,
-  onRefresh,
-}: {
-  checks: SystemCheck[] | null;
-  error: string | null;
-  loading: boolean;
-  onRefresh: () => void;
-}) => {
-  const problems = (checks ?? []).filter((c) => c.status === 'warn' || c.status === 'fail').length;
-  return (
-    <div className="p-8 space-y-8 max-w-4xl">
-      <div className="flex justify-between items-end gap-6">
-        <div>
-          <h1 className="text-4xl font-display font-bold tracking-tight">SYSTEM</h1>
-          <p className="text-white/40 text-sm mt-1">Checks that this computer is set up for the Ctrl app</p>
-        </div>
-        <button
-          onClick={onRefresh}
-          disabled={loading}
-          className="px-4 py-2 rounded-lg border border-white/10 text-xs font-bold uppercase tracking-widest text-white/60 hover:text-acid hover:border-acid/40 transition-all flex items-center gap-2 disabled:opacity-50"
-        >
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          Check again
-        </button>
-      </div>
-
-      {error && !checks ? (
-        <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-6 text-sm text-red-300">{error}</div>
-      ) : !checks ? (
-        <div className="space-y-4">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="glass-card h-24 animate-pulse bg-white/5" />
-          ))}
-        </div>
-      ) : (
-        <>
-          <div
-            className={`flex items-center gap-4 rounded-xl border bg-glass backdrop-blur-xl p-6 ${problems ? 'border-amber-400/30' : 'border-acid/20'}`}
-          >
-            {problems ? (
-              <TriangleAlert size={24} className="text-amber-300 shrink-0" />
-            ) : (
-              <CircleCheck size={24} className="text-acid shrink-0" />
-            )}
-            <div>
-              <div className="text-sm font-bold uppercase tracking-widest">
-                {problems === 0
-                  ? 'All set'
-                  : `${problems} ${problems === 1 ? 'thing needs' : 'things need'} attention`}
-              </div>
-              <div className="text-xs text-white/40 mt-1">
-                {problems === 0
-                  ? 'The drivers, the OpenRazer daemon and the permissions for remapping are ready.'
-                  : 'Each one says what is wrong and how to fix it. Run the command in a terminal, then check again.'}
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {checks.map((c) => {
-              const style = CHECK_STYLES[c.status];
-              const Icon = style.icon;
+      {cards.devices && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          {loading ? (
+            Array.from({ length: 2 }).map((_, i) => <div key={i} className="glass-card h-64 animate-pulse bg-white/5" />)
+          ) : devices && devices.length > 0 ? (
+            devices.map((device) => {
+              const state = deviceStates[device.id];
               return (
-                <div key={c.id} className={`flex gap-4 rounded-xl border bg-glass backdrop-blur-xl p-6 ${style.border}`}>
-                  <Icon size={20} className={`${style.tone} shrink-0 mt-0.5`} />
-                  <div className="flex-1 min-w-0 space-y-3">
-                    <div className="flex items-baseline justify-between gap-4">
-                      <h3 className="text-sm font-bold">{c.label}</h3>
-                      <span className={`text-[10px] font-bold uppercase tracking-widest ${style.tone}`}>{style.word}</span>
-                    </div>
-                    <p className="text-xs text-white/60 leading-relaxed">
-                      <WithCode text={c.detail} />
-                    </p>
-                    {c.fix && (
-                      <p className="text-xs text-white/85 leading-relaxed">
-                        <WithCode text={c.fix} />
-                      </p>
+                <GlassCard key={device.id} onClick={() => onDeviceClick(viewForDeviceType(device.type))}>
+                  <div className="flex justify-between items-start mb-4">
+                    <div className="text-[10px] font-bold uppercase tracking-widest text-white/40">{device.type}</div>
+                    {device.capabilities.has_battery && (
+                      <div className="flex items-center gap-2 text-[10px] font-mono text-acid">
+                        {state?.charging ? <Zap size={12} /> : <Battery size={12} />}
+                        {state?.battery != null ? `${state.battery}%` : '--%'}
+                      </div>
                     )}
-                    {c.command && <CommandLine command={c.command} />}
                   </div>
-                </div>
+                  <div className="aspect-square relative mb-6 overflow-hidden rounded-lg bg-charcoal/50 border border-white/5 p-4">
+                    <DeviceArt
+                      name={device.name}
+                      catalogId={device.catalog_id}
+                      className="w-full h-full group-hover:scale-105 transition-transform duration-700"
+                    />
+                  </div>
+                  <h3 className="font-display font-bold text-lg tracking-wide group-hover:text-acid transition-colors">
+                    {device.name}
+                  </h3>
+                  <div className="flex items-center gap-2 mt-2 text-[10px] font-bold text-white/20 uppercase tracking-widest">
+                    <Cpu size={10} />
+                    {device.connection ?? 'USB'} {device.vid_pid}
+                    {device.firmware ? ` · FW ${device.firmware}` : ''}
+                  </div>
+                </GlassCard>
               );
-            })}
-          </div>
-        </>
+            })
+          ) : (
+            <div className="glass-card p-8 md:col-span-2 lg:col-span-4 flex items-center gap-6">
+              <div className="w-12 h-12 rounded-full border-2 border-current flex items-center justify-center text-white/20 shrink-0">
+                <Plus size={24} />
+              </div>
+              <div className="space-y-1">
+                <div className="text-sm font-bold uppercase tracking-widest">
+                  {error ? 'Cannot reach your devices' : 'No Razer devices detected'}
+                </div>
+                <div className="text-xs text-white/40">
+                  {error ?? 'Plug in a device supported by OpenRazer. It will appear here automatically.'}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
-      <div className="pt-8 border-t border-border">
-        <ThemePicker />
-      </div>
+      {(cards.performance || cards.profile) && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:items-start">
+          {cards.performance && (
+            <SystemStatsCard className={cards.profile ? 'lg:col-span-2' : 'lg:col-span-3'} onCustomize={onCustomize} />
+          )}
+          {cards.profile && (
+            <ActiveProfileCard
+              devices={devices}
+              onOpenProfiles={onOpenProfiles}
+              className={cards.performance ? '' : 'lg:col-span-3'}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -1733,6 +1603,12 @@ const DeviceView = ({
 
 export default function App() {
   const [activeView, setActiveView] = useState<ViewType>('Dashboard');
+  const [systemTab, setSystemTabState] = useState<SystemTab>(savedSystemTab);
+  const pageScroll = useRef<HTMLDivElement>(null);
+  const setSystemTab = useCallback((tab: SystemTab) => {
+    setSystemTabState(tab);
+    saveSystemTab(tab);
+  }, []);
   // The device a device page shows: the header names it rather than the first of its type.
   const [shownDevice, setShownDevice] = useState<{ view: string; name: string } | null>(null);
   const showDevice = useCallback((name: string) => setShownDevice({ view: activeView, name }), [activeView]);
@@ -1774,7 +1650,7 @@ export default function App() {
   useEffect(() => {
     if (activeView === 'System') loadChecks();
   }, [activeView, loadChecks]);
-  const setupProblems = (checks ?? []).filter((c) => c.status === 'warn' || c.status === 'fail').length;
+  const setupProblems = problemCount(checks);
 
   // Poll the backend so hot-plugged devices and daemon restarts show up.
   useEffect(() => {
@@ -1911,6 +1787,7 @@ export default function App() {
               <div className="text-sm font-display font-bold tracking-wide">{activeDeviceName}</div>
             </div>
             <div className="flex items-center gap-6">
+              <ProfileSwitcher devices={devices} onManage={() => setActiveView('Profiles')} />
               <div
                 className={`flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest ${status.className}`}
                 title={status.title}
@@ -1921,8 +1798,14 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto custom-scrollbar">
-            <AnimatePresence mode="wait">
+          <div ref={pageScroll} className="flex-1 overflow-y-auto custom-scrollbar">
+            {/* Each page opens at its top, once the one before has gone. */}
+            <AnimatePresence
+              mode="wait"
+              onExitComplete={() => {
+                if (pageScroll.current) pageScroll.current.scrollTop = 0;
+              }}
+            >
               <motion.div
                 key={activeView}
                 initial={{ opacity: 0, x: 20 }}
@@ -1942,8 +1825,15 @@ export default function App() {
                     error={devicesError}
                     onDeviceClick={(type) => setActiveView(type)}
                     setupProblems={setupProblems}
-                    onOpenSystem={() => setActiveView('System')}
+                    onOpenSystem={() => {
+                      setSystemTab('setup');
+                      setActiveView('System');
+                    }}
                     onOpenProfiles={() => setActiveView('Profiles')}
+                    onCustomize={() => {
+                      setSystemTab('dashboard');
+                      setActiveView('System');
+                    }}
                     user={systemInfo?.user}
                   />
                 ) : activeView === 'Profiles' ? (
@@ -1955,7 +1845,16 @@ export default function App() {
                 ) : activeView === 'Audio' ? (
                   <AudioPage />
                 ) : activeView === 'System' ? (
-                  <SystemView checks={checks} error={checksError} loading={checksLoading} onRefresh={loadChecks} />
+                  <SystemPage
+                    checks={checks}
+                    error={checksError}
+                    loading={checksLoading}
+                    onRefresh={loadChecks}
+                    tab={systemTab}
+                    onTab={setSystemTab}
+                    health={health}
+                    info={systemInfo}
+                  />
                 ) : (
                   <DeviceView
                     type={activeView}

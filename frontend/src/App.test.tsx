@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { DeviceLightingPreview } from './components/LightingPhoto';
+import { reloadDashboard } from './data/dashboard';
+import { reloadProfiles } from './data/profiles';
 import { json, mockApi, type Call } from './test/api';
 import recorded from './test/backend.json';
 
@@ -83,6 +85,9 @@ beforeEach(() => {
   // Studio's live sync sends lighting as it changes; this test only looks.
   localStorage.setItem('razerctrl.studio', JSON.stringify({ liveSync: false }));
   localStorage.removeItem('razerctrl.sidebar');
+  localStorage.removeItem('razerctrl.dashboard');
+  localStorage.removeItem('razerctrl.systemTab');
+  reloadDashboard();
 });
 
 const sidebar = () => screen.getByRole('complementary');
@@ -150,8 +155,147 @@ describe('the app, against the mock backend', () => {
     const check = (await screen.findByRole('heading', { name: 'Ctrl app service' })).closest('div.flex')!.parentElement!;
     expect(check).toHaveTextContent(/runs from a terminal/);
     expect(check).toHaveTextContent(/npm run service/);
-    expect(screen.getByRole('radiogroup', { name: 'Theme' })).toBeInTheDocument();
     noProblem();
+  });
+
+  it('splits the System page into tabs and remembers the one open', async () => {
+    const { unmount } = render(<App />);
+    await screen.findByText('Razer Tartarus V2');
+    await open(/^System/);
+    const tabs = within(screen.getByRole('tablist', { name: 'System' })).getAllByRole('tab');
+    expect(tabs.map((t) => t.textContent)).toEqual(['Setup1 problem', 'Appearance', 'Dashboard', 'About']);
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Ctrl app service');
+
+    // Arrow keys move along the tabs, as in any tab list.
+    tabs[0].focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Appearance' })).toHaveFocus();
+    expect(screen.getByRole('radiogroup', { name: 'Theme' })).toBeInTheDocument();
+    expect(screen.queryByText('Ctrl app service')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'About' }));
+    const about = screen.getByRole('tabpanel');
+    expect(about).toHaveTextContent('Mock devices');
+    expect(about).toHaveTextContent('gaming-pc · Arch Linux');
+    expect(about).toHaveTextContent('Linux 6.18.2-arch1-1');
+    expect(about).toHaveTextContent('~/.config/razerctrl');
+    unmount();
+
+    // It opens on the same tab next time.
+    render(<App />);
+    await screen.findByText('Razer Tartarus V2');
+    await open(/^System/);
+    expect(screen.getByRole('tab', { name: 'About' })).toHaveAttribute('aria-selected', 'true');
+    expect(changes()).toEqual([]);
+  });
+
+  it('shows every drive with its space, and what you pick for the dashboard', async () => {
+    render(<App />);
+    const card = (await screen.findByRole('heading', { name: 'System Performance' })).closest('section')!;
+    const drives = await within(card).findByRole('list', { name: 'Drives' });
+    expect(within(drives).getAllByRole('listitem').map((d) => d.querySelector('[title]')?.textContent)).toEqual([
+      'Samsung SSD 980 PRO 2TB',
+      'ST2000DM008-2UB102',
+      'Ultra USB 3.0',
+    ]);
+    // The NVMe drive holds / and /boot, and is nearly full.
+    const nvme = within(drives).getByRole('meter', { name: 'Samsung SSD 980 PRO 2TB space used' });
+    expect(nvme).toHaveAttribute('aria-valuenow', '98');
+    expect(nvme.firstElementChild).toHaveClass('bg-red-400');
+    expect(drives).toHaveTextContent('NVMe SSD · 2 TB · /, /boot');
+    expect(drives).toHaveTextContent('USB drive · 64 GB · Not mounted');
+    // Standard shows no cores, swap or drive speeds.
+    expect(within(card).queryByRole('list', { name: 'CPU cores' })).not.toBeInTheDocument();
+    expect(card).not.toHaveTextContent(/Swap|Read /);
+
+    // The card's button opens System → Dashboard.
+    await userEvent.click(within(card).getByRole('button', { name: 'Choose what shows' }));
+    expect(screen.getByRole('tab', { name: 'Dashboard' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('radio', { name: /^Detailed/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /^Ultra USB 3\.0/ }));
+    // Ticking off a reading makes a custom set.
+    await userEvent.click(screen.getByRole('checkbox', { name: /^Network/ }));
+    expect(screen.getByRole('radio', { name: /^Custom/ })).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(screen.getByRole('checkbox', { name: /^Devices/ }));
+    expect(JSON.parse(localStorage.getItem('razerctrl.dashboard')!)).toMatchObject({
+      level: 'custom',
+      hiddenDrives: ['0c9b2e6f7d14'],
+      cards: { devices: false },
+    });
+
+    await open(/^Dashboard/);
+    const detailed = (await screen.findByRole('heading', { name: 'System Performance' })).closest('section')!;
+    expect(within(detailed).getByRole('list', { name: 'CPU cores' }).children).toHaveLength(8);
+    expect(within(detailed).getByText('Core 4: 90% at 4.70 GHz')).toBeInTheDocument();
+    expect(detailed).toHaveTextContent('Swap 1.0 GB of 8.0 GB');
+    expect(detailed).toHaveTextContent('Core 2450 MHz · Memory 1000 MHz');
+    expect(detailed).toHaveTextContent('148 / 186 W');
+    expect(detailed).toHaveTextContent('Read 52.4 MB/s · write 1.3 MB/s');
+    expect(detailed).not.toHaveTextContent('Ultra USB 3.0');
+    expect(detailed).not.toHaveTextContent('Network');
+    // The device cards are off, but the setup notice still shows.
+    expect(screen.queryByText('Razer Tartarus V2')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /1 setup problem may stop/ })).toBeInTheDocument();
+    expect(changes()).toEqual([]);
+  });
+
+  it('switches profiles from the top bar', async () => {
+    const viper = { id: 'viper-mock-001', remap_id: 'razer:viper-ultimate', vid_pid: '1532:007c', name: 'Razer Viper Ultimate' };
+    const away = { id: 'basilisk-001', vid_pid: '1532:00aa', name: 'Razer Basilisk V3 Pro' };
+    const profiles = [
+      { version: 1, name: 'Work', saved: '2026-12-01T10:00:00Z', devices: [{ ...viper, performance: { dpi: [800, 800] } }] },
+      { version: 1, name: 'Games', saved: '2026-12-02T10:00:00Z', devices: [{ ...viper, performance: { dpi: [1600, 1600] } }] },
+      { version: 1, name: 'Travel', saved: '2026-12-03T10:00:00Z', devices: [away] },
+    ];
+    let active: { name: string; applied: string } | null = { name: 'Work', applied: '2026-12-10T10:00:00Z' };
+    ({ calls } = mockApi({
+      ...backend(),
+      '/remap/razer:tartarus-v2': TARTARUS_REMAP,
+      '/profiles': () => ({ profiles, active }),
+      'POST /profiles/Games/apply': () => {
+        active = { name: 'Games', applied: '2026-12-20T10:00:00Z' };
+        return {
+          name: 'Games',
+          applied: true,
+          results: [{ id: 'viper-mock-001', name: 'Razer Viper Ultimate', status: 'applied', done: ['DPI'], problems: [] }],
+        };
+      },
+    }));
+    await reloadProfiles();
+    render(<App />);
+    await screen.findByText('Razer Tartarus V2');
+
+    const button = screen.getByRole('button', { name: 'Profile: Work' });
+    await userEvent.click(button);
+    const menu = screen.getByRole('menu', { name: 'Profiles' });
+    const items = within(menu).getAllByRole('menuitemradio');
+    expect(items.map((i) => i.textContent)).toEqual(['Work', 'Games', 'Travel']);
+    expect(items[0]).toHaveAttribute('aria-checked', 'true');
+    expect(items[0]).toHaveFocus();
+    // None of Travel's devices are connected.
+    expect(items[2]).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(items[1]).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(within(menu).getByRole('menuitem', { name: /Manage profiles/ })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Games' }));
+    expect(await screen.findByRole('button', { name: 'Profile: Games' })).toBeInTheDocument();
+    expect(changes()).toEqual(['POST /profiles/Games/apply']);
+    expect(screen.getAllByText('Applied “Games”.').length).toBeGreaterThan(0);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Profile: Games' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /Manage profiles/ }));
+    expect(await screen.findByRole('heading', { name: /PROFILES/i, level: 1 })).toBeInTheDocument();
+    expect(changes()).toEqual(['POST /profiles/Games/apply']);
+    // The next test starts without these profiles.
+    mockApi(backend());
+    await reloadProfiles();
   });
 
   it('shows a Tartarus binding saved on the backend', async () => {
@@ -166,7 +310,7 @@ describe('the app, against the mock backend', () => {
   it('greets you and sums things up at the top of the dashboard', async () => {
     render(<App />);
     const banner = (await screen.findByRole('heading', { name: 'DASHBOARD' })).closest('section')!;
-    expect(await within(banner).findByText(/, albertm$/)).toBeInTheDocument();
+    expect(await within(banner).findByText(/, alex$/)).toBeInTheDocument();
     expect(await within(banner).findByText('6 devices')).toBeInTheDocument();
     // The Viper Ultimate is the only device with a battery.
     expect(await within(banner).findByText('85%')).toBeInTheDocument();

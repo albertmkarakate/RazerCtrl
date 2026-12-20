@@ -65,6 +65,11 @@ GAMESIR_RULE_COMMAND = (
     " | sudo tee /etc/udev/rules.d/99-razerctrl-gamesir.rules"
     " && sudo udevadm control --reload"
 )
+# SATA drives report their temperature through the kernel's drivetemp module, which most
+# distributions don't load.
+DRIVETEMP_COMMAND = (
+    "echo drivetemp | sudo tee /etc/modules-load.d/drivetemp.conf && sudo modprobe drivetemp"
+)
 # Steam Input's virtual "Microsoft X-Box 360 pad".
 STEAM_PAD = "Vendor=28de Product=11ff"
 # The systemd user service `npm run service` installs (scripts/service.sh), and the app's
@@ -695,6 +700,37 @@ def steam_check():
     return _check("steam", label, "ok", "Steam isn't adding a virtual controller.")
 
 
+def drive_temps_check():
+    """Whether SATA drives can report their temperature to the dashboard. Shown only on a
+    computer with SATA drives (USB drives don't report one)."""
+    block = Path("/sys/block")
+    try:
+        names = sorted(d.name for d in block.iterdir() if re.match(r"sd[a-z]+$", d.name))
+    except OSError:
+        names = []
+    sata = [
+        n
+        for n in names
+        if "/usb" not in os.path.realpath(block / n)
+        and _read(block / n / "size").strip() not in ("", "0")
+    ]
+    if not sata:
+        return None
+    label = "Drive temperatures"
+    drives = "Your SATA drive" if len(sata) == 1 else f"Your {len(sata)} SATA drives"
+    if Path("/sys/module/drivetemp").exists():
+        return _check("drive-temps", label, "ok", f"{drives} report their temperature.")
+    return _check(
+        "drive-temps",
+        label,
+        "info",
+        f"{drives} can't show their temperature on the dashboard until the kernel's drivetemp"
+        " module is loaded. NVMe drives report theirs without it.",
+        "Load it now and every time the computer starts:",
+        DRIVETEMP_COMMAND,
+    )
+
+
 # --- Running as a service --------------------------------------------------------------------
 
 
@@ -792,6 +828,7 @@ def run_checks(mode, forced_mock, daemon_running, daemon_version):
         ("case-lighting", "Case lighting (/dev/hidraw)", case_lighting_check),
         ("controller-lighting", "Controller lighting (/dev/hidraw)", controller_lighting_check),
         ("steam", "Steam Input", steam_check),
+        ("drive-temps", "Drive temperatures", drive_temps_check),
         ("service", "Ctrl app service", service_check),
     )
     results = []

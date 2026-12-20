@@ -18,7 +18,15 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * The dashboard's card: the last profile applied, and a quick switch to the others. In a file of
  * its own, so the Profiles page can be loaded only when it is opened.
  */
-export function ActiveProfileCard({ devices, onOpenProfiles }: { devices: Device[] | null; onOpenProfiles: () => void }) {
+export function ActiveProfileCard({
+  devices,
+  onOpenProfiles,
+  className = '',
+}: {
+  devices: Device[] | null;
+  onOpenProfiles: () => void;
+  className?: string;
+}) {
   const { profiles, active } = useProfiles();
   const [busy, setBusy] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>(null);
@@ -41,7 +49,7 @@ export function ActiveProfileCard({ devices, onOpenProfiles }: { devices: Device
   };
 
   return (
-    <div className="glass-card p-6 flex flex-col">
+    <div className={`glass-card p-6 flex flex-col ${className}`}>
       <div className="flex justify-between items-center mb-6">
         <h3 className="font-display font-bold uppercase tracking-widest text-sm">Active Profile</h3>
         <Layers size={16} className="text-acid" />

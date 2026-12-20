@@ -366,6 +366,26 @@ def test_steam_check(system):
     assert sc.steam_check()["status"] == "info"
 
 
+def test_drive_temps_check(system):
+    assert sc.drive_temps_check() is None  # no SATA drives
+    system("/sys/block/nvme0n1/size", "100\n")
+    usb = system("/sys/devices/usb2/2-3/host8/block/sdd/size", "100\n").parent
+    (system.root / "sys/block/sdd").symlink_to(usb)
+    assert sc.drive_temps_check() is None  # a USB stick doesn't report one anyway
+
+    system("/sys/block/sda/size", "100\n")
+    system("/sys/block/sdb/size", "100\n")
+    system("/sys/block/sdc/size", "0\n")  # an empty card reader
+    missing = sc.drive_temps_check()
+    assert missing["status"] == "info" and missing["id"] == "drive-temps"
+    assert missing["detail"].startswith("Your 2 SATA drives")
+    assert missing["command"] == sc.DRIVETEMP_COMMAND
+    assert "/etc/modules-load.d/drivetemp.conf" in missing["command"]
+
+    system("/sys/module/drivetemp/refcnt", "0\n")
+    assert sc.drive_temps_check()["status"] == "ok"
+
+
 def test_a_broken_check_does_not_hide_the_others(system, monkeypatch):
     def broken():
         raise RuntimeError("boom")

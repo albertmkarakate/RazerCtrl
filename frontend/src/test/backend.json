@@ -745,6 +745,14 @@
      "status": "ok"
     },
     {
+     "command": "echo drivetemp | sudo tee /etc/modules-load.d/drivetemp.conf && sudo modprobe drivetemp",
+     "detail": "Your 3 SATA drives can't show their temperature on the dashboard until the kernel's drivetemp module is loaded. NVMe drives report theirs without it.",
+     "fix": "Load it now and every time the computer starts:",
+     "id": "drive-temps",
+     "label": "Drive temperatures",
+     "status": "info"
+    },
+    {
      "command": "cd /home/albertm/Projects/razerctrl && npm run service",
      "detail": "The Ctrl app runs from a terminal (`npm run dev` or `npm start`), so it stops when that does, and so do your bindings.",
      "fix": "Run it as a service instead: it starts when you log in and keeps running without a terminal. No sudo needed.",
@@ -758,61 +766,166 @@
  },
  "/system/info": {
   "body": {
-   "hostname": "cachyos-ryzen",
-   "kernel": "7.3.9-1-cachyos",
-   "os": "CachyOS",
-   "user": "albertm"
+   "config_dir": "~/.config/razerctrl",
+   "hostname": "gaming-pc",
+   "kernel": "6.18.2-arch1-1",
+   "os": "Arch Linux",
+   "user": "alex"
   },
   "status": 200
  },
  "/system/stats": {
   "body": {
    "cpu": {
+    "cores": [
+     {
+      "load": 34.8,
+      "mhz": 4566
+     },
+     {
+      "load": 48.0,
+      "mhz": 3750
+     },
+     {
+      "load": 12.5,
+      "mhz": 2200
+     },
+     {
+      "load": 90.0,
+      "mhz": 4700
+     },
+     {
+      "load": 34.8,
+      "mhz": 4566
+     },
+     {
+      "load": 48.0,
+      "mhz": 3750
+     },
+     {
+      "load": 12.5,
+      "mhz": 2200
+     },
+     {
+      "load": 90.0,
+      "mhz": 4700
+     }
+    ],
     "load": 25.0,
+    "mhz": 4700,
     "model": "AMD Ryzen 7 5800X",
     "sensor": "Tctl",
-    "temp": 78.2
+    "temp": 72.4
    },
    "drives": [
     {
-     "name": "Sabrent",
-     "temp": 26.9
+     "device": "nvme0n1",
+     "filesystems": [
+      {
+       "free": 39000000000,
+       "fstype": "btrfs",
+       "mount": "/",
+       "size": 1999000000000,
+       "used": 1960000000000
+      },
+      {
+       "free": 800000000,
+       "fstype": "vfat",
+       "mount": "/boot",
+       "size": 1000000000,
+       "used": 200000000
+      }
+     ],
+     "id": "5f1c0e2a9b31",
+     "kind": "nvme",
+     "name": "Samsung SSD 980 PRO 2TB",
+     "read_bps": 52400000,
+     "size": 2000000000000,
+     "temp": 41.9,
+     "write_bps": 1250000
     },
     {
-     "name": "CT2000P3PSSD8",
-     "temp": 36.9
+     "device": "sda",
+     "filesystems": [
+      {
+       "free": 848000000000,
+       "fstype": "ext4",
+       "mount": "/mnt/storage",
+       "size": 1968000000000,
+       "used": 1120000000000
+      }
+     ],
+     "id": "a83d771c04ef",
+     "kind": "hdd",
+     "name": "ST2000DM008-2UB102",
+     "read_bps": 0,
+     "size": 2000000000000,
+     "temp": null,
+     "write_bps": 0
+    },
+    {
+     "device": "sdb",
+     "filesystems": [],
+     "id": "0c9b2e6f7d14",
+     "kind": "usb",
+     "name": "Ultra USB 3.0",
+     "read_bps": 0,
+     "size": 64000000000,
+     "temp": null,
+     "write_bps": 0
     }
    ],
    "fans": [
     {
      "label": "GPU fan",
      "rpm": 957
+    },
+    {
+     "label": "CPU fan",
+     "rpm": 1120
     }
    ],
    "gpus": [
     {
+     "clock_mhz": 2450,
+     "fan_percent": 20,
      "fan_rpm": 957.0,
      "hotspot": 60.0,
      "load": 90.0,
-     "name": "AMD GPU",
-     "power_w": 48.0,
+     "mem_clock_mhz": 1000,
+     "name": "AMD Radeon RX 6700 XT",
+     "power_cap_w": 186,
+     "power_w": 148.0,
      "temp": 57.0,
-     "vram_total": 12868124672,
-     "vram_used": 6418616320
+     "vram_total": 12884901888,
+     "vram_used": 6442450944
     }
    ],
    "memory": {
-    "total": 33558192128,
-    "used": 11845251072
+    "swap_total": 8589934592,
+    "swap_used": 1073741824,
+    "total": 34359738368,
+    "used": 11811160064
+   },
+   "network": {
+    "adapters": [
+     "enp5s0"
+    ],
+    "down_bps": 2400000,
+    "up_bps": 180000
    },
    "power": {
     "battery": null,
-    "choices": [],
+    "choices": [
+     "power-saver",
+     "balanced",
+     "performance"
+    ],
     "plugged_in": null,
-    "profile": null,
-    "source": null
+    "profile": "balanced",
+    "source": "power-profiles-daemon"
    },
-   "time": 1797794659.381144
+   "time": 1797800000.0
   },
   "status": 200
  }

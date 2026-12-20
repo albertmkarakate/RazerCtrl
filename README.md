@@ -20,9 +20,9 @@
 - ⚡ **Performance Tuning**: Granular DPI adjustment, with up to five DPI stages you can add, remove and set, and high-frequency polling rate control. A wireless mouse's sleep timer (1 to 15 minutes) and the battery level at which it blinks to warn it's low (5% to 25%).
 - ⌨️ **Key Remapping**: Bind any key, button or wheel to keys, combos, typed text, media and mouse actions, or to DPI, lighting and profile actions; applied by the built-in evdev/uinput remapper, also for non-Razer devices such as the Redragon K587 PRO.
 - ⏺️ **Macros**: Record key presses and pauses, edit them, and bind a macro to a key on a remapped device.
-- 🌡️ **System Monitor**: The dashboard shows live CPU and GPU temperature and load, memory, fans, drive temperatures and the power profile, read from the kernel's sensors.
+- 🌡️ **System Monitor**: The dashboard shows live CPU and GPU temperature and load, memory, fans, the power profile and every drive with its free space and temperature, read from the kernel's sensors. Pick Basic, Standard or Detailed (adding every core, clocks, swap, network and drive speeds), or your own set, and which drives and cards show, on the System page's Dashboard tab.
 - 🔊 **Audio**: Volume and mute for every output, microphone and app, the default devices, and which output each app plays through, via PipeWire or PulseAudio (`pactl`).
-- 📁 **Profiles**: Save your devices' lighting (the K587 PRO's, an Alienware's case lights and a GameSir T4 Kaleid's too), brightness, DPI and DPI stages, polling rate, a wireless mouse's sleep timer and low-battery warning, and button bindings, and switch between setups in one click from the Profiles page or the dashboard. Stored in `~/.config/razerctrl/profiles/`.
+- 📁 **Profiles**: Save your devices' lighting (the K587 PRO's, an Alienware's case lights and a GameSir T4 Kaleid's too), brightness, DPI and DPI stages, polling rate, a wireless mouse's sleep timer and low-battery warning, and button bindings, and switch between setups in one click from the top bar, the Profiles page or the dashboard. Stored in `~/.config/razerctrl/profiles/`.
 
 ---
 
