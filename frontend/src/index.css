@@ -6,13 +6,16 @@
   --font-display: "Outfit Variable", sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
   
+  /* The accent ("acid" in class names), background, panels and lines. A theme (data/themes.ts)
+     sets these on the page root, and everything else is mixed from them. */
   --color-acid: #00FF41;
   --color-charcoal: #0D0D0D;
   --color-surface: #1A1A1A;
   --color-border: #2A2A2A;
   --color-glass: rgba(255, 255, 255, 0.03);
   
-  --shadow-neon: 0 0 15px rgba(0, 255, 65, 0.3);
+  --shadow-neon: 0 0 15px color-mix(in oklab, var(--color-acid) 30%, transparent);
+  --shadow-glow: 0 0 10px color-mix(in oklab, var(--color-acid) 50%, transparent);
   --shadow-glass: 0 8px 32px 0 rgba(0, 0, 0, 0.8);
 }
 
@@ -28,6 +31,15 @@
     @apply bg-glass backdrop-blur-xl border border-white/5 rounded-xl shadow-glass;
   }
   
+  /* An active icon's glow, in the accent. */
+  .icon-glow {
+    filter: drop-shadow(0 0 5px color-mix(in oklab, var(--color-acid) 50%, transparent));
+  }
+  /* A faint pool of the accent behind a device. */
+  .bg-accent-pool {
+    background: radial-gradient(circle at center, color-mix(in oklab, var(--color-acid) 3%, transparent) 0%, transparent 70%);
+  }
+
   .custom-scrollbar::-webkit-scrollbar {
     width: 4px;
   }
@@ -53,7 +65,7 @@
   position: absolute; transform: translate(-50%, -50%); pointer-events: auto;
   display: flex; align-items: center; justify-content: center; gap: 0.15em;
   height: calc(var(--s) * 2.4cqw); min-width: calc(var(--s) * 2.4cqw); padding: 0 calc(var(--s) * 0.45cqw);
-  border-radius: 9999px; border: 1px solid rgba(0,255,65,.55);
+  border-radius: 9999px; border: 1px solid color-mix(in oklab, var(--color-acid) 55%, transparent);
   background: rgba(13,13,13,.75); color: rgba(255,255,255,.8);
   font-family: var(--font-mono); font-weight: 600; line-height: 1;
   font-size: calc(var(--s) * 1.1cqw); white-space: nowrap; cursor: pointer;
@@ -68,12 +80,12 @@
 .hotspot-long { font-size: calc(var(--s) * 0.78cqw); padding: 0 calc(var(--s) * 0.3cqw); }
 .hotspot-num { position: absolute; top: 9%; left: 11%; font-size: .6em; opacity: .75; }
 .hotspot-glyph { font-size: 1.2em; }
-.hotspot:hover { border-color: #00ff41; color: #fff; background: rgba(0,255,65,.18); }
-.hotspot.is-bound { border-color: rgba(0,255,65,.95); background: rgba(0,60,20,.82); color: #eaffef; box-shadow: 0 0 10px rgba(0,255,65,.35); }
+.hotspot:hover { border-color: var(--color-acid); color: #fff; background: color-mix(in oklab, var(--color-acid) 18%, transparent); }
+.hotspot.is-bound { border-color: color-mix(in oklab, var(--color-acid) 95%, transparent); background: color-mix(in oklab, var(--color-acid) 24%, rgba(13,13,13,.82)); color: color-mix(in oklab, var(--color-acid) 10%, #fff); box-shadow: 0 0 10px color-mix(in oklab, var(--color-acid) 35%, transparent); }
 .hotspot.is-fixed { border-style: dashed; border-color: rgba(255,255,255,.25); color: rgba(255,255,255,.45); }
 /* Not "pulse": Tailwind's animate-pulse has a keyframes of that name, and the build kept only one. */
-.hotspot.is-selected { border-color: #00ff41; background: #00ff41; color: #0d0d0d; animation: hotspot-pulse 1.2s infinite; }
-@keyframes hotspot-pulse { 0% { box-shadow: 0 0 2px rgba(0,255,65,.4);} 50% { box-shadow: 0 0 14px rgba(0,255,65,1);} 100% { box-shadow: 0 0 2px rgba(0,255,65,.4);} }
+.hotspot.is-selected { border-color: var(--color-acid); background: var(--color-acid); color: #0d0d0d; animation: hotspot-pulse 1.2s infinite; }
+@keyframes hotspot-pulse { 0% { box-shadow: 0 0 2px color-mix(in oklab, var(--color-acid) 40%, transparent);} 50% { box-shadow: 0 0 14px var(--color-acid);} 100% { box-shadow: 0 0 2px color-mix(in oklab, var(--color-acid) 40%, transparent);} }
 
 /* Studio lays out by its own width, not the window's: the sidebar and browser pane change how much
    room it has. Narrow: one column. Medium: the right-hand cards go under the left ones. Wide: three. */

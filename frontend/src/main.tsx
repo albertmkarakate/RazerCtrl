@@ -7,6 +7,10 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/outfit';
 import '@fontsource-variable/jetbrains-mono';
 import './index.css';
+import { applyTheme, savedTheme } from './data/themes';
+
+// Before the first paint, so the page never flashes the default colours.
+applyTheme(savedTheme());
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

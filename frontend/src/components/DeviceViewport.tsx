@@ -85,7 +85,7 @@ export function DeviceViewport({ device, fallbackName, activeTab, selectedHotspo
         ) : svgContent ? (
           <div
             className="w-full h-full absolute inset-0 flex items-center justify-center pointer-events-none [&>svg]:w-full [&>svg]:h-full"
-            style={{ color: activeTab === 'Lighting' ? '#333' : 'rgba(0, 255, 65, 0.2)' }}
+            style={{ color: activeTab === 'Lighting' ? '#333' : 'color-mix(in oklab, var(--color-acid) 20%, transparent)' }}
             dangerouslySetInnerHTML={{ __html: svgContent }}
           />
         ) : (

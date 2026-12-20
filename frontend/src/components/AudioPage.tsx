@@ -103,7 +103,7 @@ function VolumeControl({ volume, muted, label, mic, onVolume, onMute }: {
       <div className="relative h-5 flex-1 flex items-center">
         <div className="relative w-full h-1 bg-border rounded-full overflow-hidden">
           <div
-            className={`absolute inset-y-0 left-0 ${muted ? 'bg-white/20' : 'bg-acid shadow-[0_0_10px_rgba(0,255,65,0.5)]'}`}
+            className={`absolute inset-y-0 left-0 ${muted ? 'bg-white/20' : 'bg-acid shadow-glow'}`}
             style={{ width: `${pct}%` }}
           />
           {max > 100 && <div className="absolute inset-y-0 w-px bg-white/40" style={{ left: `${(100 / max) * 100}%` }} />}

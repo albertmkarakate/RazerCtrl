@@ -82,6 +82,7 @@ beforeEach(() => {
   ({ calls } = mockApi({ ...backend(), '/remap/razer:tartarus-v2': TARTARUS_REMAP }));
   // Studio's live sync sends lighting as it changes; this test only looks.
   localStorage.setItem('razerctrl.studio', JSON.stringify({ liveSync: false }));
+  localStorage.removeItem('razerctrl.sidebar');
 });
 
 const sidebar = () => screen.getByRole('complementary');
@@ -149,6 +150,7 @@ describe('the app, against the mock backend', () => {
     const check = (await screen.findByRole('heading', { name: 'Ctrl app service' })).closest('div.flex')!.parentElement!;
     expect(check).toHaveTextContent(/runs from a terminal/);
     expect(check).toHaveTextContent(/npm run service/);
+    expect(screen.getByRole('radiogroup', { name: 'Theme' })).toBeInTheDocument();
     noProblem();
   });
 
@@ -159,6 +161,18 @@ describe('the app, against the mock backend', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Customize' }));
     expect(await screen.findByTitle('Key 01 → W')).toHaveClass('is-bound');
     expect(changes()).toEqual([]);
+  });
+
+  it('greets you and sums things up at the top of the dashboard', async () => {
+    render(<App />);
+    const banner = (await screen.findByRole('heading', { name: 'DASHBOARD' })).closest('section')!;
+    expect(await within(banner).findByText(/, albertm$/)).toBeInTheDocument();
+    expect(await within(banner).findByText('6 devices')).toBeInTheDocument();
+    // The Viper Ultimate is the only device with a battery.
+    expect(await within(banner).findByText('85%')).toBeInTheDocument();
+    expect(within(banner).getByText('Razer Viper Ultimate')).toBeInTheDocument();
+    expect(await within(banner).findByText('1 to fix')).toHaveClass('text-amber-300');
+    noProblem();
   });
 
   it('names the sidebar’s controls for screen readers', async () => {
@@ -180,6 +194,34 @@ describe('the app, against the mock backend', () => {
     expect(toggle).toHaveAttribute('aria-controls', pages.id);
     await userEvent.click(toggle);
     expect(screen.getByRole('button', { name: 'Expand the sidebar' })).toHaveAttribute('aria-expanded', 'false');
+    noProblem();
+  });
+
+  it('shows only icons when the sidebar is collapsed, and remembers it', async () => {
+    const { unmount } = render(<App />);
+    await screen.findByText('Razer Tartarus V2');
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse the sidebar' }));
+    const pages = screen.getByRole('navigation', { name: 'Pages' });
+    // Each page keeps its name and count for screen readers, shows them as a tooltip, and draws
+    // no text that the narrow sidebar would cut off.
+    const mouse = await within(pages).findByRole('button', { name: 'Mouse, 1 connected' });
+    expect(mouse).toHaveAttribute('title', 'Mouse, 1 connected');
+    expect(within(mouse).getByText('Mouse')).toHaveClass('sr-only');
+    expect(within(pages).getByRole('button', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+    expect(within(pages).getByRole('separator', { name: 'Hardware' })).toBeInTheDocument();
+    expect(within(pages).queryByText('Hardware')).not.toBeInTheDocument();
+    for (const button of within(pages).getAllByRole('button')) {
+      for (const text of button.querySelectorAll('span')) {
+        if (text.textContent && !text.children.length) expect(text).toHaveClass('sr-only');
+      }
+    }
+    expect(localStorage.getItem('razerctrl.sidebar')).toBe('collapsed');
+
+    unmount();
+    render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Expand the sidebar' }));
+    expect(localStorage.getItem('razerctrl.sidebar')).toBeNull();
+    expect(within(screen.getByRole('navigation', { name: 'Pages' })).getByText('Hardware')).toBeVisible();
     noProblem();
   });
 

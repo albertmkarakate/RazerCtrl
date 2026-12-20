@@ -148,6 +148,17 @@ export const LIGHT_MAPS: Record<string, LightMap> = {
     ],
     strips: { underglow: { from: -90, clockwise: false } },
   },
+  'alienware-aurora-r10': {
+    // The front loop is the ring; the power button inside it is the head, and the strip down the
+    // left panel stands for the lit lettering (the render has no text).
+    zone: 'ring',
+    regions: [
+      { zone: 'head', x: 55.9, y: 27.4, w: 4.2, h: 5.6 },
+      { zone: 'lettering', x: 26.5, y: 27.5, w: 3.5, h: 44.5 },
+    ],
+    // The floor's reflection of the lights isn't a light.
+    exclude: [{ x: 0, y: 79, w: 100, h: 21 }],
+  },
   'redragon-k587-pro': {
     keys: K587_SLOTS.map((l) => l.key),
     exclude: [

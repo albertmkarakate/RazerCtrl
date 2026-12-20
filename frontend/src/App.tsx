@@ -12,11 +12,13 @@ import {
 } from './api';
 import {
   LayoutDashboard,
-  MousePointer2,
+  Mouse,
   PcCase,
   Keyboard,
   Headphones,
-  Monitor,
+  MonitorCog,
+  Grid3x3,
+  Workflow,
   Zap,
   Palette,
   Layers,
@@ -27,7 +29,6 @@ import {
   Maximize2,
   User,
   Activity,
-  Gamepad,
   Gamepad2,
   Plus,
   Minus,
@@ -58,6 +59,9 @@ import { BindingPicker } from './components/BindingPicker';
 import { DETECT_SECONDS, DetectControl } from './components/DetectControl';
 import { ActiveProfileCard } from './components/ActiveProfileCard';
 import { SystemStatsCard } from './components/SystemStatsCard';
+import { ThemePicker } from './components/ThemePicker';
+import { CtrlLogo, CtrlMark } from './components/Logo';
+import wavesArt from './assets/art/dashboard-waves.webp';
 import { COLOR_EFFECTS, EFFECT_LABELS, ZONE_LABELS, hasPerKey, zoneEffects } from './data/lighting';
 import { useMacros } from './data/macros';
 import { Glyph } from './components/Glyph';
@@ -94,6 +98,9 @@ const viewForDeviceType = (type: string): ViewType =>
 
 // --- Components ---
 
+/** Remembers whether the sidebar shows icons only. */
+const SIDEBAR_KEY = 'razerctrl.sidebar';
+
 const GlassCard = ({ children, className = "", onClick }: { children: React.ReactNode, className?: string, onClick?: () => void, key?: React.Key }) => (
   <div 
     onClick={onClick}
@@ -123,7 +130,7 @@ const AcidSlider = ({ value, onChange, label, min = 0, max = 100, step = 1, disp
       <div className="relative h-4 flex items-center">
         <div className="relative w-full h-1 bg-border rounded-full overflow-hidden">
           <div
-            className="absolute top-0 left-0 h-full bg-acid shadow-[0_0_10px_rgba(0,255,65,0.5)]"
+            className="absolute top-0 left-0 h-full bg-acid shadow-glow"
             style={{ width: `${Math.max(0, Math.min(pct, 100))}%` }}
           />
         </div>
@@ -160,6 +167,7 @@ const SidebarItem = ({
   badge = 0,
   badgeLabel,
   alert = false,
+  collapsed = false,
 }: {
   icon: React.ComponentType<{ size?: number; className?: string }>;
   label: string;
@@ -169,30 +177,85 @@ const SidebarItem = ({
   /** What the badge counts, for screen readers: the item reads "Mouse, 1 connected", not "Mouse1". */
   badgeLabel?: (count: number) => string;
   alert?: boolean;
-}) => (
-  <button
-    onClick={onClick}
-    aria-current={active ? 'page' : undefined}
-    className={`w-full flex items-center gap-4 px-4 py-3 rounded-lg transition-all duration-300 group ${active ? 'bg-acid/10 text-acid' : 'text-white/40 hover:text-white/80 hover:bg-white/5'}`}
-  >
-    <Icon size={20} className={active ? 'drop-shadow-[0_0_5px_rgba(0,255,65,0.5)]' : ''} />
-    <span className="font-display font-medium text-sm tracking-wide">{label}</span>
-    {badge > 0 && !active && (
-      <>
-        <span
-          aria-hidden="true"
-          className={`ml-auto text-[9px] font-mono font-bold rounded px-1.5 py-0.5 ${alert ? 'text-amber-300 bg-amber-400/10' : 'text-acid/70 bg-acid/10'}`}
-        >
-          {badge}
-        </span>
-        <span className="sr-only">, {badgeLabel ? badgeLabel(badge) : badge}</span>
-      </>
-    )}
-    {active && <motion.div layoutId="sidebar-active" className="ml-auto w-1 h-4 bg-acid rounded-full shadow-neon" />}
-  </button>
-);
+  /** Icon only: the name stays for screen readers and shows as a tooltip, a count as a dot. */
+  collapsed?: boolean;
+}) => {
+  const counted = badge > 0 && !active;
+  const countText = badgeLabel ? badgeLabel(badge) : String(badge);
+  return (
+    <button
+      onClick={onClick}
+      aria-current={active ? 'page' : undefined}
+      title={collapsed ? (counted ? `${label}, ${countText}` : label) : undefined}
+      className={`relative w-full flex items-center rounded-lg transition-all duration-300 group ${
+        collapsed ? 'justify-center h-11' : 'gap-4 px-4 py-3'
+      } ${active ? 'bg-acid/10 text-acid' : 'text-white/40 hover:text-white/80 hover:bg-white/5'}`}
+    >
+      <span className="relative shrink-0">
+        <Icon size={20} className={active ? 'icon-glow' : ''} />
+        {collapsed && counted && (
+          <span
+            aria-hidden="true"
+            className={`absolute -top-1 -right-1 w-2 h-2 rounded-full ring-2 ring-surface ${alert ? 'bg-amber-300' : 'bg-acid'}`}
+          />
+        )}
+      </span>
+      <span className={collapsed ? 'sr-only' : 'font-display font-medium text-sm tracking-wide whitespace-nowrap'}>{label}</span>
+      {counted && (
+        <>
+          {!collapsed && (
+            <span
+              aria-hidden="true"
+              className={`ml-auto text-[9px] font-mono font-bold rounded px-1.5 py-0.5 ${alert ? 'text-amber-300 bg-amber-400/10' : 'text-acid/70 bg-acid/10'}`}
+            >
+              {badge}
+            </span>
+          )}
+          <span className="sr-only">, {countText}</span>
+        </>
+      )}
+      {active && (
+        <motion.div
+          layoutId="sidebar-active"
+          className={`w-1 h-4 bg-acid rounded-full shadow-neon ${collapsed ? 'absolute right-0' : 'ml-auto'}`}
+        />
+      )}
+    </button>
+  );
+};
+
+/** A group heading in the sidebar ("Hardware"), or a thin line when it shows icons only. */
+const SidebarSection = ({ label, collapsed }: { label: string; collapsed: boolean }) =>
+  collapsed ? (
+    <div role="separator" aria-label={label} className="my-3 mx-3 h-px bg-border" />
+  ) : (
+    <div className="pt-4 pb-2 px-4 text-[10px] font-bold text-white/20 uppercase tracking-[0.2em]">{label}</div>
+  );
 
 // --- Views ---
+
+/** A figure in the dashboard's banner. */
+const HeroStat = ({
+  label,
+  value,
+  detail,
+  tone = 'plain',
+}: {
+  label: string;
+  value: string;
+  detail?: string;
+  tone?: 'plain' | 'ok' | 'warn';
+}) => (
+  <div className="min-w-[8.5rem] rounded-xl border border-white/10 bg-charcoal/60 backdrop-blur-md px-4 py-3">
+    <dt className="text-[9px] font-bold uppercase tracking-widest text-white/40">{label}</dt>
+    <dd
+      className={`font-display font-bold text-lg mt-0.5 ${tone === 'warn' ? 'text-amber-300' : tone === 'ok' ? 'text-acid' : 'text-white'}`}
+    >
+      {value}
+    </dd>
+    {detail && <dd className="text-[10px] text-white/40 truncate max-w-[10rem]">{detail}</dd>}
+  </div>
+);
 
 const DashboardView = ({
   devices,
@@ -201,6 +264,7 @@ const DashboardView = ({
   setupProblems,
   onOpenSystem,
   onOpenProfiles,
+  user,
 }: {
   devices: Device[] | null;
   error: string | null;
@@ -208,6 +272,8 @@ const DashboardView = ({
   setupProblems: number;
   onOpenSystem: () => void;
   onOpenProfiles: () => void;
+  /** Who is logged in, to greet them. */
+  user?: string | null;
 }) => {
   const [deviceStates, setDeviceStates] = useState<Record<string, DeviceState>>({});
   const deviceIds = (devices ?? []).map((d) => d.id).join(',');
@@ -224,15 +290,59 @@ const DashboardView = ({
   }, [deviceIds]);
 
   const loading = devices === null && !error;
+  const hour = new Date().getHours();
+  const greeting = hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  // The device that needs charging first.
+  const lowest = (devices ?? [])
+    .filter((d) => d.capabilities.has_battery && deviceStates[d.id]?.battery != null)
+    .sort((a, b) => deviceStates[a.id].battery! - deviceStates[b.id].battery!)[0];
 
   return (
     <div className="space-y-8 p-8">
-      <div className="flex justify-between items-end">
-        <div>
-          <h1 className="text-4xl font-display font-bold tracking-tight">DASHBOARD</h1>
-          <p className="text-white/40 text-sm mt-1">Manage your connected hardware ecosystem</p>
+      <section aria-labelledby="dashboard-heading" className="relative overflow-hidden rounded-2xl border border-border bg-surface">
+        {/* The artwork is light on black, used as a mask, so it's painted in the theme's accent. */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-acid opacity-60"
+          style={{
+            maskImage: `url(${wavesArt})`,
+            WebkitMaskImage: `url(${wavesArt})`,
+            maskSize: 'cover',
+            WebkitMaskSize: 'cover',
+            maskPosition: 'right center',
+            WebkitMaskPosition: 'right center',
+          }}
+        />
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-surface via-surface/70 to-transparent" />
+        <div className="relative px-8 py-8 flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.3em] text-acid/80">
+              {greeting}
+              {user ? `, ${user}` : ''}
+            </div>
+            <h1 id="dashboard-heading" className="text-4xl font-display font-bold tracking-tight mt-2">
+              DASHBOARD
+            </h1>
+            <p className="text-white/50 text-sm mt-1">Manage your connected hardware ecosystem</p>
+          </div>
+          <dl className="flex flex-wrap gap-3">
+            <HeroStat label="Connected" value={devices ? `${devices.length} ${devices.length === 1 ? 'device' : 'devices'}` : '—'} />
+            {lowest && (
+              <HeroStat
+                label="Lowest battery"
+                value={`${deviceStates[lowest.id].battery}%`}
+                detail={lowest.name}
+                tone={deviceStates[lowest.id].battery! <= 15 ? 'warn' : 'ok'}
+              />
+            )}
+            <HeroStat
+              label="Setup"
+              value={setupProblems ? `${setupProblems} to fix` : 'All set'}
+              tone={setupProblems ? 'warn' : 'ok'}
+            />
+          </dl>
         </div>
-      </div>
+      </section>
 
       {setupProblems > 0 && (
         <button
@@ -453,6 +563,10 @@ const SystemView = ({
           </div>
         </>
       )}
+
+      <div className="pt-8 border-t border-border">
+        <ThemePicker />
+      </div>
     </div>
   );
 };
@@ -1459,7 +1573,7 @@ const DeviceView = ({
         </div>
 
         {/* Center Hero Panel */}
-        <div className="flex-1 relative flex flex-col bg-[radial-gradient(circle_at_center,_rgba(0,255,65,0.03)_0%,_transparent_70%)] overflow-hidden">
+        <div className="flex-1 relative flex flex-col bg-accent-pool overflow-hidden">
           {!live && (
             <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 px-3 py-1.5 rounded-full border border-amber-400/30 bg-amber-400/10 text-[10px] font-bold uppercase tracking-widest text-amber-300">
               Preview · no {type.toLowerCase()} connected
@@ -1622,7 +1736,13 @@ export default function App() {
   // The device a device page shows: the header names it rather than the first of its type.
   const [shownDevice, setShownDevice] = useState<{ view: string; name: string } | null>(null);
   const showDevice = useCallback((name: string) => setShownDevice({ view: activeView, name }), [activeView]);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => localStorage.getItem(SIDEBAR_KEY) === 'collapsed');
+  const toggleSidebar = () =>
+    setIsSidebarCollapsed((collapsed) => {
+      if (collapsed) localStorage.removeItem(SIDEBAR_KEY);
+      else localStorage.setItem(SIDEBAR_KEY, 'collapsed');
+      return !collapsed;
+    });
   // Who is signed in and on which computer, for the sidebar.
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
   useEffect(() => {
@@ -1710,20 +1830,18 @@ export default function App() {
         {/* Sidebar */}
         <motion.aside
           animate={{ width: isSidebarCollapsed ? 80 : 260 }}
-          className="bg-surface border-r border-border flex flex-col shrink-0 z-20"
+          className="bg-surface border-r border-border flex flex-col shrink-0 z-20 overflow-hidden"
         >
-          <div className="p-6 flex items-center justify-between">
-            {!isSidebarCollapsed && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="text-acid font-display font-black text-xl tracking-tighter italic"
-              >
-                NEON<span className="text-white">SUITE</span>
+          <div className={`flex items-center ${isSidebarCollapsed ? 'flex-col gap-3 px-3 pt-5 pb-3' : 'justify-between p-6'}`}>
+            {isSidebarCollapsed ? (
+              <CtrlMark size={30} label="Ctrl" className="text-acid icon-glow" />
+            ) : (
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+                <CtrlLogo size={26} />
               </motion.div>
             )}
             <button
-              onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+              onClick={toggleSidebar}
               aria-label={isSidebarCollapsed ? 'Expand the sidebar' : 'Collapse the sidebar'}
               aria-expanded={!isSidebarCollapsed}
               aria-controls="sidebar-pages"
@@ -1734,34 +1852,44 @@ export default function App() {
             </button>
           </div>
 
-          <nav id="sidebar-pages" aria-label="Pages" className="flex-1 px-4 py-2 space-y-1 overflow-y-auto custom-scrollbar">
-            <SidebarItem icon={LayoutDashboard} label="Dashboard" active={activeView === 'Dashboard'} onClick={() => setActiveView('Dashboard')} />
-            <div className="pt-4 pb-2 px-4 text-[10px] font-bold text-white/20 uppercase tracking-[0.2em]">Hardware</div>
-            <SidebarItem icon={MousePointer2} label="Mouse" badge={countOf('mouse')} badgeLabel={connectedLabel} active={activeView === 'Mouse'} onClick={() => setActiveView('Mouse')} />
-            <SidebarItem icon={Keyboard} label="Keyboard" badge={countOf('keyboard')} badgeLabel={connectedLabel} active={activeView === 'Keyboard'} onClick={() => setActiveView('Keyboard')} />
-            <SidebarItem icon={Gamepad2} label="Keypad" badge={countOf('keypad')} badgeLabel={connectedLabel} active={activeView === 'Keypad'} onClick={() => setActiveView('Keypad')} />
-            <SidebarItem icon={Gamepad} label="Controller" badge={countOf('controller')} badgeLabel={connectedLabel} active={activeView === 'Controller'} onClick={() => setActiveView('Controller')} />
+          <nav
+            id="sidebar-pages"
+            aria-label="Pages"
+            className={`flex-1 py-2 space-y-1 overflow-y-auto overflow-x-hidden custom-scrollbar ${isSidebarCollapsed ? 'px-3' : 'px-4'}`}
+          >
+            <SidebarItem collapsed={isSidebarCollapsed} icon={LayoutDashboard} label="Dashboard" active={activeView === 'Dashboard'} onClick={() => setActiveView('Dashboard')} />
+            <SidebarSection label="Hardware" collapsed={isSidebarCollapsed} />
+            <SidebarItem collapsed={isSidebarCollapsed} icon={Mouse} label="Mouse" badge={countOf('mouse')} badgeLabel={connectedLabel} active={activeView === 'Mouse'} onClick={() => setActiveView('Mouse')} />
+            <SidebarItem collapsed={isSidebarCollapsed} icon={Keyboard} label="Keyboard" badge={countOf('keyboard')} badgeLabel={connectedLabel} active={activeView === 'Keyboard'} onClick={() => setActiveView('Keyboard')} />
+            <SidebarItem collapsed={isSidebarCollapsed} icon={Grid3x3} label="Keypad" badge={countOf('keypad')} badgeLabel={connectedLabel} active={activeView === 'Keypad'} onClick={() => setActiveView('Keypad')} />
+            <SidebarItem collapsed={isSidebarCollapsed} icon={Gamepad2} label="Controller" badge={countOf('controller')} badgeLabel={connectedLabel} active={activeView === 'Controller'} onClick={() => setActiveView('Controller')} />
             {(countOf('pc') > 0 || activeView === 'PC') && (
-              <SidebarItem icon={PcCase} label="PC" badge={countOf('pc')} badgeLabel={connectedLabel} active={activeView === 'PC'} onClick={() => setActiveView('PC')} />
+              <SidebarItem collapsed={isSidebarCollapsed} icon={PcCase} label="PC" badge={countOf('pc')} badgeLabel={connectedLabel} active={activeView === 'PC'} onClick={() => setActiveView('PC')} />
             )}
-            <SidebarItem icon={Headphones} label="Audio" active={activeView === 'Audio'} onClick={() => setActiveView('Audio')} />
-            <SidebarItem icon={Monitor} label="System" badge={setupProblems} badgeLabel={problemsLabel} alert active={activeView === 'System'} onClick={() => setActiveView('System')} />
+            <SidebarItem collapsed={isSidebarCollapsed} icon={Headphones} label="Audio" active={activeView === 'Audio'} onClick={() => setActiveView('Audio')} />
+            <SidebarItem collapsed={isSidebarCollapsed} icon={MonitorCog} label="System" badge={setupProblems} badgeLabel={problemsLabel} alert active={activeView === 'System'} onClick={() => setActiveView('System')} />
 
-            <div className="pt-4 pb-2 px-4 text-[10px] font-bold text-white/20 uppercase tracking-[0.2em]">Software</div>
-            <SidebarItem icon={Layers} label="Profiles" active={activeView === 'Profiles'} onClick={() => setActiveView('Profiles')} />
-            <SidebarItem icon={Palette} label="Studio" active={activeView === 'Studio'} onClick={() => setActiveView('Studio')} />
-            <SidebarItem icon={Cpu} label="Macros" active={activeView === 'Macro'} onClick={() => setActiveView('Macro')} />
+            <SidebarSection label="Software" collapsed={isSidebarCollapsed} />
+            <SidebarItem collapsed={isSidebarCollapsed} icon={Layers} label="Profiles" active={activeView === 'Profiles'} onClick={() => setActiveView('Profiles')} />
+            <SidebarItem collapsed={isSidebarCollapsed} icon={Palette} label="Studio" active={activeView === 'Studio'} onClick={() => setActiveView('Studio')} />
+            <SidebarItem collapsed={isSidebarCollapsed} icon={Workflow} label="Macros" active={activeView === 'Macro'} onClick={() => setActiveView('Macro')} />
           </nav>
 
-          <div className="p-4 border-t border-border">
+          <div className={`border-t border-border ${isSidebarCollapsed ? 'p-3' : 'p-4'}`}>
             <div
-              className="flex items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/5"
-              title={systemInfo ? `${systemInfo.os}, Linux ${systemInfo.kernel}` : undefined}
+              className={`flex items-center rounded-xl ${isSidebarCollapsed ? 'justify-center' : 'gap-3 p-3 bg-white/5 border border-white/5'}`}
+              title={
+                systemInfo
+                  ? `${isSidebarCollapsed ? `${systemInfo.user} on ${systemInfo.hostname}, ` : ''}${systemInfo.os}, Linux ${systemInfo.kernel}`
+                  : undefined
+              }
             >
               <div className="w-10 h-10 rounded-lg bg-acid/20 flex items-center justify-center text-acid shrink-0 font-display font-bold">
                 {systemInfo?.user ? systemInfo.user.charAt(0).toUpperCase() : <User size={20} />}
               </div>
-              {!isSidebarCollapsed && (
+              {isSidebarCollapsed ? (
+                <span className="sr-only">{systemInfo ? `${systemInfo.user} on ${systemInfo.hostname}` : 'This computer'}</span>
+              ) : (
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="overflow-hidden">
                   <div className="text-xs font-bold truncate">{systemInfo?.user ?? 'This computer'}</div>
                   <div className="text-[10px] text-white/40 truncate">
@@ -1816,6 +1944,7 @@ export default function App() {
                     setupProblems={setupProblems}
                     onOpenSystem={() => setActiveView('System')}
                     onOpenProfiles={() => setActiveView('Profiles')}
+                    user={systemInfo?.user}
                   />
                 ) : activeView === 'Profiles' ? (
                   <ProfilesPage devices={devices} />

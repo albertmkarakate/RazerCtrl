@@ -30,7 +30,7 @@ export function DeviceArt({ name, catalogId, className = '', thumb = false }: Pr
   return (
     <div
       className={`flex items-center justify-center [&>svg]:w-full [&>svg]:h-full ${className}`}
-      style={{ color: 'rgba(0, 255, 65, 0.35)' }}
+      style={{ color: 'color-mix(in oklab, var(--color-acid) 35%, transparent)' }}
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   );
