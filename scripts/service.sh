@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs RazerCtrl as a systemd user service, so it starts when you log in and keeps running
+# Runs the app as a systemd user service, so it starts when you log in and keeps running
 # without a terminal. No sudo needed.
 #
 #   npm run service          build the app, install the service and (re)start it
@@ -35,7 +35,7 @@ write_unit() {
     mkdir -p "$UNIT_DIR"
     {
         echo "[Unit]"
-        echo "Description=RazerCtrl (http://localhost:$PORT)"
+        echo "Description=Ctrl app (http://localhost:$PORT)"
         echo "After=openrazer-daemon.service"
         echo
         echo "[Service]"
@@ -57,7 +57,7 @@ write_unit() {
 
 need_systemd() {
     systemctl --user show-environment >/dev/null 2>&1 ||
-        fail "There's no systemd user session here, so RazerCtrl can't run as a service. Start it with: npm start"
+        fail "There's no systemd user session here, so the Ctrl app can't run as a service. Start it with: npm start"
 }
 
 port_taken() {
@@ -78,10 +78,10 @@ start() {
     need_systemd
     # Something else on the port (`npm run dev`, `npm start`) would keep the service from starting.
     if port_taken && ! systemctl --user is-active --quiet "$UNIT"; then
-        fail "Something is already using port $PORT, probably RazerCtrl started with npm run dev or npm start. Stop it, then run npm run service again."
+        fail "Something is already using port $PORT, probably the Ctrl app started with npm run dev or npm start. Stop it, then run npm run service again."
     fi
     [ -x "$ROOT/.venv/bin/python" ] && [ -d "$ROOT/frontend/node_modules" ] ||
-        fail "RazerCtrl isn't set up yet. Run npm run setup first."
+        fail "The Ctrl app isn't set up yet. Run npm run setup first."
 
     echo "==> Building the app"
     npm run --silent build --prefix "$ROOT/frontend" >/dev/null
@@ -91,7 +91,7 @@ start() {
     for _ in $(seq 40); do
         if healthy; then
             echo "--------------------------------------------------"
-            echo "RazerCtrl runs at http://localhost:$PORT and starts when you log in."
+            echo "The Ctrl app runs at http://localhost:$PORT and starts when you log in."
             echo "Stop it for now:   systemctl --user stop razerctrl-backend"
             echo "Remove it:         npm run service:remove"
             echo "--------------------------------------------------"
@@ -110,7 +110,7 @@ remove() {
     rm -f "$UNIT_DIR/$UNIT"
     systemctl --user daemon-reload
     systemctl --user reset-failed "$UNIT" 2>/dev/null || true
-    echo "RazerCtrl no longer starts when you log in. Start it by hand with: npm start"
+    echo "The Ctrl app no longer starts when you log in. Start it by hand with: npm start"
 }
 
 case "${1:-start}" in

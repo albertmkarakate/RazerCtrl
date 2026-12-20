@@ -1,4 +1,4 @@
-"""The case lighting RazerCtrl sets on Alienware desktops (alienware_lighting.py), with a fake
+"""The case lighting the app sets on Alienware desktops (alienware_lighting.py), with a fake
 lighting controller in place of the real one, and its API routes. Nothing reaches a real PC."""
 
 import json

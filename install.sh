@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# RazerCtrl installer for Linux: system packages, groups and device access, the app's
+# The Ctrl app's installer for Linux: system packages, groups and device access, the app's
 # dependencies, a systemd user service that starts it when you log in, and an app menu entry.
-# Run it from the RazerCtrl folder as your normal user; it asks for sudo when it needs it.
+# Run it from the app's folder as your normal user; it asks for sudo when it needs it.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -81,7 +81,7 @@ sudo udevadm control --reload
 sudo udevadm trigger --action=change --sysname-match=uinput
 
 # An Alienware desktop's case lighting controller (USB 187c:0550) is raw HID, root-only by
-# default: let the input group reach it, so RazerCtrl can set the case lights.
+# default: let the input group reach it, so the app can set the case lights.
 if ls /sys/bus/hid/devices/*:187C:0550.* >/dev/null 2>&1; then
     echo "==> Letting the input group set this Alienware's case lighting (/dev/hidraw)"
     echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="187c", ATTRS{idProduct}=="0550", GROUP="input", MODE="0660"' |
@@ -107,7 +107,7 @@ if systemctl --user cat openrazer-daemon.service &>/dev/null; then
 fi
 
 # 5. Python venv + npm dependencies, then build the UI
-echo "==> Installing RazerCtrl's dependencies"
+echo "==> Installing the Ctrl app's dependencies"
 bash scripts/setup.sh
 echo "==> Building the app"
 npm run build
@@ -116,13 +116,13 @@ npm run build
 # login, once the new groups apply (`npm run service` starts it now).
 bash scripts/service.sh enable
 
-# 7. App menu entry that opens RazerCtrl in a window of its own.
-echo "==> Adding RazerCtrl to the app menu"
+# 7. App menu entry that opens the app in a window of its own.
+echo "==> Adding the Ctrl app to the app menu"
 bash scripts/launcher.sh install >/dev/null
 
 echo "--------------------------------------------------"
-echo "RazerCtrl is installed."
+echo "The Ctrl app is installed."
 echo "Log out and back in (or reboot) so the group changes apply."
-echo "RazerCtrl then starts by itself: open it from your app menu, or at http://localhost:8000."
+echo "The Ctrl app then starts by itself: open it from your app menu, or at http://localhost:8000."
 echo "Its System page checks that drivers, groups and permissions are set up."
 echo "--------------------------------------------------"

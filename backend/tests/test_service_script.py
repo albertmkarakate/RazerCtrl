@@ -67,7 +67,7 @@ def test_enable_installs_the_service_without_starting_it(run):
     assert f"WorkingDirectory={ROOT}\n" in unit
     assert f'ExecStart="{ROOT}/.venv/bin/python" "{ROOT}/backend/run.py"\n' in unit
     assert "Environment=RAZERCTRL_RELOAD=0\n" in unit
-    assert "Description=RazerCtrl (http://localhost:8000)\n" in unit
+    assert "Description=Ctrl app (http://localhost:8000)\n" in unit
     assert "WantedBy=default.target\n" in unit
     assert "RAZERCTRL_PORT" not in unit and "RAZERCTRL_HOST" not in unit
 
@@ -77,7 +77,7 @@ def test_the_service_keeps_host_and_port(run):
     unit = run.unit.read_text()
     assert 'Environment="RAZERCTRL_HOST=0.0.0.0"\n' in unit
     assert 'Environment="RAZERCTRL_PORT=8123"\n' in unit
-    assert "Description=RazerCtrl (http://localhost:8123)\n" in unit
+    assert "Description=Ctrl app (http://localhost:8123)\n" in unit
 
 
 def test_folders_with_spaces_and_percent_signs(run, tmp_path):

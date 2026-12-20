@@ -48,7 +48,7 @@ describe('ErrorBoundary', () => {
         <Page />
       </ErrorBoundary>,
     );
-    expect(screen.getByRole('alert')).toHaveTextContent('RazerCtrl ran into a problem');
+    expect(screen.getByRole('alert')).toHaveTextContent('The Ctrl app ran into a problem');
     expect(screen.queryByRole('button', { name: /Try again/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Reload app/ })).toBeInTheDocument();
   });
@@ -63,7 +63,7 @@ describe('ErrorBoundary', () => {
     fireEvent.click(screen.getByRole('button', { name: /Copy details/ }));
     expect(await screen.findByRole('button', { name: /Copied/ })).toBeInTheDocument();
     const report = vi.mocked(navigator.clipboard.writeText).mock.calls[0][0];
-    expect(report).toMatch(/^RazerCtrl: The Studio page failed\n/);
+    expect(report).toMatch(/^Ctrl app: The Studio page failed\n/);
     expect(report).toContain('Error: lights is undefined');
   });
 

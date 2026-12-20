@@ -199,7 +199,7 @@ def test_desktop_actions_on_another_desktop(desktop):
     desktop("XFCE", ["xfwm4"])
     assert resolve("Virtual Desktop Left") is None
     assert remapper.why_unsent("Virtual Desktop Left") == (
-        "RazerCtrl knows this shortcut on KDE Plasma and GNOME only"
+        "The Ctrl app knows this shortcut on KDE Plasma and GNOME only"
     )
 
 
@@ -369,7 +369,7 @@ def test_manager_says_why_an_action_cant_be_sent(tmp_path, monkeypatch, desktop)
     }
     assert manager.update("1234:9999", True, bindings)["not_applied"] == {
         "KEY_A": remapper.TEXT_PROBLEM,
-        "KEY_B": "RazerCtrl knows this shortcut on KDE Plasma and GNOME only",
+        "KEY_B": "The Ctrl app knows this shortcut on KDE Plasma and GNOME only",
         "KEY_C": "This action can't be sent from Linux yet",
     }
 

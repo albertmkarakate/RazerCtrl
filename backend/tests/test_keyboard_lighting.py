@@ -1,4 +1,4 @@
-"""The lighting RazerCtrl draws itself on the Redragon K587 PRO (keyboard_lighting.py), with a fake
+"""The lighting the app draws itself on the Redragon K587 PRO (keyboard_lighting.py), with a fake
 HID link in place of the keyboard, and its API routes. Nothing reaches a real keyboard."""
 
 import pytest

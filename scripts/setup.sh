@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Set up RazerCtrl for local development: Python venv for the backend + frontend npm deps.
+# Set up the app for local development: Python venv for the backend + frontend npm deps.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -65,7 +65,7 @@ export const PART_LABELS: Record<ProfilePart, string> = {
   bindings: 'Bindings',
 };
 
-/** The parts of a device a profile can save: lighting (also the keyboards RazerCtrl lights
+/** The parts of a device a profile can save: lighting (also the keyboards the app lights
  * itself), and on Razer devices the Performance tab's DPI, polling and power settings. */
 export function savableParts(device: Device): ProfilePart[] {
   const caps = device.capabilities;

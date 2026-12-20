@@ -1,4 +1,4 @@
-# Python deps for the RazerCtrl backend, installed into .venv by `npm run setup`.
+# Python deps for the Ctrl app's backend, installed into .venv by `npm run setup`.
 #
 # openrazer (python-openrazer), dbus-python and evdev come from your distro
 # packages; the venv is created with --system-site-packages so it can see them:

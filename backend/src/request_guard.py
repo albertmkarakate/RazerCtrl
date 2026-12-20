@@ -1,4 +1,4 @@
-"""Blocks requests that web pages on other sites make to RazerCtrl's API.
+"""Blocks requests that web pages on other sites make to the app's API.
 
 The API changes lighting and remaps keyboards, and it listens on localhost, so any page open in
 the browser can reach it. CORS doesn't stop that on its own: it only stops other sites reading
@@ -55,14 +55,14 @@ def rejection(headers, path, any_host=False):
     """
     host = headers.get("host", "")
     if not any_host and not is_loopback(_hostname(host)):
-        return "RazerCtrl only answers requests addressed to localhost"
+        return "The Ctrl app only answers requests addressed to localhost"
 
     origin = headers.get("origin")
     if origin is not None:
         origin_host = _hostname(urlsplit(origin).netloc) if origin != "null" else None
         same_origin = urlsplit(origin).netloc.lower() == host.lower()
         if not (is_loopback(origin_host) or same_origin):
-            return "RazerCtrl doesn't accept requests from other websites"
+            return "The Ctrl app doesn't accept requests from other websites"
         return None
 
     if headers.get("sec-fetch-site") == "cross-site":
@@ -71,7 +71,7 @@ def rejection(headers, path, any_host=False):
             API_PREFIXES
         )
         if not opening_app:
-            return "RazerCtrl doesn't accept requests from other websites"
+            return "The Ctrl app doesn't accept requests from other websites"
     return None
 
 

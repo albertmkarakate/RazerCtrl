@@ -897,7 +897,7 @@ export function StudioPage({ devices }: { devices: Device[] | null }) {
                       ? target?.type === 'pc'
                         ? 'Built-in plays the look stored in the PC, the one it shows at power-on.'
                         : target?.type === 'controller'
-                          ? 'Built-in puts back the lights the controller had before RazerCtrl first changed them.'
+                          ? 'Built-in puts back the lights the controller had before the Ctrl app first changed them.'
                           : "Built-in hands the lights back to the keyboard's own effect, the one you pick with its Fn keys."
                       : `${effectLabel} picks its own colours.`}
                 </p>

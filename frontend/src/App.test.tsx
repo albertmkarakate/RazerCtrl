@@ -142,11 +142,11 @@ describe('the app, against the mock backend', () => {
     noProblem();
   });
 
-  it('says on the System page whether RazerCtrl runs as a service', async () => {
+  it('says on the System page whether the Ctrl app runs as a service', async () => {
     render(<App />);
     await screen.findByText('Razer Tartarus V2');
     await open(/^System/);
-    const check = (await screen.findByRole('heading', { name: 'RazerCtrl service' })).closest('div.flex')!.parentElement!;
+    const check = (await screen.findByRole('heading', { name: 'Ctrl app service' })).closest('div.flex')!.parentElement!;
     expect(check).toHaveTextContent(/runs from a terminal/);
     expect(check).toHaveTextContent(/npm run service/);
     noProblem();
@@ -209,7 +209,7 @@ describe('the app, against the mock backend', () => {
     await open(/^Keypad/);
     await userEvent.click(await screen.findByRole('button', { name: 'Customize' }));
     expect(await screen.findByText('Off · the device works as normal')).toBeInTheDocument();
-    expect(screen.getByText(/A mock device: its bindings are kept until RazerCtrl stops/)).toBeInTheDocument();
+    expect(screen.getByText(/A mock device: its bindings are kept until the Ctrl app stops/)).toBeInTheDocument();
     expect(screen.queryByText(/Left Ctrl \+ Left Alt/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('switch'));
     expect(await screen.findByText('Active · 1 binding on the device')).toBeInTheDocument();
@@ -314,7 +314,7 @@ describe('the device Lighting tab', () => {
   it('says when an effect it can’t set is showing', async () => {
     serve({ '/lighting/tartarus-mock-001': { matrix: { unsupported: 'breathDual' } } });
     await openLighting(/^Keypad/);
-    expect(await screen.findByText(/an effect RazerCtrl can't set \(breathDual\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/an effect the Ctrl app can't set \(breathDual\)/)).toBeInTheDocument();
     expect(screen.queryAllByRole('button', { pressed: true })).toEqual([]);
   });
 

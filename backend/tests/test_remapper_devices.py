@@ -25,7 +25,7 @@ def _can_make_devices():
     if not os.access("/dev/uinput", os.R_OK | os.W_OK):
         return False
     try:
-        evdev.UInput({e.EV_KEY: [e.KEY_MACRO10]}, name="RazerCtrl Test Probe").close()
+        evdev.UInput({e.EV_KEY: [e.KEY_MACRO10]}, name="Ctrl Test Probe").close()
     except Exception:
         return False
     return True
@@ -149,7 +149,7 @@ def tap(ui, code):
 
 
 def test_keys_combos_and_passthrough(fake_device, session):
-    hw = fake_device(KEY_CAPS, "RazerCtrl Test Keyboard")
+    hw = fake_device(KEY_CAPS, "Ctrl Test Keyboard")
     s = session(
         {"KEY_A": "key:KEY_MACRO1", "KEY_B": "key:KEY_MACRO2+KEY_MACRO3", "KEY_C": "No Action"}
     )
@@ -171,7 +171,7 @@ def test_keys_combos_and_passthrough(fake_device, session):
 
 def test_wheel_directions(fake_device, session):
     caps = {KEY: [e.BTN_LEFT, e.BTN_RIGHT], e.EV_REL: [e.REL_X, e.REL_Y, e.REL_WHEEL]}
-    hw = fake_device(caps, "RazerCtrl Test Mouse")
+    hw = fake_device(caps, "Ctrl Test Mouse")
     s = session({"REL_WHEEL+": "key:KEY_MACRO1", "REL_WHEEL-": "key:KEY_MACRO2"})
     out = reader(s.nodes[0][1])
     send(hw, (e.EV_REL, e.REL_WHEEL, 1))
@@ -187,7 +187,7 @@ def test_wheel_directions(fake_device, session):
 
 
 def test_panic_combo_turns_remapping_off(fake_device, session):
-    hw = fake_device(KEY_CAPS, "RazerCtrl Test Keyboard")
+    hw = fake_device(KEY_CAPS, "Ctrl Test Keyboard")
     panicked = threading.Event()
     s = session({"KEY_A": "key:KEY_MACRO1"}, on_panic=panicked.set)
     for code in (e.KEY_LEFTCTRL, e.KEY_LEFTALT, e.KEY_BACKSPACE):
@@ -201,7 +201,7 @@ def test_panic_combo_turns_remapping_off(fake_device, session):
 
 
 def test_unplugging_ends_the_session(fake_device, session):
-    hw = fake_device(KEY_CAPS, "RazerCtrl Test Keyboard")
+    hw = fake_device(KEY_CAPS, "Ctrl Test Keyboard")
     s = session({"KEY_A": "key:KEY_MACRO1"})
     hw.close()
     s.join(3)
@@ -220,7 +220,7 @@ def test_bindings_follow_a_razer_mouse_from_cable_to_dongle(tmp_path, monkeypatc
         product = input_devices.parse_vid_pid(usb_id)[1]
         ui = evdev.UInput(
             caps,
-            name="RazerCtrl Test Mouse",
+            name="Ctrl Test Mouse",
             vendor=0x1532,
             product=product,
             phys="razerctrl-test/hw",
@@ -259,7 +259,7 @@ def test_bindings_follow_a_razer_mouse_from_cable_to_dongle(tmp_path, monkeypatc
 def test_a_device_action_reaches_the_action_handler(fake_device, tmp_path):
     """A key bound to DPI Up asks the action handler (a stand-in here) to do it, on its own
     thread, and sends nothing itself."""
-    hw = fake_device(KEY_CAPS, "RazerCtrl Test Keyboard")
+    hw = fake_device(KEY_CAPS, "Ctrl Test Keyboard")
     called, calls = threading.Event(), []
 
     def actions(key, name):
@@ -294,7 +294,7 @@ def later(seconds, fn, *args):
 def test_detect_hears_a_control_without_grabbing_it(fake_device):
     """A control that sends another code than usual, as a mapping stored on the device makes
     it: detect hears it, and so do other programs (the device isn't grabbed)."""
-    hw = fake_device(MACRO_KEYS, "RazerCtrl Test Keyboard")
+    hw = fake_device(MACRO_KEYS, "Ctrl Test Keyboard")
     raw = reader(hw)
     later(0.3, tap, hw, e.KEY_MACRO2)
     started = time.monotonic()
@@ -305,7 +305,7 @@ def test_detect_hears_a_control_without_grabbing_it(fake_device):
 
 
 def test_detect_hears_a_macro_stored_on_the_device(fake_device):
-    hw = fake_device(MACRO_KEYS, "RazerCtrl Test Keyboard")
+    hw = fake_device(MACRO_KEYS, "Ctrl Test Keyboard")
 
     def play():
         for code in (e.KEY_MACRO3, e.KEY_MACRO1, e.KEY_MACRO3):
@@ -320,7 +320,7 @@ def test_detect_hears_a_macro_stored_on_the_device(fake_device):
 
 
 def test_detect_gives_up_when_nothing_is_pressed(fake_device):
-    hw = fake_device(MACRO_KEYS, "RazerCtrl Test Keyboard")
+    hw = fake_device(MACRO_KEYS, "Ctrl Test Keyboard")
     assert remapper.detect_press([hw.device.path], 0.3) == {"code": None, "presses": []}
 
 
@@ -328,7 +328,7 @@ def test_detect_hears_a_remapped_device_through_its_remap(fake_device, session):
     """A remapped device's nodes are grabbed, so detect hears them through the remap: what the
     control sends before it is remapped. The remap carries on meanwhile."""
     caps = {KEY: [e.KEY_MACRO1, e.KEY_MACRO2], e.EV_REL: [e.REL_HWHEEL]}
-    hw = fake_device(caps, "RazerCtrl Test Mouse")
+    hw = fake_device(caps, "Ctrl Test Mouse")
     s = session({"KEY_MACRO1": "key:KEY_MACRO3", "REL_HWHEEL-": "key:KEY_MACRO4"})
     out = reader(s.nodes[0][1])
     later(0.2, tap, hw, e.KEY_MACRO1)
@@ -347,7 +347,7 @@ def test_detect_hears_a_remapped_device_through_its_remap(fake_device, session):
 def test_a_binding_on_what_a_control_really_sends_fires(fake_device, tmp_path):
     """The whole flow: a control (here "g2") that sends KEY_MACRO2 is detected, saved as sending
     it, and the binding keyed by that code fires."""
-    hw = fake_device(MACRO_KEYS, "RazerCtrl Test Keyboard")
+    hw = fake_device(MACRO_KEYS, "Ctrl Test Keyboard")
     manager = remapper.RemapManager(path=tmp_path / "remaps.json")
     try:
         later(0.2, tap, hw, e.KEY_MACRO2)
@@ -369,7 +369,7 @@ def test_a_binding_on_what_a_control_really_sends_fires(fake_device, tmp_path):
 
 
 def test_controller_buttons_and_triggers(fake_device, session):
-    hw = fake_device(PAD_CAPS, "RazerCtrl Test Pad")
+    hw = fake_device(PAD_CAPS, "Ctrl Test Pad")
     s = session(
         {"BTN_A": "key:KEY_MACRO1", "BTN_B": "Gamepad Button X", "ABS_Z+": "key:KEY_MACRO2"}
     )
@@ -394,7 +394,7 @@ def test_controller_buttons_and_triggers(fake_device, session):
 
 
 def test_controller_panic_combo(fake_device, session):
-    hw = fake_device(PAD_CAPS, "RazerCtrl Test Pad")
+    hw = fake_device(PAD_CAPS, "Ctrl Test Pad")
     panicked = threading.Event()
     session({"BTN_A": "key:KEY_MACRO1"}, on_panic=panicked.set)
     for code in (e.BTN_SELECT, e.BTN_START, e.BTN_MODE):
@@ -411,7 +411,7 @@ def rumble_pad(fake_device):
 
     Effects with a strong magnitude of 0x1111 are refused, as if the device were full.
     """
-    hw = fake_device({**PAD_CAPS, e.EV_FF: RUMBLE}, "RazerCtrl Test Pad", max_effects=16)
+    hw = fake_device({**PAD_CAPS, e.EV_FF: RUMBLE}, "Ctrl Test Pad", max_effects=16)
     log, stop = [], threading.Event()
 
     def driver():
@@ -524,6 +524,6 @@ def test_rumble_is_cleaned_up(rumble_pad, session):
 
 
 def test_no_rumble_without_rumble(fake_device, session):
-    fake_device(KEY_CAPS, "RazerCtrl Test Keyboard")
+    fake_device(KEY_CAPS, "Ctrl Test Keyboard")
     s = session({"KEY_A": "key:KEY_MACRO1"})
     assert e.EV_FF not in reader(s.nodes[0][1]).capabilities()

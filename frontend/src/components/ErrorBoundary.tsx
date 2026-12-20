@@ -34,13 +34,13 @@ export class ErrorBoundary extends Component<Props, State> {
     const stack = error instanceof Error ? (error.stack ?? '') : '';
     const message = stack.startsWith(title) ? stack : `${title}\n${stack}`.trim();
     this.setState({ details: `${message}\n\nIn:${info.componentStack ?? ''}`.trim() });
-    console.error(`RazerCtrl: ${this.props.what ?? 'the app'} failed to render`, error);
+    console.error(`Ctrl app: ${this.props.what ?? 'the app'} failed to render`, error);
   }
 
   private retry = () => this.setState({ error: null, details: '', copied: false, shown: false });
 
   private report = () =>
-    `RazerCtrl: ${this.props.what ?? 'the app'} failed\n${location.href}\n${navigator.userAgent}\n\n${this.state.details}`;
+    `Ctrl app: ${this.props.what ?? 'the app'} failed\n${location.href}\n${navigator.userAgent}\n\n${this.state.details}`;
 
   private copy = () => {
     const shown = () => this.setState({ shown: true });
@@ -63,7 +63,7 @@ export class ErrorBoundary extends Component<Props, State> {
           <div className="flex items-center gap-3 text-amber-300">
             <TriangleAlert className="w-5 h-5 shrink-0" />
             <div className="text-sm font-bold uppercase tracking-widest">
-              {app ? 'RazerCtrl ran into a problem' : `${what} ran into a problem`}
+              {app ? 'The Ctrl app ran into a problem' : `${what} ran into a problem`}
             </div>
           </div>
           <p className="text-xs text-white/60 leading-relaxed">

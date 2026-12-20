@@ -6,7 +6,7 @@ const device = (id: string, capabilities: Partial<DeviceCapabilities>): Device =
   ({ id, name: id, type: 'keyboard', vid_pid: '', firmware: null, capabilities }) as Device;
 
 describe('profiles', () => {
-  it('saves the lighting of the keyboards RazerCtrl lights itself', () => {
+  it('saves the lighting of the keyboards the Ctrl app lights itself', () => {
     const k587 = device('input:redragon-k587-pro', { has_lighting: true, has_brightness: true, has_remap: true });
     expect(savableParts(k587)).toEqual(['lighting', 'bindings']);
     // Off its USB cable, its lighting can't be read or set.

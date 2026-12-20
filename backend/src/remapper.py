@@ -220,7 +220,7 @@ DEADZONE = 0.15  # of a stick in mouse/scroll mode
 MOUSE_SPEED = 1400  # pixels per second at full deflection
 SCROLL_SPEED = 12  # wheel notches per second at full deflection
 TICK_SECONDS = 0.008  # pointer/scroll updates while a stick is pushed
-VIRTUAL_KBM_NAME = "RazerCtrl virtual keyboard and mouse"
+VIRTUAL_KBM_NAME = "Ctrl app virtual keyboard and mouse"
 
 # Finding out what a control sends (detect): how long to wait for a press, how long a combo or
 # a macro stored on the device may go on after it, and how long nothing has to be held for it
@@ -463,7 +463,7 @@ def why_unsent(binding):
     if binding.startswith(TEXT_PREFIX):
         return TEXT_PROBLEM
     if binding in DESKTOP_ACTIONS:
-        return "RazerCtrl knows this shortcut on KDE Plasma and GNOME only"
+        return "The Ctrl app knows this shortcut on KDE Plasma and GNOME only"
     return "This action can't be sent from Linux yet"
 
 

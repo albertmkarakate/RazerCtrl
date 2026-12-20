@@ -367,7 +367,7 @@ export function AudioPage() {
           </div>
           <p className="text-sm text-white/70">{state.error}</p>
           <p className="text-xs text-white/40">
-            RazerCtrl changes sound through <code className="text-white/60">pactl</code>, which works with PipeWire and
+            The Ctrl app changes sound through <code className="text-white/60">pactl</code>, which works with PipeWire and
             PulseAudio. This page checks again every few seconds.
           </p>
         </div>

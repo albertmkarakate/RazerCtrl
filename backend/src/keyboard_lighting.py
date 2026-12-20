@@ -1,4 +1,4 @@
-"""Lighting of non-Razer keyboards that RazerCtrl drives itself over raw HID: the Redragon K587
+"""Lighting of non-Razer keyboards that the app drives itself over raw HID: the Redragon K587
 PRO on its USB cable, whose 258a:010c chipset (Sinowealth) it shares with AULA, Kreo and other
 keyboards. It's driven the way OpenRGB's "Sinowealth Keyboard 10c" driver and SignalRGB do it,
 checked on a real K587 PRO:
@@ -12,7 +12,7 @@ checked on a real K587 PRO:
   maps straight onto it.
 - Nothing is saved on the keyboard. It shows the colours only while they keep coming, and goes
   back to its own effect (set with its Fn keys) soon after they stop. So a thread keeps sending:
-  twice a second for a still look, 20 times a second while an effect animates. If RazerCtrl
+  twice a second for a still look, 20 times a second while an effect animates. If the app
   stops, the keyboard just shows its own effect again.
 
 The app's effects here (static, breathing, spectrum, wave) are drawn by that thread. "onboard"
@@ -89,10 +89,10 @@ DEFAULTS = {
 NOTES = {
     "unplugged": "Its lighting can be set over its USB cable. Plug the cable in to change it here;"
     " over Bluetooth or the dongle, use the keyboard's Fn shortcuts.",
-    "no-access": "RazerCtrl can't reach its lighting yet: the System page has the command that"
+    "no-access": "The Ctrl app can't reach its lighting yet: the System page has the command that"
     " lets it.",
-    "unknown-model": "This keyboard answered as a model whose lights RazerCtrl doesn't know, so it"
-    " leaves its lighting alone.",
+    "unknown-model": "This keyboard answered as a model whose lights the Ctrl app doesn't know, so"
+    " it leaves its lighting alone.",
 }
 
 

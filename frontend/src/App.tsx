@@ -381,7 +381,7 @@ const SystemView = ({
       <div className="flex justify-between items-end gap-6">
         <div>
           <h1 className="text-4xl font-display font-bold tracking-tight">SYSTEM</h1>
-          <p className="text-white/40 text-sm mt-1">Checks that this computer is set up for RazerCtrl</p>
+          <p className="text-white/40 text-sm mt-1">Checks that this computer is set up for the Ctrl app</p>
         </div>
         <button
           onClick={onRefresh}
@@ -706,7 +706,7 @@ const RemapStatus = ({
       )}
       <p className="text-[10px] text-white/30 leading-relaxed">
         {state?.mock ? (
-          'A mock device: its bindings are kept until RazerCtrl stops, and no keyboard, mouse or controller is changed.'
+          'A mock device: its bindings are kept until the Ctrl app stops, and no keyboard, mouse or controller is changed.'
         ) : (
           <>
             Saved on this computer and kept after restarts.{' '}
@@ -1066,7 +1066,7 @@ const DeviceView = ({
           (isController
             ? "Connect an Xbox-style controller (USB or Bluetooth) to remap it. You're viewing a preview."
             : isPc
-              ? "RazerCtrl sets the case lights of Alienware desktops it knows. This computer's lighting controller isn't one of them. You're viewing a preview."
+              ? "The Ctrl app sets the case lights of Alienware desktops it knows. This computer's lighting controller isn't one of them. You're viewing a preview."
               : `Connect a Razer ${type.toLowerCase()} supported by OpenRazer to configure it. You're viewing a preview.`)}
       </p>
     </div>
@@ -1309,7 +1309,7 @@ const DeviceView = ({
                         <p className="text-[11px] text-white/40 leading-relaxed">
                           {shownLook.effect === 'custom'
                             ? 'Showing per-key colours from Chroma Studio. Picking an effect replaces them.'
-                            : `Showing an effect RazerCtrl can't set (${shownLook.unsupported}). Picking an effect replaces it.`}
+                            : `Showing an effect the Ctrl app can't set (${shownLook.unsupported}). Picking an effect replaces it.`}
                         </p>
                       )}
                       <div className="grid grid-cols-2 gap-3">

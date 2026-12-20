@@ -103,7 +103,7 @@ async def lifespan(_app):
     gamesir_lighting.shutdown()
 
 
-app = FastAPI(title="RazerCtrl API", lifespan=lifespan)
+app = FastAPI(title="Ctrl API", lifespan=lifespan)
 
 # Only pages served from this machine may call the API: it can remap the keyboard.
 app.add_middleware(
@@ -224,7 +224,7 @@ async def health():
 
 @app.get("/api/system/checks")
 def system_checks():
-    """Is this machine set up for RazerCtrl? Each check comes with a fix. (Runs in a thread.)"""
+    """Is this machine set up for the app? Each check comes with a fix. (Runs in a thread.)"""
     running = BACKEND_MODE == "openrazer" and bool(razer_service.check_daemon())
     version = None
     if running:

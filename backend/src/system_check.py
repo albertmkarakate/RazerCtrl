@@ -1,4 +1,4 @@
-"""Checks that this Linux machine is set up for RazerCtrl.
+"""Checks that this Linux machine is set up for the app.
 
 Each check says what it found and, when something is wrong, how to fix it, usually with a
 command to paste into a terminal. Nothing here changes the system.
@@ -35,7 +35,7 @@ UINPUT_RULE_COMMAND = (
     " && sudo udevadm control --reload"
     " && sudo udevadm trigger --action=change --sysname-match=uinput"
 )
-# Keyboards whose lighting RazerCtrl sets through their raw HID nodes (/dev/hidraw*), which are
+# Keyboards whose lighting the app sets through their raw HID nodes (/dev/hidraw*), which are
 # root-only unless a rule opens them: (vendor, product, name). 258a:010c is a chipset ID that the
 # Redragon K587 PRO shares with AULA, Kreo and other keyboards on its cable.
 HIDRAW_KEYBOARDS = (("258A", "010C", "Redragon K587 PRO"),)
@@ -55,7 +55,7 @@ ALIENWARE_RULE_COMMAND = (
     " && sudo udevadm control --reload"
     " && sudo udevadm trigger --action=change --subsystem-match=hidraw"
 )
-# The GameSir T4 Kaleid's app mode (USB 3537:9129), which RazerCtrl puts it in for a moment to save
+# The GameSir T4 Kaleid's app mode (USB 3537:9129), which the app puts it in for a moment to save
 # its lighting (gamesir_lighting.py): raw HID too, but only there while the lighting is saved, so
 # the rule needs no trigger.
 GAMESIR = ("3537", ("1004", "9129"), "GameSir T4 Kaleid")
@@ -67,7 +67,7 @@ GAMESIR_RULE_COMMAND = (
 )
 # Steam Input's virtual "Microsoft X-Box 360 pad".
 STEAM_PAD = "Vendor=28de Product=11ff"
-# The systemd user service `npm run service` installs (scripts/service.sh), and the RazerCtrl
+# The systemd user service `npm run service` installs (scripts/service.sh), and the app's
 # folder this backend runs from.
 SERVICE = "razerctrl-backend.service"
 APP_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -153,7 +153,7 @@ def daemon_check(mode, forced_mock, running, version):
             label,
             "warn",
             "RAZERCTRL_MOCK is set, so the app shows sample devices and changes no hardware.",
-            "Start RazerCtrl without RAZERCTRL_MOCK to use your devices.",
+            "Start the Ctrl app without RAZERCTRL_MOCK to use your devices.",
         )
     if mode != "openrazer":
         return _check(
@@ -162,7 +162,7 @@ def daemon_check(mode, forced_mock, running, version):
             "fail",
             "The OpenRazer library couldn't be loaded, so the app shows sample devices"
             " instead of yours.",
-            "Install OpenRazer, then restart RazerCtrl. If it is installed, run `npm run setup`"
+            "Install OpenRazer, then restart the Ctrl app. If it is installed, run `npm run setup`"
             f" to rebuild the app's Python environment. Other distributions: {OPENRAZER_DOWNLOAD}",
             _openrazer_install_command(),
         )
@@ -556,10 +556,10 @@ def _hidraw_nodes(vendor, product):
 
 
 def _hidraw_check(id_, label, nodes, what, root_only, rule_command):
-    """Whether RazerCtrl can open a device's raw HID nodes: `what` names its lighting ("your
+    """Whether the app can open a device's raw HID nodes: `what` names its lighting ("your
     Redragon K587 PRO's lighting"), `root_only` says what a root-only node means."""
     if all(os.access(node, os.R_OK | os.W_OK) for node in nodes):
-        return _check(id_, label, "ok", f"RazerCtrl can reach {what}.")
+        return _check(id_, label, "ok", f"The Ctrl app can reach {what}.")
     try:
         input_gid = grp.getgrnam("input").gr_gid
     except KeyError:
@@ -585,14 +585,14 @@ def _hidraw_check(id_, label, nodes, what, root_only, rule_command):
         id_,
         label,
         "warn",
-        f"You aren't in the input group, so RazerCtrl can't set {what}.",
+        f"You aren't in the input group, so the Ctrl app can't set {what}.",
         "Add yourself to it, then log out and back in.",
         "sudo gpasswd -a $USER input",
     )
 
 
 def keyboard_lighting_check():
-    """Whether RazerCtrl can reach the lighting of a plugged-in keyboard it drives over raw HID.
+    """Whether the app can reach the lighting of a plugged-in keyboard it drives over raw HID.
     Shown only while one is plugged in by cable."""
     for vendor, product, name in HIDRAW_KEYBOARDS:
         nodes = _hidraw_nodes(vendor, product)
@@ -602,7 +602,7 @@ def keyboard_lighting_check():
                 "Keyboard lighting (/dev/hidraw)",
                 nodes,
                 f"your {name}'s lighting",
-                f"Your {name}'s lighting connection is root-only, so RazerCtrl can't set its"
+                f"Your {name}'s lighting connection is root-only, so the Ctrl app can't set its"
                 " lighting. The keyboard itself works.",
                 HIDRAW_RULE_COMMAND,
             )
@@ -610,7 +610,7 @@ def keyboard_lighting_check():
 
 
 def case_lighting_check():
-    """Whether RazerCtrl can reach an Alienware desktop's case lighting controller. Shown only on
+    """Whether the app can reach an Alienware desktop's case lighting controller. Shown only on
     a computer that has one."""
     vendor, product, name = ALIENWARE_LIGHTING
     nodes = _hidraw_nodes(vendor, product)
@@ -621,7 +621,7 @@ def case_lighting_check():
         "Case lighting (/dev/hidraw)",
         nodes,
         f"your {name}'s case lighting",
-        f"Your {name}'s lighting controller is root-only, so RazerCtrl can't set the case"
+        f"Your {name}'s lighting controller is root-only, so the Ctrl app can't set the case"
         " lights.",
         ALIENWARE_RULE_COMMAND,
     )
@@ -644,7 +644,7 @@ def _usb_present(vendor, products):
 
 
 def controller_lighting_check():
-    """Whether RazerCtrl can save a GameSir T4 Kaleid's lighting: a udev rule opens its app mode
+    """Whether the app can save a GameSir T4 Kaleid's lighting: a udev rule opens its app mode
     to the input group, which you're in. Shown only while one is plugged in."""
     vendor, products, name = GAMESIR
     if not _usb_present(vendor, products):
@@ -656,7 +656,7 @@ def controller_lighting_check():
             id_,
             label,
             "warn",
-            f"The connection your {name}'s lighting is set over is root-only, so RazerCtrl can't"
+            f"The connection your {name}'s lighting is set over is root-only, so the Ctrl app can't"
             " set its lights. The controller itself works.",
             "Let the input group use it. You also need to be in that group.",
             GAMESIR_RULE_COMMAND,
@@ -675,11 +675,11 @@ def controller_lighting_check():
             id_,
             label,
             "warn",
-            f"You aren't in the input group, so RazerCtrl can't set your {name}'s lighting.",
+            f"You aren't in the input group, so the Ctrl app can't set your {name}'s lighting.",
             "Add yourself to it, then log out and back in.",
             "sudo gpasswd -a $USER input",
         )
-    return _check(id_, label, "ok", f"RazerCtrl can reach your {name}'s lighting.")
+    return _check(id_, label, "ok", f"The Ctrl app can reach your {name}'s lighting.")
 
 
 def steam_check():
@@ -699,7 +699,7 @@ def steam_check():
 
 
 def _unit_folder(unit):
-    """The folder a razerctrl-backend unit runs RazerCtrl from (its WorkingDirectory)."""
+    """The folder a razerctrl-backend unit runs the app from (its WorkingDirectory)."""
     for line in unit.splitlines():
         key, _, value = line.partition("=")
         if key.strip() == "WorkingDirectory":
@@ -708,14 +708,14 @@ def _unit_folder(unit):
 
 
 def service_check():
-    label = "RazerCtrl service"
+    label = "Ctrl app service"
     command = f"cd {shlex.quote(APP_DIR)} && npm run service"
     if not Path("/run/systemd/system").exists():
         return _check(
             "service",
             label,
             "info",
-            "This system doesn't use systemd, so RazerCtrl can't run as a service here. It runs"
+            "This system doesn't use systemd, so the Ctrl app can't run as a service here. It runs"
             " while `npm start` does; your desktop's autostart settings can start that when you"
             " log in.",
         )
@@ -733,7 +733,7 @@ def service_check():
             "service",
             label,
             "warn",
-            f"The `razerctrl-backend` service runs the copy of RazerCtrl in {folder}, not this"
+            f"The `razerctrl-backend` service runs the copy of the Ctrl app in {folder}, not this"
             f" one in {APP_DIR}.",
             "Point the service at this folder; it restarts with this copy:",
             command,
@@ -743,7 +743,7 @@ def service_check():
             "service",
             label,
             "ok",
-            "RazerCtrl runs as the `razerctrl-backend` service: it starts when you log in and"
+            "The Ctrl app runs as the `razerctrl-backend` service: it starts when you log in and"
             " keeps running with this window closed.",
         )
     if as_service:
@@ -751,7 +751,7 @@ def service_check():
             "service",
             label,
             "warn",
-            "RazerCtrl runs as the `razerctrl-backend` service, but the service doesn't start"
+            "The Ctrl app runs as the `razerctrl-backend` service, but the service doesn't start"
             " when you log in.",
             "Have it start when you log in:",
             "systemctl --user enable razerctrl-backend",
@@ -761,14 +761,15 @@ def service_check():
             "service",
             label,
             "info",
-            "This copy of RazerCtrl runs from a terminal (`npm run dev` or `npm start`). The"
-            " `razerctrl-backend` service is installed too, and starts RazerCtrl when you log in.",
+            "This copy of the Ctrl app runs from a terminal (`npm run dev` or `npm start`). The"
+            " `razerctrl-backend` service is installed too, and starts the Ctrl app when you log"
+            " in.",
         )
     return _check(
         "service",
         label,
         "info",
-        "RazerCtrl runs from a terminal (`npm run dev` or `npm start`), so it stops when that"
+        "The Ctrl app runs from a terminal (`npm run dev` or `npm start`), so it stops when that"
         " does, and so do your bindings.",
         "Run it as a service instead: it starts when you log in and keeps running without a"
         " terminal. No sudo needed.",
@@ -791,7 +792,7 @@ def run_checks(mode, forced_mock, daemon_running, daemon_version):
         ("case-lighting", "Case lighting (/dev/hidraw)", case_lighting_check),
         ("controller-lighting", "Controller lighting (/dev/hidraw)", controller_lighting_check),
         ("steam", "Steam Input", steam_check),
-        ("service", "RazerCtrl service", service_check),
+        ("service", "Ctrl app service", service_check),
     )
     results = []
     for id_, label, run in checks:

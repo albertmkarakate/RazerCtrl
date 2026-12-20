@@ -26,8 +26,8 @@ sticks or set the device's ID; they are never sent.
 
 Each change takes the controller out of XInput mode for about two seconds and writes its memory, so
 it is touched only after the lighting is changed here, a moment after the last change, never when
-RazerCtrl starts, and only the bytes that changed are written. The app's look goes into the slot
-that plays. What the lighting was before RazerCtrl first changed it is kept, and "Built-in" puts
+the app starts, and only the bytes that changed are written. The app's look goes into the slot
+that plays. What the lighting was before the app first changed it is kept, and "Built-in" puts
 it back.
 """
 
@@ -57,7 +57,7 @@ DEFAULT_PATH = (
 )
 
 VENDOR = 0x3537
-# The mode RazerCtrl shows and remaps. In GameSir's app this ID is the T4 Kaleid's alone.
+# The mode the app shows and remaps. In GameSir's app this ID is the T4 Kaleid's alone.
 XINPUT_PRODUCT = 0x1004
 APP_PRODUCT = 0x9129  # GameSir's app mode
 DEVICE_ID = f"input:{VENDOR:04x}:{XINPUT_PRODUCT:04x}"
@@ -136,7 +136,7 @@ SPEEDS = {1: 6, 2: 12, 3: 18}
 
 SCAN_SECONDS = 5.0  # while a change waits for the controller to be plugged in
 QUIET_SECONDS = 1.5  # after the last change, before it is sent
-START_SECONDS = 5.0  # a change left unsent when RazerCtrl stopped is sent this long after start
+START_SECONDS = 5.0  # a change left unsent when the app stopped is sent this long after start
 RETRY_SECONDS = 10.0
 RETRIES = 2
 DENIED_SECONDS = 60.0  # after the controller's app mode was root-only, before trying again
@@ -156,16 +156,16 @@ DEFAULTS = {
     "speed": 2,
     "direction": "right",
     "brightness": 100,
-    # The lighting bytes as they were before RazerCtrl first changed them (hex), or None.
+    # The lighting bytes as they were before the app first changed them (hex), or None.
     "original": None,
-    # A change not sent to the controller yet (it was unplugged, or RazerCtrl stopped).
+    # A change not sent to the controller yet (it was unplugged, or the app stopped).
     "pending": False,
 }
 
 NOTES = {
     "ok": "The controller keeps these lights itself, on any PC or console. While a change is saved"
     " to it, it disconnects for about two seconds.",
-    "no-access": "RazerCtrl can't reach the controller's lighting yet: the System page has the"
+    "no-access": "The Ctrl app can't reach the controller's lighting yet: the System page has the"
     " command that lets it.",
     "error": "The last change didn't reach the controller. Change the lighting again to retry.",
 }
@@ -485,7 +485,7 @@ class GameSirLighting:
             raise LookupError("Device not found")
 
     def _reachable(self):
-        """Whether RazerCtrl may open the controller's app mode, as far as it can tell before
+        """Whether the app may open the controller's app mode, as far as it can tell before
         trying: a udev rule lets it, and it wasn't refused a moment ago."""
         now = self._clock()
         if self._denied_until is not None and now < self._denied_until:
@@ -584,7 +584,7 @@ class GameSirLighting:
     # ---- saving the looks to the controller ----------------------------------------------------
 
     def resume(self):
-        """Send a change left unsent when RazerCtrl last stopped, in a moment."""
+        """Send a change left unsent when the app last stopped, in a moment."""
         with self._lock:
             if self._settings["pending"]:
                 self._due = self._clock() + START_SECONDS

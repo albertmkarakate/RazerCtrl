@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Opens RazerCtrl in a window of its own, and puts it in the app menu. No sudo needed.
+# Opens the app in a window of its own, and puts it in the app menu. No sudo needed.
 #
-#   npm run open              open the RazerCtrl window, starting RazerCtrl first if it isn't running
-#   npm run launcher          add RazerCtrl to the app menu
+#   npm run open              open the app's window, starting the app first if it isn't running
+#   npm run launcher          add the app to the app menu
 #   npm run launcher:remove   take it off the app menu
 #
 # The window is an app window of Chrome, Chromium, Brave, Edge or Vivaldi: the default browser if
 # it's one of them, else the first one installed (RAZERCTRL_BROWSER names another command). Without
-# any of them RazerCtrl opens in a tab of the default browser.
+# any of them the app opens in a tab of the default browser.
 # RAZERCTRL_HOST, RAZERCTRL_PORT and RAZERCTRL_BROWSER, if set when the launcher is added, are kept
 # in it.
 set -euo pipefail
@@ -19,12 +19,12 @@ ICON_THEME="$DATA/icons/hicolor"
 ICON_FILE="$ICON_THEME/scalable/apps/razerctrl.svg"
 ICON_SOURCE="$ROOT/frontend/public/razerctrl.svg"
 SERVICE=razerctrl-backend.service
-# When neither the service nor anything else runs RazerCtrl, the launcher starts it in this unit,
+# When neither the service nor anything else runs the app, the launcher starts it in this unit,
 # which runs until you log out.
 APP_UNIT=razerctrl-app.service
 LOG="${XDG_STATE_HOME:-$HOME/.local/state}/razerctrl/app.log"
 PORT="${RAZERCTRL_PORT:-8000}"
-# Where to reach RazerCtrl from this computer.
+# Where to reach the app from this computer.
 CHECK_HOST="${RAZERCTRL_HOST:-127.0.0.1}"
 case "$CHECK_HOST" in
     0.0.0.0 | ::) CHECK_HOST=127.0.0.1 ;;
@@ -68,7 +68,7 @@ fail() {
     echo "!!  $*" >&2
     # Opened from the app menu there's no terminal to show this in.
     if [ "$NOTIFY" = 1 ] && command -v notify-send >/dev/null 2>&1; then
-        notify-send --app-name=RazerCtrl --icon=razerctrl "RazerCtrl didn't open" "$*" 2>/dev/null ||
+        notify-send --app-name=Ctrl --icon=razerctrl "The Ctrl app didn't open" "$*" 2>/dev/null ||
             true
     fi
     exit 1
@@ -78,7 +78,7 @@ port_taken() {
     (exec 3<>"/dev/tcp/$CHECK_HOST/$PORT") 2>/dev/null
 }
 
-# Is RazerCtrl answering? Checks what /api/health says, so another program on the port doesn't count.
+# Is the app answering? Checks what /api/health says, so another program on the port doesn't count.
 running() {
     (
         exec 3<>"/dev/tcp/$CHECK_HOST/$PORT" || exit 1
@@ -103,13 +103,13 @@ start_razerctrl() {
             fail "The razerctrl-backend service didn't start. Its log: $log_hint"
     else
         [ -x "$ROOT/.venv/bin/python" ] && [ -d "$ROOT/frontend/node_modules" ] ||
-            fail "RazerCtrl isn't set up yet. Run npm run setup in $ROOT first."
+            fail "The Ctrl app isn't set up yet. Run npm run setup in $ROOT first."
         if [ ! -f "$ROOT/frontend/dist/index.html" ]; then
             echo "==> Building the app"
             npm run --silent build --prefix "$ROOT/frontend" >/dev/null 2>&1 ||
-                fail "Building RazerCtrl failed. Run npm run build in $ROOT to see why."
+                fail "Building the Ctrl app failed. Run npm run build in $ROOT to see why."
         fi
-        echo "==> Starting RazerCtrl"
+        echo "==> Starting the Ctrl app"
         if have_systemd; then
             log_hint="journalctl --user -u razerctrl-app"
             # Opened twice in a row: the first one is still starting it.
@@ -119,10 +119,10 @@ start_razerctrl() {
                 if [ -n "${RAZERCTRL_HOST:-}" ]; then env+=(-E "RAZERCTRL_HOST=$RAZERCTRL_HOST"); fi
                 if [ -n "${RAZERCTRL_PORT:-}" ]; then env+=(-E "RAZERCTRL_PORT=$RAZERCTRL_PORT"); fi
                 systemd-run --user --quiet --collect --unit="$APP_UNIT" \
-                    --description="RazerCtrl (started by its launcher)" \
+                    --description="Ctrl app (started by its launcher)" \
                     --working-directory="$ROOT" "${env[@]}" \
                     "$ROOT/.venv/bin/python" "$ROOT/backend/run.py" ||
-                    fail "RazerCtrl didn't start. Run npm start in $ROOT to see why."
+                    fail "The Ctrl app didn't start. Run npm start in $ROOT to see why."
             fi
         else
             log_hint="$LOG"
@@ -135,7 +135,7 @@ start_razerctrl() {
         if running; then return; fi
         sleep 0.5
     done
-    fail "RazerCtrl didn't answer on port $PORT within 20 seconds. Its log: $log_hint"
+    fail "The Ctrl app didn't answer on port $PORT within 20 seconds. Its log: $log_hint"
 }
 
 installed() {
@@ -165,7 +165,7 @@ pick_browser() {
     done
 }
 
-# The class the picked browser gives the RazerCtrl window, or nothing if it isn't known.
+# The class the picked browser gives the app's window, or nothing if it isn't known.
 window_class() {
     local entry _ command prefix
     [ -z "${RAZERCTRL_BROWSER:-}" ] || return 0
@@ -191,7 +191,7 @@ open_window() {
     NOTIFY=1
     if ! running; then
         if port_taken; then
-            fail "Something else is using port $PORT, so RazerCtrl can't run there. Close it, or set RAZERCTRL_PORT to another port."
+            fail "Something else is using port $PORT, so the Ctrl app can't run there. Close it, or set RAZERCTRL_PORT to another port."
         fi
         start_razerctrl
     fi
@@ -238,9 +238,9 @@ exec_arg() {
 
 install_launcher() {
     case "$ROOT" in
-        *$'\n'*) fail "The app menu can't open RazerCtrl from a folder with a line break in its name: $ROOT" ;;
+        *$'\n'*) fail "The app menu can't open the Ctrl app from a folder with a line break in its name: $ROOT" ;;
     esac
-    [ -f "$ICON_SOURCE" ] || fail "RazerCtrl's icon is missing: $ICON_SOURCE"
+    [ -f "$ICON_SOURCE" ] || fail "The Ctrl app's icon is missing: $ICON_SOURCE"
 
     local cmd="" name
     for name in RAZERCTRL_HOST RAZERCTRL_PORT RAZERCTRL_BROWSER; do
@@ -251,13 +251,13 @@ install_launcher() {
     local class
     class="$(window_class)"
 
-    echo "==> Adding RazerCtrl to the app menu"
+    echo "==> Adding the Ctrl app to the app menu"
     mkdir -p "$(dirname "$DESKTOP_FILE")" "$(dirname "$ICON_FILE")"
     cp "$ICON_SOURCE" "$ICON_FILE"
     {
         echo "[Desktop Entry]"
         echo "Type=Application"
-        echo "Name=RazerCtrl"
+        echo "Name=Ctrl"
         echo "GenericName=Device Settings"
         echo "Comment=Lighting, DPI, key remapping and macros for your mouse, keyboard and keypad"
         echo "Exec=$cmd"
@@ -275,16 +275,16 @@ install_launcher() {
     } >"$DESKTOP_FILE"
     refresh_menu
     echo "--------------------------------------------------"
-    echo "RazerCtrl is in your app menu. It opens in a window of its own."
+    echo "The Ctrl app is in your app menu. It opens in a window of its own."
     echo "Take it off the menu: npm run launcher:remove"
     echo "--------------------------------------------------"
 }
 
 remove_launcher() {
-    echo "==> Taking RazerCtrl off the app menu"
+    echo "==> Taking the Ctrl app off the app menu"
     rm -f "$DESKTOP_FILE" "$ICON_FILE"
     refresh_menu
-    echo "RazerCtrl is no longer in the app menu. Open it with npm run open, or at $URL"
+    echo "The Ctrl app is no longer in the app menu. Open it with npm run open, or at $URL"
 }
 
 # Desktops notice the new menu entry by themselves; an icon cache needs updating.

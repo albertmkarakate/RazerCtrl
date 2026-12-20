@@ -1,4 +1,4 @@
-# 🟢 NeonDesk Control (NeonSuite)
+# 🟢 Ctrl
 
 [![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
 [![React 19](https://img.shields.io/badge/react-19-61dafb.svg)](https://reactjs.org/)
@@ -6,17 +6,17 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![OpenRazer](https://img.shields.io/badge/driver-OpenRazer-green.svg)](https://openrazer.github.io/)
 
-A high-fidelity, open-source Linux desktop suite for professional configuration of Razer peripherals and hardware ecosystems. NeonDesk combines a premium, neon-accented React interface with a high-performance FastAPI backend to provide total control over your desk setup.
+**Ctrl** is a high-fidelity, open-source Linux desktop suite for professional configuration of your gaming gear: Razer peripherals through OpenRazer, plus a Redragon keyboard, a GameSir controller and an Alienware desktop's case lights. It combines a premium, neon-accented React interface with a high-performance FastAPI backend to provide total control over your desk setup.
 
 ---
 
 ## ✨ Features
 
 - 🖱️ **Device Ecosystem**: Automatic detection and management of Razer mice, keyboards, and headsets via OpenRazer.
-- 🌈 **Chroma Studio**: Pick an effect, colour, speed and direction for one device, one zone or all of them, with a live preview, brightness, presets and Live Sync. Studio and each device's Lighting tab open on what the device shows now. **Per-key** gives each LED its own colour (the Tartarus V2's keys, the Basilisk V3 Pro's wheel, logo and underglow, or any device with an LED matrix): paint them on a grid or on the device's photo. RazerCtrl remembers them in `~/.config/razerctrl/frames.json` and draws them again when the device is plugged back in or the OpenRazer daemon restarts.
-- 🟥 **Redragon K587 PRO lighting** (on its USB cable): RazerCtrl drives its lights itself: Static, Breathing, Spectrum, Wave, Off and Per-key colours, with brightness, from the Lighting tab or Chroma Studio. **Built-in** hands them back to the keyboard's own effect (the one its Fn keys pick), which it also returns to whenever RazerCtrl isn't running. Its lights can go off while the screen saver or lock screen is on. M1, G2 and G3 keep the colours the keyboard gives them (macros and colours set in Redragon's Windows software stay on the keyboard). Stored in `~/.config/razerctrl/keyboard_lighting.json`.
-- 🖥️ **Alienware case lighting** (Aurora R10): the **PC** page sets the alien head, the front ring and the lettering on the side, together or each on its own: Static, Breathing, Spectrum and Off, with brightness, from there or Chroma Studio. **Built-in** plays the look stored in the PC (the one set in Alienware Command Center), which is also what it shows at power-on, since RazerCtrl never writes to the PC's lighting memory: it sends its look again when the app starts and after the PC wakes from sleep. The lights can go off while the screen saver or lock screen is on. Stored in `~/.config/razerctrl/alienware_lighting.json`. Other Alienware models are listed but left alone until their lights are mapped.
-- 🎮 **GameSir T4 Kaleid lighting** (USB, in XInput mode): the **Controller** page sets the strips down both sides and the logo, together or each on its own: Static, Breathing, Spectrum, Wave and Off, with brightness and speed shared by all of them, from there or Chroma Studio. It works the way GameSir's own app does: the controller keeps the look itself, so it shows on any PC or console. Saving a change disconnects the controller for about two seconds, so RazerCtrl saves it a moment after your last change (and only the bytes that changed), never on its own. **Built-in** puts back the lights the controller had before RazerCtrl first changed them. Stored in `~/.config/razerctrl/gamesir_lighting.json`.
+- 🌈 **Chroma Studio**: Pick an effect, colour, speed and direction for one device, one zone or all of them, with a live preview, brightness, presets and Live Sync. Studio and each device's Lighting tab open on what the device shows now. **Per-key** gives each LED its own colour (the Tartarus V2's keys, the Basilisk V3 Pro's wheel, logo and underglow, or any device with an LED matrix): paint them on a grid or on the device's photo. The Ctrl app remembers them in `~/.config/razerctrl/frames.json` and draws them again when the device is plugged back in or the OpenRazer daemon restarts.
+- 🟥 **Redragon K587 PRO lighting** (on its USB cable): the Ctrl app drives its lights itself: Static, Breathing, Spectrum, Wave, Off and Per-key colours, with brightness, from the Lighting tab or Chroma Studio. **Built-in** hands them back to the keyboard's own effect (the one its Fn keys pick), which it also returns to whenever the Ctrl app isn't running. Its lights can go off while the screen saver or lock screen is on. M1, G2 and G3 keep the colours the keyboard gives them (macros and colours set in Redragon's Windows software stay on the keyboard). Stored in `~/.config/razerctrl/keyboard_lighting.json`.
+- 🖥️ **Alienware case lighting** (Aurora R10): the **PC** page sets the alien head, the front ring and the lettering on the side, together or each on its own: Static, Breathing, Spectrum and Off, with brightness, from there or Chroma Studio. **Built-in** plays the look stored in the PC (the one set in Alienware Command Center), which is also what it shows at power-on, since the Ctrl app never writes to the PC's lighting memory: it sends its look again when the app starts and after the PC wakes from sleep. The lights can go off while the screen saver or lock screen is on. Stored in `~/.config/razerctrl/alienware_lighting.json`. Other Alienware models are listed but left alone until their lights are mapped.
+- 🎮 **GameSir T4 Kaleid lighting** (USB, in XInput mode): the **Controller** page sets the strips down both sides and the logo, together or each on its own: Static, Breathing, Spectrum, Wave and Off, with brightness and speed shared by all of them, from there or Chroma Studio. It works the way GameSir's own app does: the controller keeps the look itself, so it shows on any PC or console. Saving a change disconnects the controller for about two seconds, so the Ctrl app saves it a moment after your last change (and only the bytes that changed), never on its own. **Built-in** puts back the lights the controller had before the Ctrl app first changed them. Stored in `~/.config/razerctrl/gamesir_lighting.json`.
 - ⚡ **Performance Tuning**: Granular DPI adjustment, with up to five DPI stages you can add, remove and set, and high-frequency polling rate control. A wireless mouse's sleep timer (1 to 15 minutes) and the battery level at which it blinks to warn it's low (5% to 25%).
 - ⌨️ **Key Remapping**: Bind any key, button or wheel to keys, combos, typed text, media and mouse actions, or to DPI, lighting and profile actions; applied by the built-in evdev/uinput remapper, also for non-Razer devices such as the Redragon K587 PRO.
 - ⏺️ **Macros**: Record key presses and pauses, edit them, and bind a macro to a key on a remapped device.
@@ -28,7 +28,7 @@ A high-fidelity, open-source Linux desktop suite for professional configuration 
 
 ## 🏗️ Architecture
 
-NeonDesk is built with a modern, decoupled architecture:
+The Ctrl app is built with a modern, decoupled architecture:
 
 - **Frontend**: React 19 + Vite + Tailwind CSS (Industrial Dark Aesthetic)
 - **Backend**: Python 3.8+ FastAPI (Asynchronous Hardware Interface)
@@ -63,7 +63,7 @@ The installer:
 - adds you to OpenRazer's group (`openrazer`, or `plugdev` on older releases) and to `input`;
 - lets the `input` group use `/dev/uinput`, which remapping needs, and loads it at boot;
 - sets up a `razerctrl-backend` user service that runs the app at http://localhost:8000 when you log in;
-- adds RazerCtrl to your app menu: it opens in a window of its own.
+- adds the Ctrl app to your app menu: it opens in a window of its own.
 
 > **Note**: Log out and back in (or reboot) after the first installation so the group changes apply. Then open the **System** page: it checks the drivers, groups and permissions and tells you how to fix anything that's missing.
 
@@ -120,7 +120,7 @@ Then log out and back in.
 npm run setup   # creates .venv (with access to system openrazer) + installs npm deps
 npm start       # builds the UI and runs the whole app at http://localhost:8000
 npm run service # or: run it as a service that starts when you log in (no sudo)
-npm run launcher # add RazerCtrl to the app menu: it opens in a window of its own
+npm run launcher # add the Ctrl app to the app menu: it opens in a window of its own
 ```
 
 - `npm start` runs one process: the backend serves the API and the built UI from the same address.
@@ -129,11 +129,11 @@ npm run launcher # add RazerCtrl to the app menu: it opens in a window of its ow
   runs the app at http://localhost:8000 when you log in, without a terminal. It starts it straight
   away, and running it again after an update restarts it with the new code. `npm run service:remove`
   stops and removes it. The installer sets up the same service. The **System** page says whether
-  RazerCtrl runs as the service.
-- `npm run launcher` adds RazerCtrl to the app menu (no sudo), with its icon; `npm run open` opens
+  the Ctrl app runs as the service.
+- `npm run launcher` adds the Ctrl app to the app menu (no sudo), with its icon; `npm run open` opens
   the same window from a terminal. The window is an app window of Chrome, Chromium, Brave, Edge or
   Vivaldi (native or Flatpak): your default browser if it's one of them, else the first one
-  installed. Without any of them RazerCtrl opens in a browser tab. If RazerCtrl isn't running, the
+  installed. Without any of them the Ctrl app opens in a browser tab. If the Ctrl app isn't running, the
   launcher starts it: the service if it's installed, otherwise a `razerctrl-app` user unit that
   runs until you log out. It keeps `RAZERCTRL_HOST`, `RAZERCTRL_PORT` and `RAZERCTRL_BROWSER` if
   they're set when you add it; run `npm run launcher` again after changing them, moving the folder
@@ -208,8 +208,8 @@ everything you didn't bind works as usual.
 - **Device not detected**: Ensure `openrazer-daemon` is running (`systemctl --user enable --now openrazer-daemon`) and you are in OpenRazer's group (`openrazer`, or `plugdev` on older releases).
 - **Remapping says it has no permission**: join the `input` group and give it `/dev/uinput` (see *Groups and device access* above), then log out and back in.
 - **UI says "Backend offline"**: start it with `npm start` or `npm run service`. If it's installed as a service, `systemctl --user status razerctrl-backend` says whether it's running, and `journalctl --user -u razerctrl-backend` shows its log.
-- **RazerCtrl opens in a browser tab, not a window of its own**: the launcher needs Chrome, Chromium, Brave, Edge or Vivaldi for that; Firefox can't open a page as an app window. To use a browser it doesn't know, set `RAZERCTRL_BROWSER` to its command (it's given `--app=<address>`) and run `npm run launcher` again, or set it for `npm run open`.
-- **The app menu's RazerCtrl doesn't open**: it says why in a notification. If RazerCtrl had to be started, its log is in `journalctl --user -u razerctrl-app` (or `-u razerctrl-backend` for the service).
+- **The Ctrl app opens in a browser tab, not a window of its own**: the launcher needs Chrome, Chromium, Brave, Edge or Vivaldi for that; Firefox can't open a page as an app window. To use a browser it doesn't know, set `RAZERCTRL_BROWSER` to its command (it's given `--app=<address>`) and run `npm run launcher` again, or set it for `npm run open`.
+- **The Ctrl app doesn't open from the app menu**: it says why in a notification. If the Ctrl app had to be started, its log is in `journalctl --user -u razerctrl-app` (or `-u razerctrl-backend` for the service).
 - **UI says "Mock devices"**: the backend can't import `openrazer`. Install `python-openrazer` and re-run `npm run setup`.
 
 ---

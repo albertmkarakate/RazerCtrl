@@ -2,7 +2,7 @@
 and button bindings, put back on the devices in one go.
 
 A profile is captured from the devices as they are now (the lighting as the OpenRazer daemon, or
-for the keyboards RazerCtrl lights itself, the app last set it), never written by hand, and each
+for the keyboards the app lights itself, the app last set it), never written by hand, and each
 setting goes back through the same checked paths as the device pages use.
 
 One file per profile in ~/.config/razerctrl/profiles/<name>.json:

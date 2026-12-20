@@ -1,6 +1,6 @@
 """scripts/launcher.sh (`npm run launcher`, `npm run open`), with stand-ins for systemctl,
 systemd-run, flatpak, the browsers and the notifications that only note what they're asked. The menu
-entry goes to a throwaway folder, and "RazerCtrl" is a small web server that answers /api/health."""
+entry goes to a throwaway folder, and "the app" is a small web server that answers /api/health."""
 
 import json
 import os
@@ -34,7 +34,7 @@ case "$*" in
     "--user start razerctrl-backend.service") "$START_SERVER" ;;
 esac
 """,
-    # The real ones start the command and return; so do these (the stand-in for RazerCtrl's
+    # The real ones start the command and return; so do these (the stand-in for the app's
     # python starts the server in the background).
     "systemd-run": '#!/usr/bin/env bash\necho "systemd-run $*" >> "$CALLS"\n"${@: -2}"\n',
     "setsid": '#!/usr/bin/env bash\necho "setsid $*" >> "$CALLS"\n[ "$1" = -f ] && shift\n"$@"\n',
@@ -90,7 +90,7 @@ class Other(Health):
 
 @pytest.fixture
 def serve():
-    """serve(handler=Health) -> the port of a web server answering like RazerCtrl."""
+    """serve(handler=Health) -> the port of a web server answering like the app."""
     servers = []
 
     def serve(handler=Health, port=0):
@@ -137,7 +137,7 @@ def run(tmp_path):
         if args[:1] in [(), ("open",)]:
             assert (
                 "RAZERCTRL_PORT" in env
-            ), "open needs a port of its own, away from a real RazerCtrl"
+            ), "open needs a port of its own, away from a real copy of the app"
         clean = {
             k: v
             for k, v in os.environ.items()
@@ -250,7 +250,7 @@ def test_install_adds_the_menu_entry_and_icon(run):
     assert result.returncode == 0, result.stderr
     keys = entry(run.entry)
     assert keys["Type"] == "Application"
-    assert keys["Name"] == "RazerCtrl"
+    assert keys["Name"] == "Ctrl"
     assert keys["Icon"] == "razerctrl"
     assert keys["Terminal"] == "false"
     assert keys["Exec"] == f'bash "{ROOT}/scripts/launcher.sh" open'
@@ -371,7 +371,7 @@ def test_open_uses_the_default_browser(run, serve):
     assert browser_calls(result) == [
         f"flatpak run com.google.Chrome --profile-directory=Default --app=http://localhost:{port}/"
     ]
-    # RazerCtrl was running: nothing was started.
+    # The app was running: nothing was started.
     assert not any(c.startswith(("systemd-run", "systemctl --user start")) for c in result.calls)
 
 
@@ -432,7 +432,7 @@ def test_open_starts_razerctrl_until_you_log_out(run):
     started = [c for c in result.calls if c.startswith("systemd-run")]
     assert started == [
         "systemd-run --user --quiet --collect --unit=razerctrl-app.service"
-        " --description=RazerCtrl (started by its launcher)"
+        " --description=Ctrl app (started by its launcher)"
         f" --working-directory={app} -E RAZERCTRL_RELOAD=0 -E RAZERCTRL_PORT={port}"
         f" {app}/.venv/bin/python {app}/backend/run.py"
     ]
@@ -473,9 +473,9 @@ def test_open_says_when_the_build_fails(run):
         FAKE_BUILD_FAILS="1",
     )
     assert result.returncode == 1
-    assert "Building RazerCtrl failed" in result.stderr
+    assert "Building the Ctrl app failed" in result.stderr
     assert any(
-        c.startswith("notify-send") and "Building RazerCtrl failed" in c for c in result.calls
+        c.startswith("notify-send") and "Building the Ctrl app failed" in c for c in result.calls
     )
 
 
@@ -499,8 +499,8 @@ def test_open_needs_the_app_set_up(run):
     assert "npm run setup" in result.stderr
     # Opened from the app menu, a notification is the only place to say so.
     assert [c for c in result.calls if c.startswith("notify-send")] == [
-        "notify-send --app-name=RazerCtrl --icon=razerctrl RazerCtrl didn't open"
-        f" RazerCtrl isn't set up yet. Run npm run setup in {app} first."
+        "notify-send --app-name=Ctrl --icon=razerctrl The Ctrl app didn't open"
+        f" The Ctrl app isn't set up yet. Run npm run setup in {app} first."
     ]
 
 

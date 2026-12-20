@@ -100,7 +100,7 @@ class OpenRazerService:
                 },
             },
             {
-                # Not a Razer device: in the real app its lighting is RazerCtrl's own
+                # Not a Razer device: in the real app its lighting is the app's own
                 # (keyboard_lighting.py). Here it stands in for it so the UI can be tried.
                 "id": "redragon-mock-001",
                 "name": "Redragon K587 PRO",

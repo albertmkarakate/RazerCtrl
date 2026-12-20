@@ -691,14 +691,14 @@
     {
      "command": null,
      "detail": "RAZERCTRL_MOCK is set, so the app shows sample devices and changes no hardware.",
-     "fix": "Start RazerCtrl without RAZERCTRL_MOCK to use your devices.",
+     "fix": "Start the Ctrl app without RAZERCTRL_MOCK to use your devices.",
      "id": "openrazer",
      "label": "OpenRazer daemon",
      "status": "warn"
     },
     {
      "command": null,
-     "detail": "Handling Razer Tartarus V2 (1532:022b) and Razer Basilisk V3 Pro (1532:00aa). Conexant CONEXANT USB AUDIO (1532:0529) isn't supported by OpenRazer, so the app can't change its settings.",
+     "detail": "Handling Razer Basilisk V3 Pro (1532:00aa) and Razer Tartarus V2 (1532:022b). Conexant CONEXANT USB AUDIO (1532:0529) isn't supported by OpenRazer, so the app can't change its settings.",
      "fix": null,
      "id": "drivers",
      "label": "Razer drivers",
@@ -714,7 +714,7 @@
     },
     {
      "command": null,
-     "detail": "Remapping can read all 42 input devices.",
+     "detail": "Remapping can read all 35 input devices.",
      "fix": null,
      "id": "input",
      "label": "Reading keyboards and controllers",
@@ -730,15 +730,7 @@
     },
     {
      "command": null,
-     "detail": "RazerCtrl can reach your Redragon K587 PRO's lighting.",
-     "fix": null,
-     "id": "hidraw",
-     "label": "Keyboard lighting (/dev/hidraw)",
-     "status": "ok"
-    },
-    {
-     "command": null,
-     "detail": "RazerCtrl can reach your Alienware's case lighting.",
+     "detail": "The Ctrl app can reach your Alienware's case lighting.",
      "fix": null,
      "id": "case-lighting",
      "label": "Case lighting (/dev/hidraw)",
@@ -746,26 +738,18 @@
     },
     {
      "command": null,
-     "detail": "RazerCtrl can reach your GameSir T4 Kaleid's lighting.",
-     "fix": null,
-     "id": "controller-lighting",
-     "label": "Controller lighting (/dev/hidraw)",
-     "status": "ok"
-    },
-    {
-     "command": null,
-     "detail": "Steam is presenting a controller to games (Steam Input). If a remapped controller acts twice in a game, turn Steam Input off for that game: Properties \u2192 Controller.",
+     "detail": "Steam isn't adding a virtual controller.",
      "fix": null,
      "id": "steam",
      "label": "Steam Input",
-     "status": "info"
+     "status": "ok"
     },
     {
      "command": "cd /home/albertm/Projects/razerctrl && npm run service",
-     "detail": "RazerCtrl runs from a terminal (`npm run dev` or `npm start`), so it stops when that does, and so do your bindings.",
+     "detail": "The Ctrl app runs from a terminal (`npm run dev` or `npm start`), so it stops when that does, and so do your bindings.",
      "fix": "Run it as a service instead: it starts when you log in and keeps running without a terminal. No sudo needed.",
      "id": "service",
-     "label": "RazerCtrl service",
+     "label": "Ctrl app service",
      "status": "info"
     }
    ]
@@ -784,42 +768,42 @@
  "/system/stats": {
   "body": {
    "cpu": {
-    "load": 3.6,
+    "load": 25.0,
     "model": "AMD Ryzen 7 5800X",
     "sensor": "Tctl",
-    "temp": 70.9
+    "temp": 78.2
    },
    "drives": [
     {
      "name": "Sabrent",
-     "temp": 27.9
+     "temp": 26.9
     },
     {
      "name": "CT2000P3PSSD8",
-     "temp": 35.9
+     "temp": 36.9
     }
    ],
    "fans": [
     {
      "label": "GPU fan",
-     "rpm": 959
+     "rpm": 957
     }
    ],
    "gpus": [
     {
-     "fan_rpm": 959.0,
-     "hotspot": 51.0,
-     "load": 1.0,
+     "fan_rpm": 957.0,
+     "hotspot": 60.0,
+     "load": 90.0,
      "name": "AMD GPU",
-     "power_w": 26.0,
-     "temp": 50.0,
+     "power_w": 48.0,
+     "temp": 57.0,
      "vram_total": 12868124672,
-     "vram_used": 2600300544
+     "vram_used": 6418616320
     }
    ],
    "memory": {
-    "total": 33558179840,
-    "used": 14098333696
+    "total": 33558192128,
+    "used": 11845251072
    },
    "power": {
     "battery": null,
@@ -828,7 +812,7 @@
     "profile": null,
     "source": null
    },
-   "time": 1797634483.6356874
+   "time": 1797794659.381144
   },
   "status": 200
  }

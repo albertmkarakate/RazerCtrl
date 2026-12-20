@@ -324,10 +324,10 @@ export const STICK_MODES = ['Stick: Mouse Pointer', 'Stick: Scroll', 'Stick: WAS
 /** Sticks are bound to a stick mode, not to keys or actions. */
 export const isStickCode = (code: string | undefined) => !!code?.startsWith('STICK_');
 
-/** Actions RazerCtrl can't do yet, and why: the picker shows them, but they can't be chosen. */
+/** Actions the app can't do yet, and why: the picker shows them, but they can't be chosen. */
 export const UNAVAILABLE_ACTIONS: Record<string, string> = {
-  'Open File / URL': "RazerCtrl can't open files or programs yet",
-  'Launch Application': "RazerCtrl can't open files or programs yet",
+  'Open File / URL': "The Ctrl app can't open files or programs yet",
+  'Launch Application': "The Ctrl app can't open files or programs yet",
   'Game Mode Toggle': 'Not available on Linux yet',
   'Hyper-Shift': 'Not yet: a device has one set of bindings',
 };

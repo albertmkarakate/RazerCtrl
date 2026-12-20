@@ -415,7 +415,7 @@ def test_service_check(system, monkeypatch):
         "systemctl --user enable razerctrl-backend",
     )
 
-    # The service runs another copy of RazerCtrl.
+    # The service runs another copy of the app.
     system(f"{UNITS}/razerctrl-backend.service", "WorkingDirectory=/srv/old copy 100%%/RazerCtrl\n")
     check = sc.service_check()
     assert (check["status"], check["command"]) == ("warn", install)

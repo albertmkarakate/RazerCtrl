@@ -82,7 +82,7 @@ describe('BindingPicker', () => {
     await user.click(screen.getByRole('button', { name: 'Media' }));
     const launch = screen.getByRole('button', { name: /Launch Application/ });
     expect(launch).toBeDisabled();
-    expect(launch).toHaveTextContent("RazerCtrl can't open files or programs yet");
+    expect(launch).toHaveTextContent("The Ctrl app can't open files or programs yet");
     await user.click(launch);
     expect(onChange).not.toHaveBeenCalled();
   });

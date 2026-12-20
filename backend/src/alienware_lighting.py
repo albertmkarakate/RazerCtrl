@@ -104,11 +104,11 @@ DEFAULTS = {
 }
 
 NOTES = {
-    "no-access": "RazerCtrl can't reach the case lighting yet: the System page has the command"
+    "no-access": "The Ctrl app can't reach the case lighting yet: the System page has the command"
     " that lets it.",
-    "unknown-model": "This Alienware's lighting controller is a model whose lights RazerCtrl"
+    "unknown-model": "This Alienware's lighting controller is a model whose lights the Ctrl app"
     " doesn't know, so it leaves them alone.",
-    "error": "The lighting controller stopped answering. RazerCtrl tries it again in a moment.",
+    "error": "The lighting controller stopped answering. The Ctrl app tries it again in a moment.",
 }
 
 
