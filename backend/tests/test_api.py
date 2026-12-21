@@ -246,12 +246,12 @@ def test_gpu_in_mock_mode(client):
     try:
         state = client.get("/api/gpu").json()
         assert state["available"] and state["name"] == "AMD Radeon RX 6700 XT (mock)"
-        change = {"changes": {"power_cap": 150}}
+        change = {"changes": {"power_cap": 180}}
         assert client.post("/api/gpu/settings", json=change).json() == {"revert_in": 5}
         # LACT takes one change at a time, until it's kept or undone.
         assert client.post("/api/gpu/settings", json=change).status_code == 409
         kept = client.post("/api/gpu/confirm", json={"keep": True}).json()
-        assert kept["power_cap"]["set"] == 150.0 and kept["pending_seconds"] == 0
+        assert kept["power_cap"]["set"] == 180.0 and kept["pending_seconds"] == 0
         bad = {"changes": {"performance_level": "turbo"}}
         assert client.post("/api/gpu/settings", json=bad).status_code == 400
         assert client.post("/api/gpu/confirm", json={"keep": True}).status_code == 409

@@ -5,7 +5,9 @@ running as the user, can read the card and change it without a password once LAC
 (`sudo systemctl enable --now lactd`). Requests are one JSON object per line, each answered with
 {"status": "ok" | "error", "data": ...}.
 
-Settings: the power limit, performance level, power profile and fan. Each change goes through
+Settings: the power limit, performance level, power profile and fan. amdgpu takes a power profile
+only on the Manual level, so choosing one sets Manual, and choosing Auto, Low or High drops it.
+Each change goes through
 LACT's own check: it's applied, and put back after a few seconds (5 by default) unless confirmed,
 so a setting that hangs the screen undoes itself. Ctrl asks Keep or Undo.
 
@@ -134,7 +136,8 @@ def _temps(raw):
 
 
 def _modes(raw):
-    """LACT's power profile table as [{index, name}] and the active index."""
+    """LACT's power profile table as [{index, name}] and the active index. CUSTOM is left out:
+    it needs tuning values of its own, which Ctrl doesn't set."""
     if not isinstance(raw, dict):
         return [], None
     modes = raw.get("modes")
@@ -142,11 +145,13 @@ def _modes(raw):
     if isinstance(modes, dict):
         for index, mode in modes.items():
             name = mode.get("name") if isinstance(mode, dict) else mode
-            out.append({"index": int(index), "name": str(name)})
+            if str(name).upper() != "CUSTOM":
+                out.append({"index": int(index), "name": str(name)})
     elif isinstance(modes, list):
         for i, mode in enumerate(modes):
             name = mode.get("name") if isinstance(mode, dict) else mode
-            out.append({"index": i, "name": str(name)})
+            if str(name).upper() != "CUSTOM":
+                out.append({"index": i, "name": str(name)})
     active = raw.get("active")
     return sorted(out, key=lambda m: m["index"]), active if isinstance(active, int) else None
 
@@ -262,16 +267,25 @@ class Gpu:
             elif key == "performance_level":
                 if value not in LEVELS:
                     raise ValueError("The performance level is auto, low or high")
+                if changes.get("power_profile") is not None:
+                    raise ValueError(
+                        "A power profile needs the Manual level, so it can't be set with Auto,"
+                        " Low or High"
+                    )
                 config["performance_level"] = value
+                config.pop("power_profile_mode_index", None)
             elif key == "power_profile":
                 if value is None:
                     config.pop("power_profile_mode_index", None)
+                    if config.get("performance_level") == "manual":
+                        config["performance_level"] = "auto"
                 else:
                     raw = self.link.request("device_power_profile_modes", {"id": gpu_id})
                     indexes = {m["index"] for m in _modes(raw)[0]}
                     if value not in indexes:
                         raise ValueError("Pick one of the card's power profiles")
                     config["power_profile_mode_index"] = value
+                    config["performance_level"] = "manual"
             elif key == "fan":
                 self._fan(config, value)
             else:
@@ -374,11 +388,15 @@ class MockLactLink:
                 "power": {
                     "average": 9.0,
                     "cap_current": cap,
-                    "cap_min": 0.0,
+                    "cap_min": 174.0,
                     "cap_max": 186.0,
                     "cap_default": 186.0,
                 },
-                "temps": {"edge": {"current": 41.0}, "junction": {"current": 44.0}},
+                "temps": {
+                    "edge": {"current": 41.0},
+                    "junction": {"current": 44.0},
+                    "mem": {"current": 46.0},
+                },
                 "fan": {"speed_current": 0, "pwm_current": 0},
                 "vram": {"used": 900 << 20, "total": 12 << 30},
                 "performance_level": self.config.get("performance_level", "high"),
@@ -386,7 +404,15 @@ class MockLactLink:
         if command == "get_gpu_config":
             return json.loads(json.dumps(self.config)) or None
         if command == "device_power_profile_modes":
-            names = ["BOOTUP_DEFAULT", "3D_FULL_SCREEN", "POWER_SAVING", "VIDEO", "VR", "COMPUTE"]
+            names = [
+                "BOOTUP_DEFAULT",
+                "3D_FULL_SCREEN",
+                "POWER_SAVING",
+                "VIDEO",
+                "VR",
+                "COMPUTE",
+                "CUSTOM",
+            ]
             active = self.config.get("power_profile_mode_index", 0)
             return {"modes": {str(i): {"name": n} for i, n in enumerate(names)}, "active": active}
         if command == "list_profiles":
@@ -398,8 +424,17 @@ class MockLactLink:
         if command == "set_gpu_config":
             if self.pending:
                 raise GpuError("There is an unconfirmed configuration change pending")
+            config = args["config"]
+            if config.get("power_profile_mode_index") is not None and (
+                config.get("performance_level") != "manual"
+            ):
+                # What lactd says, as amdgpu refuses it.
+                raise GpuError(
+                    "could not apply settings: Performance level has to be set to `manual` to use"
+                    " power profile modes"
+                )
             self.pending = (self.clock() + 5, self.config)
-            self.config = args["config"]
+            self.config = config
             return 5
         if command == "confirm_pending_config":
             if not self.pending:

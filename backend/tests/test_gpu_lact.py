@@ -117,16 +117,18 @@ def test_state():
     state = gpu.state()
     assert state["available"] and state["name"] == "AMD Radeon RX 6700 XT (mock)"
     assert state["overdrive"] is False
-    assert state["stats"]["temps"] == {"edge": 41, "junction": 44}
+    assert state["stats"]["temps"] == {"edge": 41, "junction": 44, "mem": 46}
     assert state["power_cap"] == {
         "current": 186.0,
-        "min": 0.0,
+        "min": 174.0,
         "max": 186.0,
         "default": 186.0,
         "set": None,
     }
     assert state["performance_level"] == "high"
     assert state["power_profile"]["modes"][1] == {"index": 1, "name": "3D_FULL_SCREEN"}
+    # CUSTOM needs tuning values of its own, so it isn't offered.
+    assert [m["name"] for m in state["power_profile"]["modes"]][-1] == "COMPUTE"
     assert state["fan"]["mode"] == "auto"
     assert state["profiles"] == {"names": [], "current": None, "auto_switch": False}
     assert state["pending_seconds"] == 0
@@ -136,24 +138,30 @@ def test_changes_are_checked_and_confirmed():
     clock = Clock()
     lact = MockLactLink(clock)
     gpu = Gpu(lact, clock=clock)
-    assert gpu.set({"power_cap": 150, "performance_level": "auto", "power_profile": 1}) == {
-        "revert_in": 5
-    }
+    # A power profile takes the Manual level with it: amdgpu takes one on no other level.
+    assert gpu.set({"power_cap": 180, "power_profile": 1}) == {"revert_in": 5}
     assert lact.config == {
-        "power_cap": 150.0,
-        "performance_level": "auto",
+        "power_cap": 180.0,
+        "performance_level": "manual",
         "power_profile_mode_index": 1,
     }
     assert gpu.state()["pending_seconds"] == 5
     # One change at a time, as LACT allows.
     with pytest.raises(GpuError, match="unconfirmed"):
-        gpu.set({"power_cap": 140})
+        gpu.set({"power_cap": 178})
     gpu.confirm(True)
-    assert lact.pending is None and gpu.state()["power_cap"]["set"] == 150.0
+    assert lact.pending is None and gpu.state()["power_cap"]["set"] == 180.0
+    assert gpu.state()["performance_level"] == "manual"
+    assert gpu.state()["power_profile"]["active"] == 1
 
-    gpu.set({"power_cap": 120})
+    gpu.set({"power_cap": 176})
     gpu.confirm(False)
-    assert lact.config["power_cap"] == 150.0
+    assert lact.config["power_cap"] == 180.0
+
+    # Auto, Low or High drops the power profile, which they can't have.
+    gpu.set({"performance_level": "auto"})
+    gpu.confirm(True)
+    assert lact.config == {"power_cap": 180.0, "performance_level": "auto"}
 
     # Not confirmed in time: LACT puts it back by itself.
     gpu.set({"performance_level": "low"})
@@ -162,8 +170,11 @@ def test_changes_are_checked_and_confirmed():
 
     for changes, message in [
         ({"power_cap": 300}, "power limit"),
+        ({"power_cap": 150}, "power limit"),
         ({"performance_level": "manual"}, "auto, low or high"),
+        ({"performance_level": "high", "power_profile": 2}, "needs the Manual level"),
         ({"power_profile": 9}, "power profiles"),
+        ({"power_profile": 6}, "power profiles"),
         ({"fan": {"mode": "fast"}}, "auto, static or curve"),
         ({"fan": {"mode": "static", "percent": 5}}, "fan speed"),
         ({"fan": {"mode": "curve", "curve": [80, 60, 50, 40, 100]}}, "slow down"),
@@ -174,6 +185,16 @@ def test_changes_are_checked_and_confirmed():
         with pytest.raises(ValueError, match=message):
             gpu.set(changes)
     assert lact.pending is None  # nothing refused was sent
+
+
+def test_power_profile_off_goes_back_to_auto():
+    lact = MockLactLink()
+    gpu = Gpu(lact)
+    gpu.set({"power_profile": 2})
+    gpu.confirm(True)
+    gpu.set({"power_profile": None})
+    gpu.confirm(True)
+    assert lact.config == {"performance_level": "auto"}
 
 
 def test_fan_settings():

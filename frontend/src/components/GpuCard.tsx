@@ -10,6 +10,14 @@ const LEVELS = [
   { id: 'high', label: 'High', hint: 'highest clocks, always' },
 ] as const;
 const FAN_TEMPS = [40, 50, 60, 70, 80];
+/** amdgpu's temperature sensors, by the names LACT gives them. */
+const TEMP_NAMES: Record<string, string> = {
+  edge: 'Edge',
+  junction: 'Hotspot',
+  mem: 'Memory temp',
+  vrgfx: 'VRM core',
+  vrsoc: 'VRM SoC',
+};
 
 /** "3D_FULL_SCREEN" → "3D full screen". */
 const modeName = (name: string) => {
@@ -183,7 +191,7 @@ export function GpuCard({ onProfiles }: { onProfiles?: (names: string[] | null) 
     ['Core', stats?.core_mhz != null ? `${stats.core_mhz} MHz` : null],
     ['Memory', stats?.memory_mhz != null ? `${stats.memory_mhz} MHz` : null],
     ['Power', stats?.power_w != null ? `${Math.round(stats.power_w)} W` : null],
-    ...temps.map(([k, v]) => [k.charAt(0).toUpperCase() + k.slice(1), `${v}°C`] as [string, string]),
+    ...temps.map(([k, v]) => [TEMP_NAMES[k] ?? k.charAt(0).toUpperCase() + k.slice(1), `${v}°C`] as [string, string]),
     ['Fan', gpu.fan?.rpm != null ? `${gpu.fan.rpm} RPM${gpu.fan.percent != null ? ` · ${gpu.fan.percent}%` : ''}` : null],
     ['VRAM', stats?.vram_total ? `${gib(stats.vram_used)} / ${gib(stats.vram_total)}` : null],
   ];
@@ -309,16 +317,20 @@ export function GpuCard({ onProfiles }: { onProfiles?: (names: string[] | null) 
             onChange={(e) => void send({ performance_level: e.target.value as 'auto' | 'low' | 'high' })}
             className="w-full bg-surface border border-border rounded-lg px-3 py-2 text-xs"
           >
-            {!LEVELS.some((l) => l.id === level) && <option value="">{level ?? 'Unknown'}</option>}
+            {!LEVELS.some((l) => l.id === level) && (
+              <option value="">{level === 'manual' ? 'Manual: for the power profile' : (level ?? 'Unknown')}</option>
+            )}
             {LEVELS.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.label}: {l.hint}
               </option>
             ))}
           </select>
-          {level === 'high' && !gpu.level_set && (
+          {level === 'high' && (
             <p className="text-[10px] text-amber-300 leading-relaxed">
-              Something outside LACT forced High, so the card never clocks down. Auto lets it rest when idle.
+              {gpu.level_set
+                ? 'High keeps the card at its top clocks, even when idle. Auto lets it clock down.'
+                : 'Something outside LACT forced High, so the card never clocks down. Auto lets it rest when idle.'}
             </p>
           )}
         </div>
@@ -340,7 +352,10 @@ export function GpuCard({ onProfiles }: { onProfiles?: (names: string[] | null) 
                 </option>
               ))}
             </select>
-            <p className="text-[10px] text-white/30">The driver’s tuning for a kind of work.</p>
+            <p className="text-[10px] text-white/30">
+              The driver’s tuning for a kind of work. It only works on the Manual level, so picking one sets Manual;
+              picking Auto, Low or High again clears it.
+            </p>
           </div>
         )}
       </div>

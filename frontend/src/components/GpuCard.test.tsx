@@ -23,6 +23,13 @@ function backend() {
       before = state;
       state = { ...state, pending_seconds: 5 };
       if (changes.performance_level) state = { ...state, performance_level: changes.performance_level as string };
+      // As with amdgpu, a power profile comes with the Manual level.
+      if (typeof changes.power_profile === 'number')
+        state = {
+          ...state,
+          performance_level: 'manual',
+          power_profile: { ...state.power_profile!, active: changes.power_profile },
+        };
       return { revert_in: 5 };
     },
     'POST /gpu/confirm': (body) => {
@@ -53,6 +60,7 @@ describe('GpuCard', () => {
     render(<GpuCard />);
     const card = await screen.findByRole('region', { name: 'Graphics card' });
     expect(await within(card).findByText('41°C')).toBeInTheDocument();
+    expect(within(card).getByText('Hotspot')).toBeInTheDocument();
     expect(within(card).getByText(/forced High/)).toBeInTheDocument();
     expect(within(card).getByLabelText('Power limit')).toHaveValue('186');
     expect(within(card).getByLabelText('Power profile')).toHaveDisplayValue('Bootup default');
@@ -73,8 +81,14 @@ describe('GpuCard', () => {
     render(<GpuCard />);
     const card = await screen.findByRole('region', { name: 'Graphics card' });
     await userEvent.selectOptions(await within(card).findByLabelText('Power profile'), '1');
+    await waitFor(() =>
+      expect(within(card).getByLabelText('Performance level')).toHaveDisplayValue('Manual: for the power profile'),
+    );
     await userEvent.click(await within(card).findByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(posts('/gpu/confirm')).toEqual([{ keep: false }]));
+    await waitFor(() =>
+      expect(within(card).getByLabelText('Performance level')).toHaveDisplayValue('High: highest clocks, always'),
+    );
     expect(posts('/gpu/settings')).toEqual([{ changes: { power_profile: 1 } }]);
 
     await waitFor(() => expect(within(card).getByRole('button', { name: 'Fixed' })).toBeEnabled());

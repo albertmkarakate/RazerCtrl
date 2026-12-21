@@ -905,7 +905,7 @@
     "current": 186.0,
     "default": 186.0,
     "max": 186.0,
-    "min": 0.0,
+    "min": 174.0,
     "set": null
    },
    "power_profile": {
@@ -949,7 +949,8 @@
     "power_w": 9.0,
     "temps": {
      "edge": 41,
-     "junction": 44
+     "junction": 44,
+     "mem": 46
     },
     "vram_total": 12884901888,
     "vram_used": 943718400
