@@ -465,8 +465,9 @@ def test_learning_keeps_the_models_own_remap(tmp_path, monkeypatch):
 class FakeSession:
     started = []
 
-    def __init__(self, key, bindings, macros, on_panic, ids=(), run_action=None):
+    def __init__(self, key, bindings, macros, on_panic, ids=(), run_action=None, block=()):
         self.key, self.ids, self.error, self.missing = key, set(ids), None, {}
+        self.block = block
         self.bindings, self.macros, self.active = bindings, macros, True
         self.ready = threading.Event()
         self.ready.set()
@@ -720,3 +721,125 @@ def test_detect_needs_the_device_connected(tmp_path, monkeypatch):
         manager.detect("1234:9999", 0.1)
     with pytest.raises(ValueError):
         manager.detect("not a device", 0.1)
+
+
+# ---- Game mode ---------------------------------------------------------------------------
+# Driven through the session's event handler with stand-in events and a recording output: no
+# virtual keyboard is made, so no shortcut can reach the desktop.
+
+
+class Ev:
+    def __init__(self, code, value):
+        self.type, self.code, self.value = e.EV_KEY, code, value
+
+
+def play(session, *steps):
+    """Feed (code, value) key events to a session; the keys it sends on."""
+    ui = RecordingUI()
+    for code, value in steps:
+        session._handle(None, ui, Ev(code, value))
+    return ui.keys
+
+
+def test_game_mode_blocks_the_windows_key_alt_tab_and_alt_f4():
+    session = remapper.Session(
+        "1234:5678", {}, {}, lambda: None, block=("alt_f4", "alt_tab", "meta")
+    )
+    alt, tab, f4, meta = e.KEY_LEFTALT, e.KEY_TAB, e.KEY_F4, e.KEY_LEFTMETA
+    assert (
+        play(session, (meta, 1), (meta, 2), (meta, 0), (e.KEY_RIGHTMETA, 1), (e.KEY_RIGHTMETA, 0))
+        == []
+    )
+    # Alt passes; Tab and F4 don't while it's held, even if Alt is let go before them.
+    assert play(session, (alt, 1), (tab, 1), (tab, 0), (f4, 1), (alt, 0), (f4, 2), (f4, 0)) == [
+        (alt, 1),
+        (alt, 0),
+    ]
+    # Without Alt, Tab and F4 work.
+    assert play(session, (tab, 1), (tab, 0), (f4, 1), (f4, 0)) == [
+        (tab, 1),
+        (tab, 0),
+        (f4, 1),
+        (f4, 0),
+    ]
+    # Tab held before Alt keeps working: only a press while Alt is held is blocked.
+    assert play(session, (tab, 1), (alt, 1), (tab, 2), (tab, 0), (alt, 0)) == [
+        (tab, 1),
+        (alt, 1),
+        (tab, 2),
+        (tab, 0),
+        (alt, 0),
+    ]
+    assert play(session, (e.KEY_RIGHTALT, 1), (tab, 1), (tab, 0), (e.KEY_RIGHTALT, 0)) == [
+        (e.KEY_RIGHTALT, 1),
+        (e.KEY_RIGHTALT, 0),
+    ]
+
+
+def test_game_mode_blocks_only_what_was_picked():
+    session = remapper.Session("1234:5678", {}, {}, lambda: None, block=("meta",))
+    alt, tab = e.KEY_LEFTALT, e.KEY_TAB
+    assert play(session, (alt, 1), (tab, 1), (tab, 0), (alt, 0), (e.KEY_LEFTMETA, 1)) == [
+        (alt, 1),
+        (tab, 1),
+        (tab, 0),
+        (alt, 0),
+    ]
+    # A session without Game mode blocks nothing, and grabs only for its bindings.
+    plain = remapper.Session("1234:5678", {}, {}, lambda: None)
+    assert play(plain, (e.KEY_LEFTMETA, 1), (e.KEY_LEFTMETA, 0)) == [
+        (e.KEY_LEFTMETA, 1),
+        (e.KEY_LEFTMETA, 0),
+    ]
+    keyboard = {e.EV_KEY: [e.KEY_A, e.KEY_TAB, e.KEY_LEFTMETA]}
+    media = {e.EV_KEY: [e.KEY_VOLUMEUP]}
+    assert not plain._wanted(keyboard)
+    assert session._wanted(keyboard) and not session._wanted(media)
+
+
+def test_game_mode_is_checked():
+    assert remapper.check_game_mode({}) == remapper.game_mode_off()
+    assert remapper.check_game_mode({"enabled": True, "block": ["meta", "meta"]}) == {
+        "enabled": True,
+        "block": ["meta"],
+    }
+    for bad, why in (
+        ([], "an object"),
+        ({"block": ["ctrl_alt_del"]}, "can block"),
+        ({"block": "meta"}, "can block"),
+        ({"enabled": True, "block": []}, "at least one"),
+    ):
+        with pytest.raises(ValueError, match=why):
+            remapper.check_game_mode(bad)
+
+
+def test_manager_runs_game_mode_apart_from_the_bindings(tmp_path, monkeypatch):
+    monkeypatch.setattr(input_devices, "node_paths", lambda key, ids=(): ["/dev/input/event99"])
+    monkeypatch.setattr(remapper, "Session", FakeSession)
+    FakeSession.started = []
+    path = tmp_path / "remaps.json"
+    manager = remapper.RemapManager(path=path)
+    assert manager.state("redragon-k587-pro")["game_mode"] == remapper.game_mode_off()
+
+    state = manager.set_game_mode(
+        "redragon-k587-pro", {"enabled": True, "block": ["meta", "alt_tab"]}
+    )
+    assert state["game_mode"] == {"enabled": True, "block": ["alt_tab", "meta"]}
+    assert not state["enabled"]  # remapping stays off; Game mode runs anyway
+    assert [s.block for s in FakeSession.started] == [("alt_tab", "meta")]
+
+    # Saving the bindings keeps Game mode, and the session restarts with both.
+    manager.update("redragon-k587-pro", True, {"KEY_A": "key:KEY_B"})
+    assert manager.state("redragon-k587-pro")["game_mode"]["enabled"]
+    assert FakeSession.started[-1].block == ("alt_tab", "meta")
+    assert FakeSession.started[-1].bindings == {"KEY_A": "key:KEY_B"}
+
+    saved = json.loads(path.read_text())["devices"]["redragon-k587-pro"]
+    assert saved["game_mode"] == {"enabled": True, "block": ["alt_tab", "meta"]}
+    assert remapper.RemapManager(path=path).state("redragon-k587-pro")["game_mode"]["enabled"]
+
+    # The panic combo turns it off with the remaps.
+    manager._panic()
+    assert not manager.state("redragon-k587-pro")["game_mode"]["enabled"]
+    with pytest.raises(ValueError):
+        manager.set_game_mode("redragon-k587-pro", {"enabled": True, "block": ["nope"]})

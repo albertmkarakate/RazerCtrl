@@ -393,6 +393,26 @@
   },
   "status": 200
  },
+ "/battery-rules/viper-mock-001": {
+  "body": {
+   "rule": {
+    "back_profile": null,
+    "enabled": false,
+    "high": 40,
+    "low": 20,
+    "saver": {
+     "brightness": null,
+     "idle_time": null,
+     "poll_rate": null,
+     "profile": null
+    }
+   },
+   "status": {
+    "active": false
+   }
+  },
+  "status": 200
+ },
  "/device/alienware-mock-001": {
   "body": {
    "battery": null,
@@ -423,6 +443,18 @@
    "battery": null,
    "brightness": 100,
    "charging": null,
+   "controller": {
+    "known": true,
+    "lights_off": 10,
+    "pending": false,
+    "read_at": null,
+    "report_rate": 250,
+    "rumble": [
+     60,
+     60
+    ],
+    "status": "ok"
+   },
    "firmware": null,
    "name": "GameSir T4 Kaleid",
    "serial": "gamesir-mock-001",
@@ -740,6 +772,7 @@
      ],
      "has_battery": false,
      "has_brightness": true,
+     "has_controller_settings": true,
      "has_dpi": false,
      "has_dpi_stages": false,
      "has_idle_time": false,
@@ -749,9 +782,28 @@
      "has_poll_rate": false,
      "has_remap": true,
      "lighting_note": "The controller keeps these lights itself, on any PC or console. While a change is saved to it, it disconnects for about two seconds.",
+     "lights_off_minutes": [
+      0,
+      1,
+      5,
+      10,
+      20
+     ],
      "matrix": null,
      "max_dpi": null,
      "poll_rates": [],
+     "report_rates": [
+      250,
+      500,
+      1000
+     ],
+     "rumble_levels": [
+      30,
+      40,
+      60,
+      80,
+      100
+     ],
      "zone_effects": {
       "left": [
        "static",
@@ -896,6 +948,14 @@
    "bindings": {},
    "enabled": false,
    "error": null,
+   "game_mode": {
+    "block": [
+     "alt_f4",
+     "alt_tab",
+     "meta"
+    ],
+    "enabled": false
+   },
    "mock": true,
    "not_applied": {},
    "remap_id": "3537:1004",
@@ -910,6 +970,14 @@
    "bindings": {},
    "enabled": false,
    "error": null,
+   "game_mode": {
+    "block": [
+     "alt_f4",
+     "alt_tab",
+     "meta"
+    ],
+    "enabled": false
+   },
    "mock": true,
    "not_applied": {},
    "remap_id": "razer:blackwidow-v3-pro",
@@ -924,6 +992,14 @@
    "bindings": {},
    "enabled": false,
    "error": null,
+   "game_mode": {
+    "block": [
+     "alt_f4",
+     "alt_tab",
+     "meta"
+    ],
+    "enabled": false
+   },
    "mock": true,
    "not_applied": {},
    "remap_id": "razer:tartarus-v2",
@@ -938,6 +1014,14 @@
    "bindings": {},
    "enabled": false,
    "error": null,
+   "game_mode": {
+    "block": [
+     "alt_f4",
+     "alt_tab",
+     "meta"
+    ],
+    "enabled": false
+   },
    "mock": true,
    "not_applied": {},
    "remap_id": "razer:viper-ultimate",
@@ -952,6 +1036,14 @@
    "bindings": {},
    "enabled": false,
    "error": null,
+   "game_mode": {
+    "block": [
+     "alt_f4",
+     "alt_tab",
+     "meta"
+    ],
+    "enabled": false
+   },
    "mock": true,
    "not_applied": {},
    "remap_id": "redragon-k587-pro",
@@ -988,7 +1080,7 @@
     },
     {
      "command": null,
-     "detail": "Remapping can read all 40 input devices.",
+     "detail": "Remapping can read all 42 input devices.",
      "fix": null,
      "id": "input",
      "label": "Reading keyboards and controllers",
@@ -1000,6 +1092,14 @@
      "fix": null,
      "id": "uinput",
      "label": "Sending remapped input (/dev/uinput)",
+     "status": "ok"
+    },
+    {
+     "command": null,
+     "detail": "The Ctrl app can reach your Redragon K587 PRO's lighting.",
+     "fix": null,
+     "id": "hidraw",
+     "label": "Keyboard lighting (/dev/hidraw)",
      "status": "ok"
     },
     {

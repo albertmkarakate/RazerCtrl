@@ -1,5 +1,6 @@
 from .dpi import check_stages
 from .frames import check_frame
+from .gamesir_lighting import LIGHTS_OFF_MINUTES, REPORT_RATES, RUMBLE_LEVELS, check_settings
 from .gamesir_lighting import NOTES as GAMESIR_NOTES
 from .power import check_idle_time, check_low_battery
 
@@ -196,6 +197,10 @@ class OpenRazerService:
                     },
                     "matrix": None,
                     "lighting_note": GAMESIR_NOTES["ok"],
+                    "has_controller_settings": True,
+                    "report_rates": list(REPORT_RATES),
+                    "rumble_levels": list(RUMBLE_LEVELS),
+                    "lights_off_minutes": list(LIGHTS_OFF_MINUTES),
                 },
             },
         ]
@@ -232,7 +237,21 @@ class OpenRazerService:
                 "brightness": 100,
                 "lights_off_with_screensaver": True,
             },
-            "gamesir-mock-001": {"battery": None, "charging": None, "brightness": 100},
+            "gamesir-mock-001": {
+                "battery": None,
+                "charging": None,
+                "brightness": 100,
+                # As the real T4 Kaleid came: 250 Hz, rumble 60%, lights asleep after 10 min.
+                "controller": {
+                    "report_rate": 250,
+                    "rumble": [60, 60],
+                    "lights_off": 10,
+                    "known": True,
+                    "read_at": None,
+                    "pending": False,
+                    "status": "ok",
+                },
+            },
             "alienware-mock-001": {
                 "battery": None,
                 "charging": None,
@@ -394,6 +413,25 @@ class OpenRazerService:
             raise ValueError(f"{device['name']} has no Smart Reel")
         self._state[serial]["smart_reel"] = bool(enabled)
         return True
+
+    def set_controller_settings(self, serial, report_rate=None, rumble=None, lights_off=None):
+        """The mock GameSir's settings, checked as the real one's are and kept in memory."""
+        state = self._state[serial] if serial in self._state else None
+        self._find(serial)
+        if not state or "controller" not in state:
+            raise ValueError("This device has no such settings")
+        wants = check_settings(report_rate, rumble, lights_off)
+        if not wants:
+            raise ValueError("Nothing to change")
+        state["controller"] = dict(state["controller"], **wants)
+        return state["controller"]
+
+    def read_controller_settings(self, serial):
+        state = self._state.get(serial)
+        self._find(serial)
+        if not state or "controller" not in state:
+            raise ValueError("This device has no such settings")
+        return state["controller"]
 
     def set_brightness(self, serial, brightness):
         self._find(serial)

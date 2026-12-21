@@ -32,6 +32,10 @@ detect_press listens, without grabbing, for what a control really sends; a devic
 (control id -> code it sends, as found by detect) is saved with its remap, and the app keys
 that control's binding by that code.
 
+Game mode (set apart from the bindings, with its own switch) stops a keyboard sending the keys
+that take you out of a game: the Windows key, and Tab or F4 while Alt is held. A blocked
+press is dropped along with its repeats and release; Alt itself still works.
+
 Safety: keys are only grabbed while none are held; Left Ctrl + Left Alt + Backspace on a
 remapped keyboard, or View + Menu + Xbox together on a remapped controller, switches all
 remapping off; if this process dies the kernel drops the grabs with it.
@@ -164,6 +168,39 @@ DESKTOP_SHORTCUTS = {
     },
 }
 DESKTOP_ACTIONS = frozenset(name for shortcuts in DESKTOP_SHORTCUTS.values() for name in shortcuts)
+
+# What Game mode can block: (keys blocked outright, keys blocked while Alt is held).
+GAME_MODE_BLOCKS = {
+    "meta": (("KEY_LEFTMETA", "KEY_RIGHTMETA"), ()),  # opens the desktop's launcher
+    "alt_tab": ((), ("KEY_TAB",)),  # switches windows
+    "alt_f4": ((), ("KEY_F4",)),  # closes the window
+}
+ALT_KEYS = ("KEY_LEFTALT", "KEY_RIGHTALT")
+
+
+def game_mode_off():
+    return {"enabled": False, "block": sorted(GAME_MODE_BLOCKS)}
+
+
+def check_game_mode(game_mode):
+    """{"enabled", "block": [names]} from what was sent, or ValueError saying what's wrong."""
+    if not isinstance(game_mode, dict):
+        raise ValueError("Game mode must be an object")
+    block = game_mode.get("block", sorted(GAME_MODE_BLOCKS))
+    if not isinstance(block, list) or any(b not in GAME_MODE_BLOCKS for b in block):
+        raise ValueError(f"Game mode can block: {', '.join(sorted(GAME_MODE_BLOCKS))}")
+    enabled = bool(game_mode.get("enabled"))
+    if enabled and not block:
+        raise ValueError("Pick at least one thing for Game mode to block")
+    return {"enabled": enabled, "block": sorted(set(block))}
+
+
+def game_mode_block(config):
+    """The names Game mode blocks for a device's saved config: () when it's off."""
+    game_mode = config.get("game_mode")
+    return tuple(game_mode["block"]) if game_mode and game_mode["enabled"] else ()
+
+
 # A desktop's shell, for when this process started before the desktop told systemd its name
 # (the service starts at login, in parallel with the desktop).
 PROC = Path("/proc")
@@ -512,7 +549,7 @@ def _release_wait(devices):
 class Session(threading.Thread):
     """Runs one device's remap until stopped, unplugged or panicked."""
 
-    def __init__(self, key, bindings, macros, on_panic, ids=(), run_action=None):
+    def __init__(self, key, bindings, macros, on_panic, ids=(), run_action=None, block=()):
         super().__init__(name=f"remap-{key}", daemon=True)
         self.key = key
         self.run_action = run_action  # run_action(key, name) queues a device action
@@ -525,6 +562,15 @@ class Session(threading.Thread):
         self.active = False
         self.error = None
         self.missing = {}  # bound source -> why it isn't applied
+        # Game mode: the names it blocks (see GAME_MODE_BLOCKS), and those as key codes.
+        self.block = tuple(block)
+        self.blocked, self.alt_blocked = set(), set()
+        for name in self.block:
+            outright, with_alt = GAME_MODE_BLOCKS[name]
+            self.blocked |= {ecodes.ecodes[n] for n in outright}
+            self.alt_blocked |= {ecodes.ecodes[n] for n in with_alt}
+        self.alt_codes = {ecodes.ecodes[n] for n in ALT_KEYS} if self.block else set()
+        self.swallowed = set()  # blocked keys held down: their repeats and release are dropped
 
         self.is_pad = False
         self.key_out = {}  # code -> Output
@@ -612,6 +658,7 @@ class Session(threading.Thread):
         abss = set(caps.get(ecodes.EV_ABS, []))
         return (
             any(c in keys for c in self.key_out)
+            or any(c in keys for c in self.blocked | self.alt_blocked)
             or any(c in rels for c, _ in self.rel_out)
             or any(c in abss for c in self.consumed)
         )
@@ -1006,6 +1053,8 @@ class Session(threading.Thread):
                     raise _Panic()
             elif ev.value == 0:
                 self.down.discard(ev.code)
+            if self._blocked(ev.code, ev.value):
+                return
             out = self.key_out.get(ev.code)
             if out is None:
                 ui.write(ev.type, ev.code, ev.value)
@@ -1039,6 +1088,21 @@ class Session(threading.Thread):
         if ev.type == ecodes.EV_ABS:
             self.sent[ev.code] = ev.value
         ui.write(ev.type, ev.code, ev.value)
+
+    def _blocked(self, code, value):
+        """Game mode: whether to drop this key event. A press is dropped when its key is
+        blocked, or blocked with Alt while Alt is held; its repeats and release go with it,
+        even if Alt is let go first."""
+        if value == 1:
+            if code in self.blocked or (code in self.alt_blocked and self.down & self.alt_codes):
+                self.swallowed.add(code)
+                return True
+            return False
+        if code in self.swallowed:
+            if value == 0:
+                self.swallowed.discard(code)
+            return True
+        return False
 
     # ---- thread -----------------------------------------------------------------------
 
@@ -1354,6 +1418,11 @@ class RemapManager:
                 sends = {c: s for c, s in (v.get("sends") or {}).items() if _sendable(c, s)}
                 if sends:
                     configs[k]["sends"] = sends
+                if v.get("game_mode") is not None:
+                    try:
+                        configs[k]["game_mode"] = check_game_mode(v["game_mode"])
+                    except ValueError as e:
+                        logger.warning("Ignoring the Game mode of %s: %s", k, e)
         except FileNotFoundError:
             return {}, {}
         except Exception as e:
@@ -1391,7 +1460,8 @@ class RemapManager:
             old = self.configs.pop(usb_id, None)
             current = self.configs.get(key)
             if old is not None and (
-                current is None or not (current["bindings"] or current["enabled"])
+                current is None
+                or not (current["bindings"] or current["enabled"] or current.get("game_mode"))
             ):
                 self.configs[key] = old
                 self.retry_at.pop(key, None)
@@ -1519,9 +1589,13 @@ class RemapManager:
         config = self.configs.get(key, {"enabled": False, "bindings": {}})
         wanted = self._applicable(config["bindings"], macros) if config["enabled"] else {}
         used = self._used_macros(wanted, macros)
+        block = game_mode_block(config)
         session = self.sessions.get(key)
         if session and (
-            not session.is_alive() or session.bindings != wanted or session.macros != used
+            not session.is_alive()
+            or session.bindings != wanted
+            or session.macros != used
+            or session.block != block
         ):
             ended_by_itself = not session.is_alive()
             session.stop()
@@ -1532,8 +1606,8 @@ class RemapManager:
             self.missing[key] = session.missing
             del self.sessions[key]
             session = None
-        if session or not wanted:
-            if not wanted:
+        if session or not (wanted or block):
+            if not (wanted or block):
                 self.errors.pop(key, None)
             return
         if not now and time.monotonic() < self.retry_at.get(key, 0):
@@ -1547,7 +1621,9 @@ class RemapManager:
                 self.errors[key] = "Device is not connected"
             return
         self.errors.pop(key, None)
-        session = Session(key, wanted, used, self._panic, self.ids.get(key, ()), self.run_action)
+        session = Session(
+            key, wanted, used, self._panic, self.ids.get(key, ()), self.run_action, block=block
+        )
         self.sessions[key] = session
         session.start()
         if now:
@@ -1567,6 +1643,8 @@ class RemapManager:
         with self.lock:
             for config in self.configs.values():
                 config["enabled"] = False
+                if config.get("game_mode"):
+                    config["game_mode"]["enabled"] = False
             self._save()
             for session in self.sessions.values():
                 session.stop(wait=False)
@@ -1593,6 +1671,7 @@ class RemapManager:
                 "enabled": config["enabled"],
                 "bindings": config["bindings"],
                 "sends": dict(config.get("sends", {})),
+                "game_mode": dict(config.get("game_mode") or game_mode_off()),
                 "active": bool(session and session.active),
                 "error": (session.error if session else None) or self.errors.get(key),
                 "not_applied": not_applied,
@@ -1607,11 +1686,27 @@ class RemapManager:
         }
         sends = None if sends is None else clean_sends(sends)
         with self.lock:
+            old = self.configs.get(key, {})
             if sends is None:
-                sends = self.configs.get(key, {}).get("sends", {})
+                sends = old.get("sends", {})
             self.configs[key] = {"enabled": bool(enabled), "bindings": clean}
             if sends:
                 self.configs[key]["sends"] = sends
+            if old.get("game_mode"):
+                self.configs[key]["game_mode"] = old["game_mode"]
+            self._save()
+            self.retry_at.pop(key, None)
+            self._reconcile(key, now=True)
+        return self.state(key)
+
+    def set_game_mode(self, key, game_mode):
+        """Save and apply a keyboard's Game mode ({"enabled", "block"}), apart from its
+        bindings: it runs whether remapping is on or not. ValueError on a bad key or value."""
+        input_devices.check_key(key)
+        game_mode = check_game_mode(game_mode)
+        with self.lock:
+            config = self.configs.setdefault(key, {"enabled": False, "bindings": {}})
+            config["game_mode"] = game_mode
             self._save()
             self.retry_at.pop(key, None)
             self._reconcile(key, now=True)

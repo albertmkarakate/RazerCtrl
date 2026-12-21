@@ -1,6 +1,6 @@
-"""Lighting of the GameSir T4 Kaleid controller (USB, 3537:1004 in its XInput mode), set the way
-GameSir's own Windows app ("GameSir T4k" 0.3.3) sets it. The protocol was read from that app's code
-and checked on a real T4 Kaleid (firmware 1.4.4):
+"""Lighting and settings of the GameSir T4 Kaleid controller (USB, 3537:1004 in its XInput
+mode), set the way GameSir's own Windows app ("GameSir T4k" 0.3.3) sets them. The protocol was
+read from that app's code and checked on a real T4 Kaleid (firmware 1.4.4):
 
 - The controller has a second USB personality, "app mode" (3537:9129), with a vendor HID interface
   (usage page 0xFFF0; output report 0x0F, 63 bytes). From XInput mode the app gets there by
@@ -20,15 +20,22 @@ and checked on a real T4 Kaleid (firmware 1.4.4):
   lights fade from one keyframe to the next. Light 0 is the left side's lower half, 2 its upper
   half, 1 and 4 the same on the right, and 3 the logo in the middle.
 
-Only those commands are built: the heartbeat, reads of profile 1, writes inside its lighting, and
-leaving app mode. GameSir's app also has commands that start a firmware update, calibrate the
-sticks or set the device's ID; they are never sent.
+- Settings outside the lighting, laid out as GameSir's app reads them: byte 33 is the report rate
+  (bit 0: 500 Hz, bit 1: 1000 Hz, neither: 250 Hz), 34 and 35 the left and right motors' strength
+  (0, 30, 40, 60, 80 or 100) and 57 the minutes without use before the lights go to sleep (0:
+  never; GameSir's app offers 1, 5, 10 and 20). The bytes in between (the stick, trigger and
+  sensor settings) are never written.
+
+Only those commands are built: the heartbeat, reads of profile 1, writes inside its lighting and
+of the settings above, and leaving app mode. GameSir's app also has commands that start a
+firmware update, calibrate the sticks or set the device's ID; they are never sent.
 
 Each change takes the controller out of XInput mode for about two seconds and writes its memory, so
-it is touched only after the lighting is changed here, a moment after the last change, never when
-the app starts, and only the bytes that changed are written. The app's look goes into the slot
-that plays. What the lighting was before the app first changed it is kept, and "Built-in" puts
-it back.
+it is touched only after the lighting or a setting is changed here (or reading the settings is
+asked for), a moment after the last change, never when the app starts by itself, and only the
+bytes that changed are written. Each trip reads the settings, so the app can show them. The
+app's look goes into the slot that plays. What the lighting was before the app first changed it
+is kept, and "Built-in" puts it back.
 """
 
 import colorsys
@@ -94,6 +101,20 @@ WRITE, READ = 0x03, 0x04
 READ_ANSWER, WRITE_ANSWER = 0x05, 0x06
 
 
+# The settings outside the lighting (see above): read as one block, bytes 32-57.
+SETTINGS_START, SETTINGS_LENGTH = 32, 26
+REPORT_RATE_BYTE, MOTOR_BYTES, LIGHTS_OFF_BYTE = 33, (34, 35), 57
+# The spans written: the report rate and motors together, and the lights' timer.
+SETTINGS_SPANS = ((33, 36), (57, 58))
+REPORT_RATES = {250: 0b00, 500: 0b01, 1000: 0b10}
+MOTOR_LEVELS = (0, 30, 40, 60, 80, 100)  # what GameSir's app stores
+# Rumble off isn't offered: the app reaches app mode by rumbling, and with the motors at 0 the
+# controller might not hear it any more.
+RUMBLE_LEVELS = MOTOR_LEVELS[1:]
+LIGHTS_OFF_MINUTES = (0, 1, 5, 10, 20)
+WRITABLE = ((LIGHT_START, LIGHT_END), *SETTINGS_SPANS)
+
+
 def read_command(offset, length):
     return COMMAND + bytes([READ, PROFILE, offset >> 8, offset & 0xFF, length])
 
@@ -104,7 +125,8 @@ def write_command(offset, data):
 
 def allowed(command):
     """Whether a command is one this driver may send: the heartbeat, leaving app mode, reading
-    profile 1, and writing inside its lighting. Nothing else the controller knows."""
+    profile 1, and writing inside its lighting or the settings in SETTINGS_SPANS. Nothing else
+    the controller knows."""
     command = bytes(command)
     if command in (HEARTBEAT, EXIT_APP_MODE):
         return True
@@ -116,8 +138,65 @@ def allowed(command):
     if command[4] == READ:
         return len(command) == 9 and offset + length <= PROFILE_LENGTH
     if command[4] == WRITE:
-        return len(command) == 9 + length and offset >= LIGHT_START and offset + length <= LIGHT_END
+        return len(command) == 9 + length and any(
+            offset >= start and offset + length <= end for start, end in WRITABLE
+        )
     return False
+
+
+def read_settings(block):
+    """{"report_rate", "rumble": [left, right], "lights_off"} from the settings block."""
+    bits = block[REPORT_RATE_BYTE - SETTINGS_START]
+    rate = 1000 if bits & 0b10 else 500 if bits & 0b01 else 250
+    # As GameSir's app reads a motor: the first level at or above what's stored.
+    rumble = [
+        next((level for level in MOTOR_LEVELS if block[b - SETTINGS_START] <= level), 100)
+        for b in MOTOR_BYTES
+    ]
+    return {
+        "report_rate": rate,
+        "rumble": rumble,
+        "lights_off": block[LIGHTS_OFF_BYTE - SETTINGS_START],
+    }
+
+
+def settings_target(block, wants):
+    """The settings block with the wanted changes ({"report_rate", "rumble", "lights_off"},
+    any of them) made, and nothing else."""
+    out = bytearray(block)
+    if wants.get("report_rate") is not None:
+        i = REPORT_RATE_BYTE - SETTINGS_START
+        out[i] = (out[i] & ~0b11) | REPORT_RATES[wants["report_rate"]]
+    if wants.get("rumble") is not None:
+        for b, level in zip(MOTOR_BYTES, wants["rumble"]):
+            out[b - SETTINGS_START] = level
+    if wants.get("lights_off") is not None:
+        out[LIGHTS_OFF_BYTE - SETTINGS_START] = wants["lights_off"]
+    return bytes(out)
+
+
+def check_settings(report_rate=None, rumble=None, lights_off=None):
+    """The changes asked for, checked: ValueError saying what's allowed."""
+    wants = {}
+    if report_rate is not None:
+        if report_rate not in REPORT_RATES:
+            raise ValueError(f"The report rate can be {', '.join(map(str, REPORT_RATES))} Hz")
+        wants["report_rate"] = report_rate
+    if rumble is not None:
+        if (
+            not isinstance(rumble, (list, tuple))
+            or len(rumble) != 2
+            or any(level not in RUMBLE_LEVELS for level in rumble)
+        ):
+            raise ValueError(
+                f"Rumble is a strength for each side: {', '.join(map(str, RUMBLE_LEVELS))}%"
+            )
+        wants["rumble"] = [int(level) for level in rumble]
+    if lights_off is not None:
+        if lights_off not in LIGHTS_OFF_MINUTES:
+            raise ValueError("The lights can go to sleep after 1, 5, 10 or 20 minutes, or never")
+        wants["lights_off"] = lights_off
+    return wants
 
 
 # Each light: (zone, how far across the controller it is, 0 left to 1 right).
@@ -160,6 +239,12 @@ DEFAULTS = {
     "original": None,
     # A change not sent to the controller yet (it was unplugged, or the app stopped).
     "pending": False,
+    # Settings changes not sent yet ({"report_rate", "rumble", "lights_off"}, any of them), and
+    # whether reading the settings was asked for.
+    "controller": {},
+    "read": False,
+    # The settings as last read from the controller, with when: None until they are.
+    "device": None,
 }
 
 NOTES = {
@@ -450,6 +535,20 @@ class GameSirLighting:
             ok = False
         settings["original"] = original if ok else None
         settings["pending"] = bool(settings["pending"])
+        try:
+            controller = settings["controller"]
+            settings["controller"] = check_settings(**controller) if controller else {}
+        except (TypeError, ValueError):
+            settings["controller"] = {}
+        settings["read"] = bool(settings["read"])
+        device = settings["device"]
+        if not (
+            isinstance(device, dict)
+            and device.get("report_rate") in REPORT_RATES
+            and isinstance(device.get("rumble"), list)
+            and isinstance(device.get("lights_off"), int)
+        ):
+            settings["device"] = None
         return settings
 
     def _save(self):
@@ -508,6 +607,10 @@ class GameSirLighting:
         return {
             "has_lighting": True,
             "has_brightness": True,
+            "has_controller_settings": True,
+            "report_rates": list(REPORT_RATES),
+            "rumble_levels": list(RUMBLE_LEVELS),
+            "lights_off_minutes": list(LIGHTS_OFF_MINUTES),
             "effects": list(EFFECTS),
             # "matrix" is every zone at once ("All").
             "zones": ["matrix", *ZONES],
@@ -520,7 +623,26 @@ class GameSirLighting:
         if not self.handles(device_id) or not self.enabled:
             return {}
         with self._lock:
-            return {"brightness": self._settings["brightness"]}
+            return {
+                "brightness": self._settings["brightness"],
+                "controller": self._controller_state(),
+            }
+
+    def _controller_state(self):
+        """The settings as the controller has them, with the changes on their way to it."""
+        s = self._settings
+        device = s["device"]
+        shown = {k: v for k, v in (device or {}).items() if k != "read_at"}
+        shown.update(s["controller"])
+        return {
+            "report_rate": shown.get("report_rate"),
+            "rumble": shown.get("rumble"),
+            "lights_off": shown.get("lights_off"),
+            "known": device is not None,
+            "read_at": device.get("read_at") if device else None,
+            "pending": bool(s["pending"] and (s["controller"] or s["read"])),
+            "status": self._status,
+        }
 
     # ---- the lighting API (like OpenRazerService's) ---------------------------------------------
 
@@ -581,6 +703,30 @@ class GameSirLighting:
         self._require_ready(device_id)
         return self._change(brightness=max(0, min(int(brightness), 100)))
 
+    # ---- the controller's settings -------------------------------------------------------------
+
+    def set_settings(self, device_id, report_rate=None, rumble=None, lights_off=None):
+        """Change the report rate (Hz), the rumble strength ([left, right], %) or the minutes
+        before the lights sleep (0: never). Sent a moment after the last change, like the
+        lighting. Returns the settings as they'll be."""
+        self._require_ready(device_id)
+        wants = check_settings(report_rate, rumble, lights_off)
+        if not wants:
+            raise ValueError("Nothing to change")
+        with self._lock:
+            controller = dict(self._settings["controller"], **wants)
+        self._change(controller=controller)
+        with self._lock:
+            return self._controller_state()
+
+    def read_settings(self, device_id):
+        """Read the settings from the controller, in a moment. (Like a change, this takes the
+        controller out of XInput mode for about two seconds.)"""
+        self._require_ready(device_id)
+        self._change(read=True)
+        with self._lock:
+            return self._controller_state()
+
     # ---- saving the looks to the controller ----------------------------------------------------
 
     def resume(self):
@@ -622,7 +768,8 @@ class GameSirLighting:
                 return self._due - now
             wanted = json.loads(json.dumps(self._settings))
             version = self._version
-        if wanted["mode"] == "onboard" and not wanted["original"]:
+        lighting_idle = wanted["mode"] == "onboard" and not wanted["original"]
+        if lighting_idle and not (wanted["controller"] or wanted["read"]):
             return self._done(wanted, version, "nothing to put back")
         if not self._present():
             return SCAN_SECONDS
@@ -657,6 +804,8 @@ class GameSirLighting:
                 self._settings["original"] = None
             if self._version == version:
                 self._settings["pending"] = False
+                self._settings["controller"] = {}
+                self._settings["read"] = False
                 self._due = None
             self._save()
             return None if self._due is None else max(0.0, self._due - self._clock())
@@ -689,11 +838,12 @@ class GameSirLighting:
         link = self._open_link(self._enter())
         self._beat = None
         try:
+            written = self._send_settings(link, wanted["controller"])
             section = self._read(link, LIGHT_START, LIGHT_LENGTH)
             target = self._target(section, wanted)
             span = changed_span(section, target) if target is not None else None
             if span is None:
-                return 0
+                return written
             first, last = span
             for at in range(first, last + 1, CHUNK):
                 data = target[at : min(at + CHUNK, last + 1)]
@@ -701,13 +851,36 @@ class GameSirLighting:
             check = self._read(link, LIGHT_START + first, last - first + 1)
             if check != target[first : last + 1]:
                 raise ControllerError("the lighting read back isn't what was written")
-            return last - first + 1
+            return written + last - first + 1
         finally:
             try:
                 link.send(EXIT_APP_MODE)
             except OSError:
                 pass
             link.close()
+
+    def _send_settings(self, link, wants):
+        """Read the settings, write the wanted changes, and note what the controller has.
+        Returns how many bytes were written."""
+        block = self._read(link, SETTINGS_START, SETTINGS_LENGTH)
+        target = settings_target(block, wants)
+        written = 0
+        for start, end in SETTINGS_SPANS:
+            old = block[start - SETTINGS_START : end - SETTINGS_START]
+            new = target[start - SETTINGS_START : end - SETTINGS_START]
+            if old != new:
+                self._ask(link, write_command(start, new), WRITE_ANSWER)
+                written += len(new)
+        if written:
+            if self._read(link, SETTINGS_START, SETTINGS_LENGTH) != target:
+                raise ControllerError("the settings read back aren't what was written")
+            logger.info("Set the %s's settings: %s", NAME, read_settings(target))
+        with self._lock:
+            self._settings["device"] = dict(
+                read_settings(target), read_at=time.strftime("%Y-%m-%dT%H:%M:%S%z")
+            )
+            self._save()
+        return written
 
     def _target(self, section, wanted):
         """The lighting bytes to write over `section`, or None for nothing to do."""

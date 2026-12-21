@@ -158,6 +158,8 @@ for device in get("/devices"):
         get(f"/lighting/{device['id']}")
     if device.get("remap_id"):
         get(f"/remap/{device['remap_id']}")
+    if device["capabilities"].get("has_battery"):
+        get(f"/battery-rules/{device['id']}")
 
 out = ROOT / "frontend" / "src" / "test" / "backend.json"
 out.write_text(json.dumps(recorded, indent=1, sort_keys=True) + "\n")

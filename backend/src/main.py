@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional
 
 from . import input_devices, system_check
 from .alienware_lighting import AlienwareLighting
+from .battery_rules import BatteryRules
 from .device_actions import DeviceActions
 from .gamesir_lighting import GameSirLighting
 from .keyboard_lighting import KEYBOARDS, KeyboardLighting
@@ -99,8 +100,10 @@ async def lifespan(_app):
     keyboard_lighting.start()
     alienware_lighting.start()
     gamesir_lighting.start()
+    battery_rules.start()
     yield
     _stop_frames.set()
+    battery_rules.shutdown()
     remap_manager.shutdown()
     keyboard_lighting.shutdown()
     alienware_lighting.shutdown()
@@ -193,6 +196,19 @@ class PowerRequest(BaseModel):
     # which it blinks to warn it's low (5-25). Either can be left out.
     idle_time: Optional[int] = None
     low_battery_threshold: Optional[int] = None
+
+
+class DeviceRequest(BaseModel):
+    serial: str
+
+
+class ControllerSettingsRequest(BaseModel):
+    serial: str
+    # Any of: the report rate (Hz), rumble strength [left, right] (%), and minutes before the
+    # lights sleep (0: never).
+    report_rate: Optional[int] = None
+    rumble: Optional[List[int]] = None
+    lights_off: Optional[int] = None
 
 
 class RemapUpdate(BaseModel):
@@ -608,6 +624,68 @@ async def set_screensaver_off(request: ScreensaverRequest):
     )
 
 
+# ---- A controller's own settings (the GameSir T4 Kaleid's) ---------------------------------
+
+
+def _controller_settings(serial):
+    """What keeps a controller's settings: the GameSir module, or the mock one."""
+    if gamesir_lighting.handles(serial):
+        return gamesir_lighting
+    if hasattr(razer_service, "set_controller_settings"):
+        return razer_service
+    raise HTTPException(status_code=400, detail="This device has no such settings")
+
+
+@app.post("/api/controller/settings")
+def set_controller_settings(request: ControllerSettingsRequest):
+    """Change a controller's report rate, rumble strength or lights' sleep timer. The GameSir
+    saves them a moment later, leaving XInput mode for about two seconds."""
+    service = _controller_settings(request.serial)
+    setter = getattr(service, "set_settings", None) or service.set_controller_settings
+    return _device_call(
+        "controller settings",
+        setter,
+        request.serial,
+        request.report_rate,
+        request.rumble,
+        request.lights_off,
+    )
+
+
+@app.post("/api/controller/settings/read")
+def read_controller_settings(request: DeviceRequest):
+    """Read a controller's settings from it (the GameSir leaves XInput mode for two seconds)."""
+    service = _controller_settings(request.serial)
+    reader = getattr(service, "read_settings", None) or service.read_controller_settings
+    return _device_call("reading controller settings", reader, request.serial)
+
+
+# ---- Battery rules: save power when a wireless mouse runs low -------------------------------
+
+battery_rules = BatteryRules(
+    lambda: _all_devices(),
+    lambda serial: _device_state(serial),
+    set_poll_rate=lambda serial, hz: razer_service.set_performance(serial, None, None, hz),
+    set_brightness=lambda serial, pct: _lighting_for(serial).set_brightness(serial, pct),
+    set_idle_time=lambda serial, seconds: razer_service.set_power(serial, idle_time=seconds),
+    apply_profile=lambda name: profile_manager.apply(name),
+    # Mock mode keeps them in memory, like the mock devices' own settings.
+    persist=not FORCE_MOCK,
+)
+
+
+@app.get("/api/battery-rules/{serial}")
+def get_battery_rule(serial: str):
+    """A wireless device's battery saver rule, and whether the saver is on."""
+    return _profile_call(battery_rules.get, serial)
+
+
+@app.put("/api/battery-rules/{serial}")
+def put_battery_rule(serial: str, rule: Dict[str, Any]):
+    """Save a device's battery saver rule; it's checked at once, then every minute."""
+    return _profile_call(battery_rules.put, serial, rule)
+
+
 @app.post("/api/power")
 async def set_power(request: PowerRequest):
     return _device_call(
@@ -664,6 +742,19 @@ def put_remap(remap_id: str, request: RemapUpdate):
     except OSError as e:
         logger.error(f"Saving remap for {key} failed: {e}")
         raise HTTPException(status_code=500, detail=f"Could not save the remap: {e}")
+
+
+@app.put("/api/remap/{remap_id}/game-mode")
+def put_game_mode(remap_id: str, game_mode: Dict[str, Any]):
+    """A keyboard's Game mode: block the Windows key, Alt+Tab and Alt+F4 while you play."""
+    key = _remap_key(remap_id)
+    try:
+        return remap_manager.set_game_mode(key, game_mode)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except OSError as e:
+        logger.error(f"Saving Game mode for {key} failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Could not save Game mode: {e}")
 
 
 # Listens to the device, without grabbing it or sending it anything, until one of its controls

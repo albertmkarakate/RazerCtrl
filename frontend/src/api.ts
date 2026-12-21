@@ -27,6 +27,11 @@ export interface DeviceCapabilities {
   lighting_note?: string;
   /** Its lights can be kept off while the screen saver is on. */
   has_screensaver_off?: boolean;
+  /** A controller's own settings (the GameSir T4 Kaleid's), and the values they can take. */
+  has_controller_settings?: boolean;
+  report_rates?: number[];
+  rumble_levels?: number[];
+  lights_off_minutes?: number[];
 }
 
 export interface Device {
@@ -72,6 +77,14 @@ export interface RemapState {
   not_applied: Record<string, string>;
   /** A mock device's remap (mock mode): kept until the backend stops, and nothing is sent. */
   mock?: boolean;
+  /** Keys a keyboard stops sending while you play; runs whether remapping is on or not. */
+  game_mode?: GameMode;
+}
+
+export type GameModeBlock = 'meta' | 'alt_tab' | 'alt_f4';
+export interface GameMode {
+  enabled: boolean;
+  block: GameModeBlock[];
 }
 
 /** What a control sent when it was pressed, from detectControl. */
@@ -357,6 +370,37 @@ export interface QualityState {
   outputs: OutputQuality[];
 }
 
+/** A wireless device's battery saver: what changes when its battery runs low. */
+export interface BatteryRule {
+  enabled: boolean;
+  /** Starts at or below this percent, when not charging. */
+  low: number;
+  /** Ends above this percent, or when charging. At least 10 above low. */
+  high: number;
+  /** What it does; null leaves a setting alone. It only ever lowers one. */
+  saver: { poll_rate: number | null; brightness: number | null; idle_time: number | null; profile: string | null };
+  /** When it ends: null puts back what it changed, else this profile is applied. */
+  back_profile: string | null;
+}
+
+export interface BatteryStatus {
+  active: boolean;
+  battery?: number;
+  charging?: boolean;
+  /** ISO times. */
+  checked?: string;
+  since?: string;
+  ended?: string;
+  /** The battery level it started at. */
+  level?: number;
+  /** What it did ("polling 125 Hz", "lights off"), and what it put back. */
+  done?: string[];
+  restored?: string[];
+  /** Why it ended: "charging", "back to 45%", "the battery saver was turned off". */
+  reason?: string;
+  problems?: string[];
+}
+
 export interface SystemInfo {
   user: string | null;
   hostname: string;
@@ -397,6 +441,24 @@ export interface DeviceState {
   /** Which of a keypad's single-colour profile lights are on (the Tartarus has a red, a green
    *  and a blue one). */
   profile_leds?: Partial<Record<ProfileLed, boolean>>;
+  /** A controller's settings, as it has them with the changes on their way to it. */
+  controller?: ControllerSettings;
+}
+
+export interface ControllerSettings {
+  /** Hz; null until read from the controller. */
+  report_rate: number | null;
+  /** [left, right] motor strength, %. */
+  rumble: [number, number] | null;
+  /** Minutes without use before its lights sleep; 0 is never. */
+  lights_off: number | null;
+  /** Whether they've been read from the controller. */
+  known: boolean;
+  read_at: string | null;
+  /** A change (or a read) is waiting to be saved to it. */
+  pending: boolean;
+  /** "error" after the last trip to the controller failed. */
+  status: string;
 }
 
 export type ProfileLed = 'red' | 'green' | 'blue';
@@ -482,6 +544,8 @@ export const api = {
   setRateMatch: (match: boolean, rates?: number[]) => put<QualityState>('/audio/quality', { match, rates }),
 
   getRemap: (remapId: string) => request<RemapState>(`/remap/${encodeURIComponent(remapId)}`),
+  putGameMode: (remapId: string, gameMode: GameMode) =>
+    put<RemapState>(`/remap/${encodeURIComponent(remapId)}/game-mode`, gameMode),
 
   putRemap: (
     remapId: string,
@@ -551,6 +615,15 @@ export const api = {
 
   /** A wireless device's sleep timer (seconds) and low-battery level (percent); either can be left out. */
   setPower: (data: { serial: string; idle_time?: number; low_battery_threshold?: number }) => post('/power', data),
+
+  setControllerSettings: (data: { serial: string; report_rate?: number; rumble?: [number, number]; lights_off?: number }) =>
+    post('/controller/settings', data),
+  readControllerSettings: (serial: string) => post('/controller/settings/read', { serial }),
+
+  getBatteryRule: (serial: string) =>
+    request<{ rule: BatteryRule; status: BatteryStatus }>(`/battery-rules/${encodeURIComponent(serial)}`),
+  putBatteryRule: (serial: string, rule: BatteryRule) =>
+    put<{ rule: BatteryRule; status: BatteryStatus }>(`/battery-rules/${encodeURIComponent(serial)}`, rule),
 
   /** Keep a device's lights off while the screen saver is on. */
   setScreensaverOff: (data: { serial: string; enabled: boolean }) => post('/lighting/screensaver', data),

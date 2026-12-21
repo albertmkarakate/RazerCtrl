@@ -196,6 +196,52 @@ def test_sound_effects_in_mock_mode(client):
     client.put("/api/audio/effects", json={"eq": {"enabled": False}})
 
 
+def test_battery_rules_in_mock_mode(client):
+    mouse = main.razer_service._state["viper-mock-001"]
+    before = dict(mouse)
+    try:
+        assert client.get("/api/battery-rules/viper-mock-001").json()["status"] == {"active": False}
+        assert client.get("/api/battery-rules/blackwidow-mock-001").status_code == 400
+        assert client.get("/api/battery-rules/nope").status_code == 404
+        bad = {"enabled": True, "low": 30, "high": 35, "saver": {"poll_rate": 125}}
+        assert client.put("/api/battery-rules/viper-mock-001", json=bad).status_code == 400
+
+        mouse.update(battery=15, charging=False, poll_rate=1000, brightness=70)
+        rule = {
+            "enabled": True,
+            "low": 20,
+            "high": 40,
+            "saver": {"poll_rate": 125, "brightness": 0},
+        }
+        result = client.put("/api/battery-rules/viper-mock-001", json=rule).json()
+        assert result["status"]["active"] and result["status"]["level"] == 15
+        assert mouse["poll_rate"] == 125 and mouse["brightness"] == 0
+        # Turned off, it puts back what it changed.
+        result = client.put(
+            "/api/battery-rules/viper-mock-001", json={**rule, "enabled": False}
+        ).json()
+        assert not result["status"]["active"]
+        assert mouse["poll_rate"] == 1000 and mouse["brightness"] == 70
+    finally:
+        mouse.clear()
+        mouse.update(before)
+        main.battery_rules.rules.clear()
+        main.battery_rules.status.clear()
+
+
+def test_game_mode_in_mock_mode(client):
+    url = "/api/remap/redragon-k587-pro/game-mode"
+    try:
+        state = client.put(url, json={"enabled": True, "block": ["meta"]}).json()
+        assert state["game_mode"] == {"enabled": True, "block": ["meta"]}
+        assert state["active"] and not state["enabled"]
+        assert client.put(url, json={"enabled": True, "block": ["nope"]}).status_code == 400
+        assert client.put("/api/remap/bad key/game-mode", json={}).status_code == 400
+    finally:
+        client.put(url, json={"enabled": False})
+    assert not client.get("/api/remap/redragon-k587-pro").json()["active"]
+
+
 def test_system_readings(client):
     stats = client.get("/api/system/stats").json()
     assert {"cpu", "gpus", "fans", "drives", "memory", "power"} <= set(stats)

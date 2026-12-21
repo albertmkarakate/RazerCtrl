@@ -10,15 +10,16 @@ and saved remaps (remaps.json) are left alone.
 import os
 
 from . import input_devices
-from .remapper import DETECT_MAX_SECONDS, DETECT_SECONDS, RemapManager
+from .remapper import DETECT_MAX_SECONDS, DETECT_SECONDS, RemapManager, game_mode_block
 
 
 class MockSession:
     """Stands in for a running remap (remapper.Session): it applies its bindings at once."""
 
-    def __init__(self, bindings, macros):
+    def __init__(self, bindings, macros, block=()):
         self.bindings = bindings
         self.macros = macros
+        self.block = block
         self.active = True
         self.error = None
         self.missing = {}  # bound controls the device doesn't send: none, on a mock device
@@ -56,19 +57,25 @@ class MockRemapManager(RemapManager):
         config = self.configs.get(key, {"enabled": False, "bindings": {}})
         wanted = self._applicable(config["bindings"], macros) if config["enabled"] else {}
         used = self._used_macros(wanted, macros)
+        block = game_mode_block(config)
         session = self.sessions.get(key)
-        if session and session.bindings == wanted and session.macros == used:
+        if (
+            session
+            and session.bindings == wanted
+            and session.macros == used
+            and session.block == block
+        ):
             return
         if session:
             session.stop()
             del self.sessions[key]
-        if not wanted:
+        if not (wanted or block):
             self.errors.pop(key, None)
         elif not self._is_connected(key):
             self.errors[key] = "Device is not connected"
         else:
             self.errors.pop(key, None)
-            self.sessions[key] = MockSession(wanted, used)
+            self.sessions[key] = MockSession(wanted, used, block)
 
     def state(self, key):
         return {**super().state(key), "mock": True}

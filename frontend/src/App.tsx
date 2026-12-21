@@ -37,6 +37,9 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { catalog, findCatalogEntry, formatButtonId, genericLayoutFor, isGenericLayout } from './data/catalog';
+import { BatterySaver } from './components/BatterySaver';
+import { ControllerSettings } from './components/ControllerSettings';
+import { GameMode } from './components/GameMode';
 import {
   bindingGlyph,
   bindingLabel,
@@ -738,7 +741,12 @@ const DeviceView = ({
   useEffect(() => onShowing(shownName), [shownName, onShowing]);
   const caps = live?.capabilities;
   const hasPower = !!caps && (!!caps.has_idle_time || !!caps.has_low_battery_threshold);
-  const hasPerformance = !!caps && (caps.has_dpi || caps.has_poll_rate || hasPower);
+  // Game mode blocks keys through the remapper, on a keyboard or keypad that can be remapped.
+  const gameModeId =
+    (type === 'Keyboard' || type === 'Keypad') && live?.capabilities.has_remap ? (live.remap_id ?? null) : null;
+  const hasPerformance =
+    !!caps &&
+    (caps.has_dpi || caps.has_poll_rate || hasPower || caps.has_battery || !!gameModeId || !!caps.has_controller_settings);
   const pills = live
     ? connected.map((d) => ({ key: d.id, label: d.name }))
     : previews.map((d) => ({ key: d.id, label: d.name }));
@@ -1221,6 +1229,28 @@ const DeviceView = ({
                           you use it. It blinks to warn you when the battery drops to the warning level.
                         </p>
                       </div>
+                    )}
+
+                    {caps?.has_controller_settings && deviceState && (
+                      <ControllerSettings key={live.id} serial={live.id} caps={caps} initial={deviceState.controller} />
+                    )}
+
+                    {gameModeId && (
+                      <GameMode
+                        key={gameModeId}
+                        remapId={gameModeId}
+                        first={!caps?.has_dpi && !caps?.has_poll_rate && !hasPower}
+                      />
+                    )}
+
+                    {caps?.has_battery && (
+                      <BatterySaver
+                        key={live.id}
+                        serial={live.id}
+                        pollRates={caps.has_poll_rate ? caps.poll_rates : []}
+                        hasLights={!!caps.has_brightness}
+                        hasSleep={!!caps.has_idle_time}
+                      />
                     )}
                   </>
                 )}

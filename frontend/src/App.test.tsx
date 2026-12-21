@@ -110,6 +110,20 @@ describe('the app, against the mock backend', () => {
     noProblem();
   });
 
+  it('has the battery saver on a mouse, Game mode on a keyboard and a controller’s settings', async () => {
+    render(<App />);
+    await screen.findByText('Razer Tartarus V2');
+    await open(/^Mouse/);
+    expect(await screen.findByRole('region', { name: 'Battery saver' })).toBeInTheDocument();
+    await open(/^Keyboard/);
+    await userEvent.click(await screen.findByRole('button', { name: 'Performance' }));
+    expect(await screen.findByRole('region', { name: 'Game mode' })).toBeInTheDocument();
+    await open(/^Controller/);
+    await userEvent.click(await screen.findByRole('button', { name: 'Performance' }));
+    expect(await screen.findByRole('region', { name: 'Controller settings' })).toBeInTheDocument();
+    expect(changes()).toEqual([]);
+  });
+
   it('opens every page and device tab without failing or changing anything', async () => {
     render(
       <ErrorBoundary app>
@@ -593,7 +607,9 @@ describe('the device Lighting tab', () => {
     render(<App />);
     await screen.findByText('GameSir T4 Kaleid');
     await open(/^Controller/);
-    // Lighting comes first: a controller has no performance settings.
+    // It opens on its Performance settings (report rate, rumble); its lights are on Lighting.
+    expect(await screen.findByRole('region', { name: 'Controller settings' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Lighting' }));
     expect(await screen.findByText(/keeps these lights itself/)).toBeInTheDocument();
     for (const zone of ['All', 'Left', 'Right', 'Logo'])
       expect(await screen.findByRole('button', { name: zone })).toBeInTheDocument();

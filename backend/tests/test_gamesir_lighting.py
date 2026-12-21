@@ -249,6 +249,8 @@ def test_only_these_commands_are_allowed():
         gs.read_command(870, 55),
         gs.write_command(gs.LIGHT_START, b"\x01"),
         gs.write_command(gs.LIGHT_END - 55, bytes(55)),
+        gs.write_command(33, bytes([2, 60, 60])),  # report rate and motors
+        gs.write_command(57, bytes([5])),  # the lights' sleep timer
     ]
     refused = [
         bytes([0x0F, 0x00, 0x00, 0x3C, 0xFC]),  # firmware update mode
@@ -261,6 +263,10 @@ def test_only_these_commands_are_allowed():
         gs.write_command(gs.LIGHT_START - 1, b"\x01"),  # before the lighting
         gs.write_command(gs.LIGHT_END - 1, b"\x01\x02"),  # past it
         gs.write_command(0, b"name"),
+        gs.write_command(32, bytes([0, 2])),  # wake on lift
+        gs.write_command(33, bytes([2, 60, 60, 0])),  # into the audio settings
+        gs.write_command(51, bytes(7)),  # stick and trigger settings
+        gs.write_command(56, bytes([1, 5])),  # the ABXY switch
         gs.read_command(900, 30),  # past the profile
         gs.read_command(0, 56),
         gs.read_command(0, 0),
@@ -296,7 +302,8 @@ def test_the_controller_gets_lighting_controls(t4k):
     assert caps["lighting_note"] == gs.NOTES["ok"]
     assert "has_screensaver_off" not in caps
     assert lighting.get_lighting(PAD)["matrix"]["effect"] == "onboard"
-    assert lighting.state(PAD) == {"brightness": 100}
+    assert lighting.state(PAD)["brightness"] == 100
+    assert lighting.state(PAD)["controller"]["known"] is False
     assert not lighting.handles("input:3537:1005")
 
 
@@ -537,7 +544,7 @@ def test_looks_are_kept(t4k):
     again = gs.GameSirLighting(path=lighting.path, find_pads=controller.pads, has_rule=lambda: True)
     assert again.get_lighting(PAD) == lighting.get_lighting(PAD)
     assert again.get_lighting(PAD)["right"]["direction"] == "left"
-    assert again.state(PAD) == {"brightness": 70}
+    assert again.state(PAD)["brightness"] == 70
 
 
 def test_a_damaged_file_starts_over(tmp_path):
@@ -681,3 +688,176 @@ def test_the_mock_gamesir(client):
     assert pad["capabilities"]["zones"] == ["matrix", "left", "right", "logo"]
     assert pad["remap_id"] == "3537:1004"
     assert client.get("/api/lighting/gamesir-mock-001").json()["matrix"]["effect"] == "onboard"
+
+
+# ---- the controller's settings ----------------------------------------------------------------
+
+
+def settings_bytes(controller):
+    return bytes(controller.profile[gs.SETTINGS_START : gs.SETTINGS_START + gs.SETTINGS_LENGTH])
+
+
+def as_shipped(controller):
+    """The settings the test controller had: 250 Hz, rumble 60/60, lights asleep after 10 min."""
+    controller.profile[32:34] = bytes([1, 0])
+    controller.profile[34:36] = bytes([60, 60])
+    controller.profile[51:58] = bytes([0, 0, 0, 0, 0, 0, 10])
+
+
+def test_settings_bytes_read_as_gamesirs_app_reads_them():
+    block = bytearray(gs.SETTINGS_LENGTH)
+    block[1], block[2], block[3], block[25] = 0b01, 60, 55, 20
+    assert gs.read_settings(bytes(block)) == {
+        "report_rate": 500,
+        "rumble": [60, 60],
+        "lights_off": 20,
+    }
+    block[1] = 0b11  # bit 1 wins, as in GameSir's app
+    assert gs.read_settings(bytes(block))["report_rate"] == 1000
+    block[1] = 0b11110100  # other bits are kept when the rate is written
+    target = gs.settings_target(bytes(block), {"report_rate": 500, "lights_off": 0})
+    assert target[1] == 0b11110101 and target[25] == 0
+    assert target[:1] + target[2:25] == bytes(block[:1] + block[2:25])
+
+
+def test_settings_are_checked():
+    assert gs.check_settings() == {}
+    assert gs.check_settings(1000, [30, 100], 0) == {
+        "report_rate": 1000,
+        "rumble": [30, 100],
+        "lights_off": 0,
+    }
+    for bad, why in (
+        ({"report_rate": 125}, "250, 500, 1000"),
+        ({"rumble": [0, 60]}, "30, 40, 60, 80, 100"),  # off isn't offered
+        ({"rumble": [60]}, "each side"),
+        ({"lights_off": 15}, "1, 5, 10 or 20"),
+    ):
+        with pytest.raises(ValueError, match=why):
+            gs.check_settings(**bad)
+
+
+def test_the_report_rate_rumble_and_lights_timer_are_written(t4k):
+    lighting, controller, clock, _ = t4k
+    as_shipped(controller)
+    before = bytes(controller.profile)
+    shown = lighting.set_settings(PAD, report_rate=1000, rumble=[80, 40], lights_off=0)
+    assert shown["report_rate"] == 1000 and shown["pending"] and not shown["known"]
+    assert lighting.tick(clock.now) == pytest.approx(gs.QUIET_SECONDS)
+    assert settle(t4k) is None
+    assert controller.profile[33:36] == bytes([0b10, 80, 40]) and controller.profile[57] == 0
+    # Only bytes 33-35 and 57 changed, and the lighting wasn't touched.
+    changed = [i for i, (a, b) in enumerate(zip(before, controller.profile)) if a != b]
+    assert changed == [33, 34, 35, 57]
+    assert [c[6:9] for c in controller.writes()] == [bytes([0, 33, 3]), bytes([0, 57, 1])]
+    state = lighting.state(PAD)["controller"]
+    assert state["known"] and not state["pending"] and state["read_at"]
+    assert (state["report_rate"], state["rumble"], state["lights_off"]) == (1000, [80, 40], 0)
+    assert json.loads(lighting.path.read_text())["controller"] == {}  # nothing left to send
+    assert lighting.get_lighting(PAD)["matrix"]["effect"] == "onboard"
+
+
+def test_reading_the_settings_writes_nothing(t4k):
+    lighting, controller, _, _ = t4k
+    as_shipped(controller)
+    lighting.read_settings(PAD)
+    settle(t4k)
+    assert controller.writes() == [] and controller.sent[-1] == gs.EXIT_APP_MODE
+    state = lighting.state(PAD)["controller"]
+    assert (state["report_rate"], state["rumble"], state["lights_off"]) == (250, [60, 60], 10)
+    # A lighting change reads them too.
+    controller.profile[33] = 0b01
+    lighting.set_lighting(PAD, "matrix", "static", "#ff0000", 2)
+    settle(t4k)
+    assert lighting.state(PAD)["controller"]["report_rate"] == 500
+
+
+def test_the_same_settings_again_write_nothing(t4k):
+    lighting, controller, _, _ = t4k
+    as_shipped(controller)
+    lighting.set_settings(PAD, report_rate=250, rumble=[60, 60])
+    settle(t4k)
+    assert controller.writes() == []
+
+
+def test_a_setting_that_doesnt_stick_is_reported(t4k):
+    lighting, controller, clock, _ = t4k
+    as_shipped(controller)
+    real_send = FakeLink.send
+
+    def stuck(link, command):
+        real_send(link, command)
+        if bytes(command[:5]) == gs.COMMAND + bytes([gs.WRITE]) and command[7] == 33:
+            controller.profile[33] = 0  # the controller ignores the new rate
+
+    FakeLink.send = stuck
+    try:
+        lighting.set_settings(PAD, report_rate=500)
+        for _ in range(gs.RETRIES + 1):
+            clock.now += gs.RETRY_SECONDS
+            lighting.tick(clock.now)
+    finally:
+        FakeLink.send = real_send
+    state = lighting.state(PAD)["controller"]
+    assert state["status"] == "error" and state["pending"]
+    assert state["report_rate"] == 500  # still wanted
+
+
+def test_settings_left_unsent_survive_a_restart(t4k, tmp_path):
+    lighting, controller, clock, _ = t4k
+    as_shipped(controller)
+    lighting.set_settings(PAD, lights_off=5)
+    again = gs.GameSirLighting(
+        path=lighting.path,
+        find_app=controller.find_app,
+        find_pads=controller.pads,
+        rumble=controller.rumble,
+        open_link=controller.open,
+        has_rule=lambda: True,
+        accessible=lambda node: True,
+        clock=clock,
+        sleep=clock.sleep,
+    )
+    again.resume()
+    clock.now += gs.START_SECONDS
+    again.tick(clock.now)
+    assert controller.profile[57] == 5
+
+
+def test_the_controller_settings_routes(client, t4k, monkeypatch):
+    from backend.src import main
+
+    lighting, controller, _, _ = t4k
+    as_shipped(controller)
+    monkeypatch.setattr(main, "gamesir_lighting", lighting)
+    monkeypatch.setattr(main, "FORCE_MOCK", False)
+    monkeypatch.setattr(main.input_devices, "list_devices", lambda: [gamesir_entry()])
+    monkeypatch.setattr(main.input_devices, "get_device_state", lambda serial: {"name": "x"})
+    [pad] = [d for d in client.get("/api/devices").json() if d["id"] == PAD]
+    assert pad["capabilities"]["report_rates"] == [250, 500, 1000]
+    url = "/api/controller/settings"
+    assert client.post(url, json={"serial": PAD, "report_rate": 1000}).status_code == 200
+    assert client.post(url, json={"serial": PAD, "report_rate": 125}).status_code == 400
+    assert client.post(url, json={"serial": PAD}).status_code == 400
+    assert client.post(url, json={"serial": "nope", "report_rate": 500}).status_code == 404
+    assert client.get(f"/api/device/{PAD}").json()["controller"]["report_rate"] == 1000
+    settle(t4k)
+    assert controller.profile[33] == 0b10
+    assert client.post(f"{url}/read", json={"serial": PAD}).status_code == 200
+
+
+def test_the_mock_gamesirs_settings(client):
+    url = "/api/controller/settings"
+    state = client.get("/api/device/gamesir-mock-001").json()["controller"]
+    assert (state["report_rate"], state["rumble"], state["lights_off"]) == (250, [60, 60], 10)
+    try:
+        body = {"serial": "gamesir-mock-001", "report_rate": 1000, "rumble": [100, 100]}
+        assert client.post(url, json=body).status_code == 200
+        state = client.get("/api/device/gamesir-mock-001").json()["controller"]
+        assert state["report_rate"] == 1000 and state["rumble"] == [100, 100]
+        assert client.post(url, json={**body, "lights_off": 3}).status_code == 400
+        assert client.post(url, json={**body, "serial": "viper-mock-001"}).status_code == 400
+    finally:
+        client.post(
+            url, json={"serial": "gamesir-mock-001", "report_rate": 250, "rumble": [60, 60]}
+        )
