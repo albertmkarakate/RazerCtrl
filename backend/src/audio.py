@@ -240,6 +240,10 @@ class Audio:
         with self.lock:
             return self._describe(self._read())
 
+    def sinks(self):
+        """The outputs as pactl lists them, with their properties and sample format."""
+        return self._call("list", "sinks", as_json=True) or []
+
     # ---- changing --------------------------------------------------------------------------
 
     def change(self, kind, item_id, volume=None, muted=None, default=None, device=None):

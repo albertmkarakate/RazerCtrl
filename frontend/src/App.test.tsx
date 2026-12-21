@@ -419,6 +419,40 @@ describe('the app, against the mock backend', () => {
     expect(changes()).toEqual([]);
   });
 
+  it('keeps the sound effects in a profile when asked', async () => {
+    Element.prototype.scrollIntoView = () => {}; // the editor scrolls into view; jsdom has no layout
+    let saved: unknown;
+    ({ calls } = mockApi({
+      ...backend(),
+      '/remap/razer:tartarus-v2': TARTARUS_REMAP,
+      'POST /profiles': (body) => {
+        saved = body;
+        return {
+          version: 1,
+          name: 'Movie night',
+          saved: '2026-12-20T20:00:00Z',
+          devices: [],
+          sound: { surround: { enabled: true }, eq: { enabled: true }, crossfeed: { enabled: false } },
+        };
+      },
+    }));
+    render(<App />);
+    await screen.findByText('Razer Tartarus V2');
+    await open(/^Profiles/);
+    await userEvent.click(await screen.findByRole('button', { name: /New Profile/ }));
+    await userEvent.type(screen.getByPlaceholderText(/e.g. FPS/), 'Movie night');
+    const save = screen.getByRole('button', { name: 'Save profile' });
+    // Unpick the devices' settings: sound alone is enough for a profile.
+    for (const picked of screen.getAllByRole('button', { pressed: true })) await userEvent.click(picked);
+    expect(save).toBeDisabled();
+    // The Sound effects row's only choice (devices offer Lighting, Performance and Bindings).
+    await userEvent.click(screen.getByRole('button', { name: 'Settings', pressed: false }));
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
+    await waitFor(() => expect(saved).toEqual({ name: 'Movie night', devices: {}, replace: false, sound: true }));
+    noProblem();
+  });
+
   it('shows an Alienware PC’s case lights on a page of their own', async () => {
     render(<App />);
     expect(await screen.findByText('Alienware Aurora R10')).toBeInTheDocument(); // on the dashboard

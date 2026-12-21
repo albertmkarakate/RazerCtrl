@@ -1,3 +1,5 @@
+import base64
+import binascii
 import logging
 import os
 import threading
@@ -22,6 +24,8 @@ from .openrazer_stub import OpenRazerService as MockOpenRazerService
 from .mock_remapper import MockRemapManager
 from .remapper import RemapManager
 from .audio import Audio, AudioError, FakeAudio
+from .sound_effects import EffectsError, SoundEffects
+from .sound_quality import FakeQuality, QualityError, SoundQuality
 from .system_stats import SystemStats
 
 logging.basicConfig(level=logging.INFO)
@@ -136,6 +140,7 @@ profile_manager = ProfileManager(
     REMAP_ENABLED,
     lighting_for=lambda serial: _lighting_for(serial),
     device_state=lambda serial: _device_state(serial),
+    sound=lambda: effects,
 )
 # Bindings that change a device (DPI, lighting, profiles) are done by these.
 remap_manager.actions = DeviceActions(
@@ -214,6 +219,8 @@ class ProfileCreate(BaseModel):
     devices: Dict[str, Dict[str, bool]]
     # Overwrite an existing profile ("Update with current settings").
     replace: bool = False
+    # Also keep the sound effects (surround, equalizer, crossfeed).
+    sound: bool = False
 
 
 @app.get("/api/health")
@@ -238,6 +245,8 @@ def system_checks():
 system_stats = SystemStats()
 # Mock mode mustn't change the real sound either: it gets a made-up setup.
 audio = FakeAudio() if FORCE_MOCK else Audio()
+effects = SoundEffects(mock=FORCE_MOCK)
+quality = FakeQuality() if FORCE_MOCK else SoundQuality(audio.sinks)
 
 
 class AudioChange(BaseModel):
@@ -254,6 +263,137 @@ def get_audio():
         return audio.state()
     except AudioError as e:
         return {"available": False, "error": str(e)}
+
+
+# ---- Sound effects and output quality (before the catch-all audio route below) -------------
+
+
+class SurroundChange(BaseModel):
+    enabled: Optional[bool] = None
+    hrir: Optional[str] = None
+
+
+class EqChange(BaseModel):
+    enabled: Optional[bool] = None
+    preset: Optional[str] = None
+    gains: Optional[list[float]] = None
+
+
+class CrossfeedChange(BaseModel):
+    enabled: Optional[bool] = None
+    strength: Optional[str] = None
+
+
+class EffectsChange(BaseModel):
+    output: Optional[str] = None
+    surround: Optional[SurroundChange] = None
+    eq: Optional[EqChange] = None
+    crossfeed: Optional[CrossfeedChange] = None
+
+
+class PresetSave(BaseModel):
+    name: str
+
+
+class CorrectionUpload(BaseModel):
+    name: str = Field(default="", max_length=200)
+    text: str = Field(max_length=100_000)
+
+
+class HrirUpload(BaseModel):
+    name: str = Field(max_length=200)
+    # Base64 of a WAV file of up to 8 MB.
+    data: str = Field(max_length=12 * 2**20)
+
+
+class QualityChange(BaseModel):
+    match: bool
+    rates: Optional[list[int]] = None
+
+
+def _effects_call(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except EffectsError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.get("/api/audio/effects")
+def get_effects():
+    """The app's own sound effects: surround, equalizer and crossfeed, and what's on."""
+    return effects.state()
+
+
+@app.put("/api/audio/effects")
+def change_effects(body: EffectsChange):
+    """Turn effects on or off and set them; band gains change live."""
+    parts = {}
+    for key in body.model_fields_set:
+        value = getattr(body, key)
+        parts[key] = value.model_dump(exclude_unset=True) if isinstance(value, BaseModel) else value
+    return _effects_call(effects.change, **parts)
+
+
+@app.post("/api/audio/effects/presets")
+def save_effects_preset(body: PresetSave):
+    """Save the equalizer's bands as a preset of your own."""
+    return _effects_call(effects.save_preset, body.name)
+
+
+@app.delete("/api/audio/effects/presets/{name}")
+def delete_effects_preset(name: str):
+    return _effects_call(effects.delete_preset, name)
+
+
+@app.put("/api/audio/effects/correction")
+def set_effects_correction(body: CorrectionUpload):
+    """Headphone correction from an AutoEQ ParametricEQ.txt or Equalizer APO file's text."""
+    return _effects_call(effects.set_correction, body.text, body.name)
+
+
+@app.delete("/api/audio/effects/correction")
+def clear_effects_correction():
+    return _effects_call(effects.clear_correction)
+
+
+@app.post("/api/audio/effects/hrir")
+def add_effects_hrir(body: HrirUpload):
+    """Add a HeSuVi impulse response (.wav) for surround."""
+    try:
+        data = base64.b64decode(body.data, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(status_code=400, detail="The file didn't arrive whole")
+    return _effects_call(effects.add_hrir, body.name, data)
+
+
+@app.post("/api/audio/effects/others/{unit}/off")
+def turn_off_other_effect(unit: str):
+    """Turn off another app's surround effect (a user service), so sound isn't processed
+    twice."""
+    return _effects_call(effects.turn_off_other, unit)
+
+
+@app.get("/api/audio/quality")
+def get_quality():
+    """Each output's formats and rates, and whether PipeWire may switch rates."""
+    try:
+        return quality.state()
+    except (AudioError, QualityError) as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.put("/api/audio/quality")
+def change_quality(body: QualityChange):
+    try:
+        return quality.set_match(body.match, body.rates)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except (AudioError, QualityError) as e:
+        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.put("/api/audio/{kind}/{item_id:path}")
@@ -614,7 +754,7 @@ def get_profile(name: str):
 
 @app.post("/api/profiles")
 def save_profile(body: ProfileCreate):
-    return _profile_call(profile_manager.capture, body.name, body.devices, body.replace)
+    return _profile_call(profile_manager.capture, body.name, body.devices, body.replace, body.sound)
 
 
 @app.post("/api/profiles/{name}/apply")

@@ -322,3 +322,37 @@ def test_the_k587_off_its_cable_says_why_once(k587):
     assert result["problems"] == [f"Lighting: {kl.NOTES['unplugged']}"]
     with pytest.raises(ValueError, match="Nothing to save"):
         manager.capture("Bluetooth", {K587: {"lighting": True}})
+
+
+def test_a_profile_keeps_the_sound_effects(setup, tmp_path):
+    from backend.src.sound_effects import SoundEffects
+
+    manager, store, *_ = setup
+    effects = SoundEffects(folder=tmp_path / "fx", units=tmp_path / "units", mock=True)
+    manager.sound = lambda: effects
+    effects.change(eq={"enabled": True, "preset": "bass"}, crossfeed={"enabled": True})
+    # Sound alone is enough for a profile.
+    profile = manager.capture("Loud", {}, sound=True)
+    assert profile["devices"] == [] and profile["sound"]["eq"]["preset"] == "bass"
+    assert store.get("Loud")["sound"]["crossfeed"]["enabled"]
+
+    effects.change(eq={"enabled": False, "preset": "flat"}, crossfeed={"enabled": False})
+    report = manager.apply("Loud")
+    assert report["applied"]
+    assert report["results"] == [
+        {
+            "id": "sound",
+            "name": "Sound effects",
+            "status": "applied",
+            "done": ["equalizer, crossfeed on"],
+            "problems": [],
+        }
+    ]
+    assert effects.settings["eq"]["enabled"] and effects.settings["eq"]["preset"] == "bass"
+
+    # Without the effects here, it says so and nothing counts as applied.
+    manager.sound = lambda: None
+    report = manager.apply("Loud")
+    assert not report["applied"] and report["results"][0]["status"] == "failed"
+    with pytest.raises(ValueError, match="Nothing to save"):
+        manager.capture("Empty", {}, sound=True)

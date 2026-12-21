@@ -124,6 +124,12 @@ export interface Profile {
   /** ISO time. */
   saved: string;
   devices: ProfileDevice[];
+  /** The sound effects, when the profile keeps them. */
+  sound?: {
+    surround?: { enabled: boolean; hrir?: string | null };
+    eq?: { enabled: boolean; preset?: string | null; gains?: number[] };
+    crossfeed?: { enabled: boolean; strength?: string };
+  };
 }
 
 export type ProfilePart = 'lighting' | 'performance' | 'bindings';
@@ -253,6 +259,104 @@ export type AudioState =
 export type AudioKind = 'output' | 'input' | 'playback' | 'recording';
 export type AudioChange = { volume?: number; muted?: boolean; default?: boolean; device?: string };
 
+/** An equalizer preset: built in, or saved by you (its id is then its name). */
+export interface EqPreset {
+  id: string;
+  name: string;
+  gains: number[];
+  builtin: boolean;
+}
+
+/** A HeSuVi impulse response: how surround sounds on headphones. */
+export interface Hrir {
+  id: string;
+  name: string;
+  channels: 7 | 14;
+  rate: number;
+  /** In the app's own folder (added by you or copied when used). */
+  own: boolean;
+}
+
+export interface CorrectionFilter {
+  type: 'peaking' | 'lowshelf' | 'highshelf' | 'lowpass' | 'highpass';
+  freq: number;
+  gain: number;
+  q: number;
+}
+
+/** The app's own sound effects, run by PipeWire as the user service razerctrl-sound. */
+export interface SoundEffectsState {
+  available: boolean;
+  /** Why they can't run here (a missing program). */
+  problem: string | null;
+  mock: boolean;
+  /** Whether the effects' service runs; null when unknown. */
+  running: boolean | null;
+  /** Why they didn't start, the last time. */
+  error: string | null;
+  /** The output the effects play through; null picks the default. */
+  output: string | null;
+  surround: { enabled: boolean; hrir: string | null };
+  eq: { enabled: boolean; preset: string | null; gains: number[] };
+  correction: { name: string; preamp: number; filters: CorrectionFilter[] } | null;
+  crossfeed: { enabled: boolean; strength: string };
+  /** Volume taken off before the equalizer so boosts don't clip, in dB (≤ 0). */
+  headroom: number;
+  bands: number[];
+  max_gain: number;
+  presets: EqPreset[];
+  crossfeed_levels: string[];
+  hrirs: Hrir[];
+  /** The outputs the effects make: apps pick "surround" for 7.1; "sound" is the default. */
+  nodes: { surround: string; sound: string };
+  /** Other apps' surround effects that would process sound twice. */
+  others: { id: string; name: string; problem: string | null }[];
+}
+
+export interface EffectsChange {
+  output?: string | null;
+  surround?: { enabled?: boolean; hrir?: string };
+  eq?: { enabled?: boolean; preset?: string; gains?: number[] };
+  crossfeed?: { enabled?: boolean; strength?: string };
+}
+
+export interface OutputFormat {
+  format: string;
+  bits: number | null;
+  channels: number | null;
+  rates: number[];
+}
+
+export interface SampleSpec {
+  bits: number | null;
+  float: boolean;
+  channels: number;
+  rate: number;
+}
+
+/** What an output's hardware plays, and what it runs at now. */
+export interface OutputQuality {
+  id: string;
+  name: string;
+  card: string | null;
+  bus: string | null;
+  now: SampleSpec | null;
+  /** From the USB card's own list; null when the card doesn't say. */
+  formats: OutputFormat[] | null;
+  rates: number[] | null;
+  bits: number[] | null;
+  /** Rates music comes in (44.1 kHz and up) that it plays. */
+  music_rates: number[];
+}
+
+export interface QualityState {
+  /** PipeWire's rate and the rates it may switch between. */
+  clock: { rate: number | null; allowed: number[] } | null;
+  /** Whether PipeWire switches rate to match what's playing. */
+  match: boolean;
+  outputs: OutputQuality[];
+}
+
 export interface SystemInfo {
   user: string | null;
   hostname: string;
@@ -339,6 +443,13 @@ const post = <T>(path: string, data: unknown) =>
     body: JSON.stringify(data),
   });
 
+const put = <T>(path: string, data: unknown) =>
+  request<T>(path, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+
 export const api = {
   health: () => request<Health>('/health'),
 
@@ -353,11 +464,22 @@ export const api = {
   // Sound, through PipeWire or PulseAudio.
   getAudio: () => request<AudioState>('/audio'),
   changeAudio: (kind: AudioKind, id: string | number, change: AudioChange) =>
-    request<AudioState>(`/audio/${kind}/${encodeURIComponent(String(id))}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(change),
-    }),
+    put<AudioState>(`/audio/${kind}/${encodeURIComponent(String(id))}`, change),
+
+  getEffects: () => request<SoundEffectsState>('/audio/effects'),
+  changeEffects: (change: EffectsChange) => put<SoundEffectsState>('/audio/effects', change),
+  saveEqPreset: (name: string) => post<SoundEffectsState>('/audio/effects/presets', { name }),
+  deleteEqPreset: (name: string) =>
+    request<SoundEffectsState>(`/audio/effects/presets/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  setCorrection: (name: string, text: string) =>
+    put<SoundEffectsState>('/audio/effects/correction', { name, text }),
+  clearCorrection: () => request<SoundEffectsState>('/audio/effects/correction', { method: 'DELETE' }),
+  /** data: the .wav file, base64. */
+  addHrir: (name: string, data: string) => post<SoundEffectsState>('/audio/effects/hrir', { name, data }),
+  turnOffOtherEffect: (unit: string) =>
+    post<SoundEffectsState>(`/audio/effects/others/${encodeURIComponent(unit)}/off`, {}),
+  getQuality: () => request<QualityState>('/audio/quality'),
+  setRateMatch: (match: boolean, rates?: number[]) => put<QualityState>('/audio/quality', { match, rates }),
 
   getRemap: (remapId: string) => request<RemapState>(`/remap/${encodeURIComponent(remapId)}`),
 
@@ -390,7 +512,7 @@ export const api = {
   listProfiles: () =>
     request<{ active: { name: string; applied: string | null } | null; profiles: Profile[] }>('/profiles'),
   /** Save the chosen devices' current settings as a profile (replace: overwrite one). */
-  saveProfile: (data: { name: string; devices: ProfileSelection; replace?: boolean }) =>
+  saveProfile: (data: { name: string; devices: ProfileSelection; replace?: boolean; sound?: boolean }) =>
     post<Profile>('/profiles', data),
   applyProfile: (name: string) => post<ProfileApplyReport>(`/profiles/${encodeURIComponent(name)}/apply`, {}),
   deleteProfile: (name: string) =>

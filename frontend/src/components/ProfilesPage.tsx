@@ -5,6 +5,7 @@ import {
   Cpu,
   Gamepad,
   Gamepad2,
+  Headphones,
   Keyboard,
   Layers,
   MousePointer2,
@@ -30,6 +31,7 @@ import {
   reloadProfiles,
   savableParts,
   savedParts,
+  soundSummary,
   useProfiles,
 } from '../data/profiles';
 import { COLOR_EFFECTS } from '../data/lighting';
@@ -80,6 +82,8 @@ function ProfileEditor({
 }) {
   const [name, setName] = useState(profile?.name ?? '');
   const [selection, setSelection] = useState<Record<string, ProfilePart[]>>(() => initialSelection(devices, profile));
+  // A new profile keeps the sound effects only if you ask; an update keeps what it kept.
+  const [sound, setSound] = useState(!!profile?.sound);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -93,7 +97,7 @@ function ProfileEditor({
       return { ...s, [id]: parts.includes(part) ? parts.filter((p) => p !== part) : [...parts, part] };
     });
   const picks = Object.entries(selection) as [string, ProfilePart[]][];
-  const chosen = picks.some(([, parts]) => parts.length > 0);
+  const chosen = sound || picks.some(([, parts]) => parts.length > 0);
   const away = profile ? profile.devices.filter((e) => !connectedDevice(e, devices)) : [];
 
   const save = async () => {
@@ -106,7 +110,7 @@ function ProfileEditor({
     setBusy(true);
     setError(null);
     try {
-      const saved = await api.saveProfile({ name: trimmed, devices: body, replace: !!profile });
+      const saved = await api.saveProfile({ name: trimmed, devices: body, replace: !!profile, sound });
       await reloadProfiles();
       onDone(saved);
     } catch (e) {
@@ -191,6 +195,23 @@ function ProfileEditor({
             </div>
           );
         })}
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/5 bg-white/[0.02] px-4 py-3">
+          <Headphones size={16} className={sound ? 'text-acid' : 'text-white/30'} />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-xs font-bold">Sound effects</div>
+            <div className="text-[10px] uppercase tracking-widest text-white/30">Surround, equalizer, crossfeed</div>
+          </div>
+          <button
+            onClick={() => setSound((v) => !v)}
+            aria-pressed={sound}
+            className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest transition ${
+              sound ? 'border-acid/40 bg-acid/10 text-acid' : 'border-white/10 text-white/40 hover:text-white/70'
+            }`}
+          >
+            {sound && <Check size={11} />}
+            Settings
+          </button>
+        </div>
         {away.map((entry) => (
           <div
             key={entry.id}
@@ -336,6 +357,15 @@ function ProfileCard({
               </li>
             );
           })}
+          {profile.sound && (
+            <li className="rounded-lg border border-white/5 bg-white/[0.02] px-3 py-2.5">
+              <div className="flex items-center gap-2">
+                <Headphones size={14} className="text-white/60" />
+                <span className="truncate text-xs font-bold">Sound effects</span>
+              </div>
+              <div className="mt-1.5 pl-6 text-[11px] text-white/50">{soundSummary(profile.sound)}</div>
+            </li>
+          )}
         </ul>
 
         {report && (

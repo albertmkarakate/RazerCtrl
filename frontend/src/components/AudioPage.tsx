@@ -20,6 +20,18 @@ import {
   type AudioState,
   type AudioStream,
 } from '../api';
+import { OutputQualityPanel } from './OutputQualityPanel';
+import { SoundEffectsPanel } from './SoundEffectsPanel';
+import { TabPanel, Tabs, saveTab, savedTab } from './Tabs';
+
+export type AudioTab = 'mixer' | 'effects' | 'quality';
+export const AUDIO_TABS: { id: AudioTab; label: string; hint: string }[] = [
+  { id: 'mixer', label: 'Mixer', hint: 'Volume, default devices and where each app plays' },
+  { id: 'effects', label: 'Effects', hint: 'Surround, equalizer and crossfeed for your headphones' },
+  { id: 'quality', label: 'Quality', hint: 'What your outputs play, and how well' },
+];
+/** The tab the Audio page opened on last. */
+export const AUDIO_TAB_KEY = 'razerctrl.audioTab';
 
 const POLL_MS = 2000;
 /** After a change, polls wait this long so they don't undo what you're dragging. */
@@ -278,6 +290,7 @@ const Empty = ({ children }: { children: ReactNode }) => (
 
 /** Volume, default devices and which output each app uses, through PipeWire or PulseAudio. */
 export function AudioPage() {
+  const [tab, setTab] = useState<AudioTab>(() => savedTab(AUDIO_TAB_KEY, AUDIO_TABS, 'mixer'));
   const [state, setState] = useState<AudioState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -321,14 +334,19 @@ export function AudioPage() {
   );
 
   const live = state?.available ? state : null;
+  const current = AUDIO_TABS.find((t) => t.id === tab) ?? AUDIO_TABS[0];
+  const pick = (next: AudioTab) => {
+    setTab(next);
+    saveTab(AUDIO_TAB_KEY, next, 'mixer');
+  };
   return (
     <div className="@container p-8 space-y-8">
       <div className="flex flex-wrap justify-between items-end gap-4">
         <div>
           <h1 className="text-4xl font-display font-bold tracking-tight">AUDIO</h1>
-          <p className="text-white/40 text-sm mt-1">Volume, default devices and where each app plays</p>
+          <p className="text-white/40 text-sm mt-1">{current.hint}</p>
         </div>
-        {live && (
+        {live && tab === 'mixer' && (
           <span
             className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-white/30"
             title={loadError ? `Not updating: ${loadError}` : 'Updates every 2 seconds'}
@@ -339,82 +357,96 @@ export function AudioPage() {
         )}
       </div>
 
-      {problem && (
-        <div role="alert" className="flex items-start gap-3 p-4 rounded-xl border border-amber-400/30 bg-amber-400/5 text-xs text-amber-200">
-          <AlertTriangle size={14} className="shrink-0 mt-0.5" />
-          <span className="flex-1">That change didn't go through: {problem}</span>
-          <button onClick={() => setProblem(null)} className="text-amber-200/60 hover:text-amber-100">
-            Dismiss
-          </button>
-        </div>
-      )}
+      <Tabs label="Audio" idPrefix="audio" tabs={AUDIO_TABS} current={tab} onChange={pick} />
 
-      {!state ? (
-        loadError ? (
-          <div className="glass-card p-6 text-sm text-white/50">Can't load the sound settings: {loadError}</div>
-        ) : (
-          <div className="grid grid-cols-1 @5xl:grid-cols-2 gap-6">
-            {[0, 1].map((i) => (
-              <div key={i} className="glass-card h-64 animate-pulse" />
-            ))}
-          </div>
-        )
-      ) : state.available === false ? (
-        <div className="glass-card p-6 space-y-3 max-w-2xl">
-          <div className="flex items-center gap-2 text-amber-300">
-            <AlertTriangle size={16} />
-            <h3 className="text-xs font-bold uppercase tracking-widest">Sound control isn't available</h3>
-          </div>
-          <p className="text-sm text-white/70">{state.error}</p>
-          <p className="text-xs text-white/40">
-            The Ctrl app changes sound through <code className="text-white/60">pactl</code>, which works with PipeWire and
-            PulseAudio. This page checks again every few seconds.
-          </p>
-        </div>
+      {tab === 'effects' ? (
+        <TabPanel idPrefix="audio" tab="effects">
+          <SoundEffectsPanel outputs={live ? live.outputs : null} />
+        </TabPanel>
+      ) : tab === 'quality' ? (
+        <TabPanel idPrefix="audio" tab="quality">
+          <OutputQualityPanel />
+        </TabPanel>
       ) : (
-        <div className="grid grid-cols-1 @5xl:grid-cols-2 gap-6 items-start">
-          <div className="space-y-6">
-            <Card title="Output" icon={<Volume2 size={16} className="text-acid" />}>
-              {state.outputs.length ? (
-                state.outputs.map((d) => (
-                  <DeviceRow key={d.id} d={d} kind="output" outputs={state.outputs} onChange={(c) => change('output', d.id, c)} />
+        <TabPanel idPrefix="audio" tab="mixer" className="space-y-8">
+        {problem && (
+          <div role="alert" className="flex items-start gap-3 p-4 rounded-xl border border-amber-400/30 bg-amber-400/5 text-xs text-amber-200">
+            <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+            <span className="flex-1">That change didn't go through: {problem}</span>
+            <button onClick={() => setProblem(null)} className="text-amber-200/60 hover:text-amber-100">
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {!state ? (
+          loadError ? (
+            <div className="glass-card p-6 text-sm text-white/50">Can't load the sound settings: {loadError}</div>
+          ) : (
+            <div className="grid grid-cols-1 @5xl:grid-cols-2 gap-6">
+              {[0, 1].map((i) => (
+                <div key={i} className="glass-card h-64 animate-pulse" />
+              ))}
+            </div>
+          )
+        ) : state.available === false ? (
+          <div className="glass-card p-6 space-y-3 max-w-2xl">
+            <div className="flex items-center gap-2 text-amber-300">
+              <AlertTriangle size={16} />
+              <h3 className="text-xs font-bold uppercase tracking-widest">Sound control isn't available</h3>
+            </div>
+            <p className="text-sm text-white/70">{state.error}</p>
+            <p className="text-xs text-white/40">
+              The Ctrl app changes sound through <code className="text-white/60">pactl</code>, which works with PipeWire and
+              PulseAudio. This page checks again every few seconds.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 @5xl:grid-cols-2 gap-6 items-start">
+            <div className="space-y-6">
+              <Card title="Output" icon={<Volume2 size={16} className="text-acid" />}>
+                {state.outputs.length ? (
+                  state.outputs.map((d) => (
+                    <DeviceRow key={d.id} d={d} kind="output" outputs={state.outputs} onChange={(c) => change('output', d.id, c)} />
+                  ))
+                ) : (
+                  <Empty>No outputs. Is a sound card, headset or speaker connected?</Empty>
+                )}
+              </Card>
+              <Card title="Input" icon={<Mic size={16} className="text-acid" />}>
+                {state.inputs.length ? (
+                  state.inputs.map((d) => (
+                    <DeviceRow key={d.id} d={d} kind="input" outputs={state.outputs} onChange={(c) => change('input', d.id, c)} />
+                  ))
+                ) : (
+                  <Empty>No microphones.</Empty>
+                )}
+              </Card>
+            </div>
+            <Card
+              title="Apps"
+              icon={<AudioLines size={16} className="text-acid" />}
+              note={<p className="text-[11px] text-white/40">Each app's own volume, and which output it plays through.</p>}
+            >
+              {state.playback.length ? (
+                state.playback.map((s) => (
+                  <StreamRow key={s.id} s={s} kind="playback" devices={state.outputs} onChange={(c) => change('playback', s.id, c)} />
                 ))
               ) : (
-                <Empty>No outputs. Is a sound card, headset or speaker connected?</Empty>
+                <Empty>No app is playing sound right now. Apps show up here while they play.</Empty>
               )}
-            </Card>
-            <Card title="Input" icon={<Mic size={16} className="text-acid" />}>
-              {state.inputs.length ? (
-                state.inputs.map((d) => (
-                  <DeviceRow key={d.id} d={d} kind="input" outputs={state.outputs} onChange={(c) => change('input', d.id, c)} />
-                ))
-              ) : (
-                <Empty>No microphones.</Empty>
+              {state.recording.length > 0 && (
+                <>
+                  <h4 className="pt-2 text-[10px] font-bold uppercase tracking-widest text-white/40">Recording</h4>
+                  {state.recording.map((s) => (
+                    <StreamRow key={s.id} s={s} kind="recording" devices={state.inputs} onChange={(c) => change('recording', s.id, c)} />
+                  ))}
+                </>
               )}
             </Card>
           </div>
-          <Card
-            title="Apps"
-            icon={<AudioLines size={16} className="text-acid" />}
-            note={<p className="text-[11px] text-white/40">Each app's own volume, and which output it plays through.</p>}
-          >
-            {state.playback.length ? (
-              state.playback.map((s) => (
-                <StreamRow key={s.id} s={s} kind="playback" devices={state.outputs} onChange={(c) => change('playback', s.id, c)} />
-              ))
-            ) : (
-              <Empty>No app is playing sound right now. Apps show up here while they play.</Empty>
-            )}
-            {state.recording.length > 0 && (
-              <>
-                <h4 className="pt-2 text-[10px] font-bold uppercase tracking-widest text-white/40">Recording</h4>
-                {state.recording.map((s) => (
-                  <StreamRow key={s.id} s={s} kind="recording" devices={state.inputs} onChange={(c) => change('recording', s.id, c)} />
-                ))}
-              </>
-            )}
-          </Card>
-        </div>
+        )}
+        </TabPanel>
       )}
     </div>
   );

@@ -14,6 +14,8 @@ One file per profile in ~/.config/razerctrl/profiles/<name>.json:
  "performance": {"dpi": [x, y], "dpi_stage": n, "dpi_stages": [[x, y], ...], "poll_rate": hz,
    "idle_time": seconds, "low_battery_threshold": percent},
  "bindings": {"enabled": bool, "bindings": {source: binding}, "sends": {control: code}}}.
+A profile can also keep the app's sound effects, as "sound": {"surround", "eq", "crossfeed"}
+(see sound_effects.SoundEffects.snapshot).
 The last profile applied is kept in ~/.config/razerctrl/profile-state.json.
 """
 
@@ -136,7 +138,7 @@ class ProfileManager:
     connected devices as /api/devices does; remap_enabled: whether the remapper may be used;
     lighting_for(serial): the service that reads and sets a device's lighting (the app's own for
     the keyboards it lights, else razer); device_state(serial): the device's state as
-    /api/device gives it.
+    /api/device gives it; sound(): the app's sound effects (SoundEffects), or None.
     """
 
     def __init__(
@@ -148,6 +150,7 @@ class ProfileManager:
         remap_enabled,
         lighting_for=None,
         device_state=None,
+        sound=None,
     ):
         self.store = store
         self.razer = razer
@@ -156,16 +159,17 @@ class ProfileManager:
         self.remap_enabled = remap_enabled
         self.lighting_for = lighting_for or (lambda serial: razer)
         self.device_state = device_state or razer.get_device_state
+        self.sound = sound or (lambda: None)
         self.lock = threading.Lock()
 
     # ---- saving ------------------------------------------------------------------------
 
-    def capture(self, name, selection, replace=False):
+    def capture(self, name, selection, replace=False, sound=False):
         """Save the chosen settings of the chosen devices as profile `name`.
 
         selection: {device_id: {"lighting": bool, "performance": bool, "bindings": bool}}.
-        With replace, an existing profile is overwritten; its devices that aren't connected
-        now are kept as they were.
+        sound: also keep the sound effects. With replace, an existing profile is overwritten;
+        its devices that aren't connected now are kept as they were.
         """
         name = check_name(name)
         if not isinstance(selection, dict):
@@ -188,7 +192,8 @@ class ProfileManager:
                 entry = self._capture_device(device, parts)
                 if entry:
                     entries.append(entry)
-            if not entries:
+            effects = self.sound() if sound else None
+            if not entries and not effects:
                 raise ValueError(
                     "Nothing to save: pick at least one connected device and a setting it has"
                 )
@@ -202,6 +207,8 @@ class ProfileManager:
                     ):
                         entries.append(entry)  # not connected: keep what was saved
             profile = {"version": 1, "name": name, "saved": _now(), "devices": entries}
+            if effects:
+                profile["sound"] = effects.snapshot()
             self.store.write(profile)
             return profile
 
@@ -344,10 +351,36 @@ class ProfileManager:
                         "problems": problems,
                     }
                 )
+            if isinstance(profile.get("sound"), dict):
+                results.append(self._apply_sound(profile["sound"]))
             applied = any(r["status"] in ("applied", "partial") for r in results)
             if applied:
                 self.store.set_active(profile["name"])
             return {"name": profile["name"], "applied": applied, "results": results}
+
+    def _apply_sound(self, saved):
+        result = {"id": "sound", "name": "Sound effects", "done": [], "problems": []}
+        effects = self.sound()
+        if effects is None:
+            result.update(status="failed", problems=["Sound effects aren't available here."])
+            return result
+        try:
+            result["problems"] = effects.restore(saved)
+        except Exception as e:  # a bad value or a chain that won't start; the rest still applies
+            result.update(status="failed", problems=[str(e)])
+            return result
+        on = [
+            label
+            for key, label in (
+                ("surround", "surround"),
+                ("eq", "equalizer"),
+                ("crossfeed", "crossfeed"),
+            )
+            if (saved.get(key) or {}).get("enabled")
+        ]
+        result["done"] = [f"{', '.join(on)} on" if on else "effects off"]
+        result["status"] = "partial" if result["problems"] else "applied"
+        return result
 
     def _apply_device(self, entry, device):
         done, problems = [], []

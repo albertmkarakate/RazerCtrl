@@ -139,6 +139,63 @@ def test_audio_in_mock_mode(client):
     assert client.put("/api/audio/output/mock.speakers", json={"volume": 500}).status_code == 400
 
 
+def test_sound_effects_in_mock_mode(client):
+    import base64
+
+    from backend.tests.test_sound_effects import AUTOEQ, wav
+
+    state = client.get("/api/audio/effects").json()
+    assert state["mock"] and state["available"] and len(state["bands"]) == 10
+    on = client.put(
+        "/api/audio/effects",
+        json={"output": "mock.headset", "eq": {"enabled": True, "preset": "voice"}},
+    ).json()
+    assert on["eq"]["enabled"] and on["eq"]["preset"] == "voice" and on["running"]
+    assert on["output"] == "mock.headset"
+    # Only what's sent changes.
+    again = client.put("/api/audio/effects", json={"crossfeed": {"strength": "light"}}).json()
+    assert again["eq"]["enabled"] and again["crossfeed"] == {"enabled": False, "strength": "light"}
+    bad = client.put("/api/audio/effects", json={"eq": {"gains": [40] * 10}})
+    assert bad.status_code == 400
+    assert client.put("/api/audio/effects", json={"eq": {"preset": "x"}}).status_code == 404
+
+    saved = client.post("/api/audio/effects/presets", json={"name": "API preset"}).json()
+    assert saved["eq"]["preset"] == "API preset"
+    assert client.delete("/api/audio/effects/presets/API preset").status_code == 200
+    assert client.delete("/api/audio/effects/presets/API preset").status_code == 404
+
+    # Not taken for an output named "effects" by the audio route.
+    corrected = client.put(
+        "/api/audio/effects/correction", json={"name": "Cans", "text": AUTOEQ}
+    ).json()
+    assert corrected["correction"]["name"] == "Cans"
+    bad = client.put("/api/audio/effects/correction", json={"text": "GraphicEQ: 20 -1"})
+    assert bad.status_code == 400
+    assert client.delete("/api/audio/effects/correction").json()["correction"] is None
+
+    data = base64.b64encode(wav(14)).decode()
+    assert (
+        client.post("/api/audio/effects/hrir", json={"name": "a.wav", "data": data}).status_code
+        == 200
+    )
+    assert (
+        client.post("/api/audio/effects/hrir", json={"name": "a.wav", "data": "%%%"}).status_code
+        == 400
+    )
+    assert client.post("/api/audio/effects/others/pipewire.service/off").status_code == 404
+
+    quality = client.get("/api/audio/quality").json()
+    assert quality["outputs"][0]["music_rates"] == [44100, 48000, 96000]
+    assert (
+        client.put("/api/audio/quality", json={"match": True, "rates": [48000]}).status_code == 400
+    )
+    assert client.put("/api/audio/quality", json={"match": True, "rates": [44100, 48000]}).json()[
+        "match"
+    ]
+    assert not client.put("/api/audio/quality", json={"match": False}).json()["match"]
+    client.put("/api/audio/effects", json={"eq": {"enabled": False}})
+
+
 def test_system_readings(client):
     stats = client.get("/api/system/stats").json()
     assert {"cpu", "gpus", "fans", "drives", "memory", "power"} <= set(stats)

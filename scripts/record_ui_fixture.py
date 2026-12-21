@@ -145,6 +145,8 @@ PAGES = (
     "/system/info",
     "/system/stats",
     "/audio",
+    "/audio/effects",
+    "/audio/quality",
     "/macros",
     "/profiles",
 )

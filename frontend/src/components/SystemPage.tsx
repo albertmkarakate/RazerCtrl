@@ -1,9 +1,9 @@
-import React, { useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { Fragment, useState } from 'react';
 import { Check, CircleCheck, CircleX, Copy, Info, RefreshCw, Terminal, TriangleAlert } from 'lucide-react';
 import type { Health, SystemCheck, SystemInfo } from '../api';
 import { DashboardSettingsPanel } from './DashboardSettings';
 import { CtrlLogo } from './Logo';
+import { TabPanel, Tabs, saveTab, savedTab } from './Tabs';
 import { ThemePicker } from './ThemePicker';
 
 export type SystemTab = 'setup' | 'appearance' | 'dashboard' | 'about';
@@ -16,23 +16,8 @@ export const SYSTEM_TABS: { id: SystemTab; label: string; hint: string }[] = [
 /** The tab the System page opened on last. */
 export const SYSTEM_TAB_KEY = 'razerctrl.systemTab';
 
-export function savedSystemTab(): SystemTab {
-  try {
-    const saved = localStorage.getItem(SYSTEM_TAB_KEY);
-    return SYSTEM_TABS.some((t) => t.id === saved) ? (saved as SystemTab) : 'setup';
-  } catch {
-    return 'setup';
-  }
-}
-
-export function saveSystemTab(tab: SystemTab) {
-  try {
-    if (tab === 'setup') localStorage.removeItem(SYSTEM_TAB_KEY);
-    else localStorage.setItem(SYSTEM_TAB_KEY, tab);
-  } catch {
-    // Storage disabled: the page opens on Setup next time.
-  }
-}
+export const savedSystemTab = () => savedTab(SYSTEM_TAB_KEY, SYSTEM_TABS, 'setup');
+export const saveSystemTab = (tab: SystemTab) => saveTab(SYSTEM_TAB_KEY, tab, 'setup');
 
 const CHECK_STYLES: Record<
   SystemCheck['status'],
@@ -53,7 +38,7 @@ const WithCode = ({ text }: { text: string }) => (
           {part}
         </code>
       ) : (
-        <React.Fragment key={i}>{part}</React.Fragment>
+        <Fragment key={i}>{part}</Fragment>
       ),
     )}
   </>
@@ -215,23 +200,17 @@ export function SystemPage({
   info: SystemInfo | null;
 }) {
   const problems = problemCount(checks);
-  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const current = SYSTEM_TABS.find((t) => t.id === tab) ?? SYSTEM_TABS[0];
-
-  // Arrow keys move between tabs, as in any tab list.
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    const i = SYSTEM_TABS.findIndex((t) => t.id === tab);
-    const next =
-      e.key === 'ArrowRight' ? (i + 1) % SYSTEM_TABS.length
-      : e.key === 'ArrowLeft' ? (i - 1 + SYSTEM_TABS.length) % SYSTEM_TABS.length
-      : e.key === 'Home' ? 0
-      : e.key === 'End' ? SYSTEM_TABS.length - 1
-      : null;
-    if (next == null) return;
-    e.preventDefault();
-    onTab(SYSTEM_TABS[next].id);
-    tabRefs.current[SYSTEM_TABS[next].id]?.focus();
-  };
+  const tabs = SYSTEM_TABS.map((t) => ({
+    ...t,
+    badge:
+      t.id === 'setup' && problems > 0 ? (
+        <span className="min-w-4 h-4 px-1 rounded-full bg-amber-300 text-charcoal text-[9px] font-bold tracking-normal flex items-center justify-center">
+          {problems}
+          <span className="sr-only">{problems === 1 ? ' problem' : ' problems'}</span>
+        </span>
+      ) : undefined,
+  }));
 
   return (
     <div className="p-8 space-y-8 max-w-4xl">
@@ -252,39 +231,9 @@ export function SystemPage({
         )}
       </div>
 
-      <div role="tablist" aria-label="System" onKeyDown={onKeyDown} className="flex gap-8 border-b border-border">
-        {SYSTEM_TABS.map((t) => {
-          const on = t.id === tab;
-          return (
-            <button
-              key={t.id}
-              ref={(el) => {
-                tabRefs.current[t.id] = el;
-              }}
-              role="tab"
-              id={`system-tab-${t.id}`}
-              aria-selected={on}
-              aria-controls={`system-panel-${t.id}`}
-              tabIndex={on ? 0 : -1}
-              onClick={() => onTab(t.id)}
-              className={`relative pb-3 flex items-center gap-2 font-display font-bold text-xs uppercase tracking-[0.2em] transition-colors ${
-                on ? 'text-acid' : 'text-white/40 hover:text-white/80'
-              }`}
-            >
-              {t.label}
-              {t.id === 'setup' && problems > 0 && (
-                <span className="min-w-4 h-4 px-1 rounded-full bg-amber-300 text-charcoal text-[9px] font-bold tracking-normal flex items-center justify-center">
-                  {problems}
-                  <span className="sr-only">{problems === 1 ? ' problem' : ' problems'}</span>
-                </span>
-              )}
-              {on && <motion.div layoutId="system-tab-active" className="absolute -bottom-px left-0 right-0 h-0.5 bg-acid shadow-neon" />}
-            </button>
-          );
-        })}
-      </div>
+      <Tabs label="System" idPrefix="system" tabs={tabs} current={tab} onChange={onTab} />
 
-      <div role="tabpanel" id={`system-panel-${tab}`} aria-labelledby={`system-tab-${tab}`} className="space-y-8">
+      <TabPanel idPrefix="system" tab={tab} className="space-y-8">
         {tab === 'setup' ? (
           <SetupChecks checks={checks} error={error} />
         ) : tab === 'appearance' ? (
@@ -294,7 +243,7 @@ export function SystemPage({
         ) : (
           <About health={health} info={info} />
         )}
-      </div>
+      </TabPanel>
     </div>
   );
 }

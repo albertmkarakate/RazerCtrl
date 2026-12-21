@@ -152,6 +152,19 @@ export function bindingsSummary(entry: ProfileDevice): string | null {
   return `${n} ${n === 1 ? 'binding' : 'bindings'}${b.enabled ? '' : ', switched off'}`;
 }
 
+/** "Surround, equalizer and crossfeed on" / "All off", for a profile's sound effects. */
+export function soundSummary(sound: Profile['sound']): string | null {
+  if (!sound) return null;
+  const on = [
+    sound.surround?.enabled && 'surround',
+    sound.eq?.enabled && 'equalizer',
+    sound.crossfeed?.enabled && 'crossfeed',
+  ].filter((x): x is string => !!x);
+  if (!on.length) return 'All off';
+  const list = on.length === 1 ? on[0] : `${on.slice(0, -1).join(', ')} and ${on[on.length - 1]}`;
+  return `${list[0].toUpperCase()}${list.slice(1)} on`;
+}
+
 export function formatWhen(iso: string | null | undefined): string {
   if (!iso) return '';
   const date = new Date(iso);

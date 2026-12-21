@@ -112,3 +112,22 @@
     grid-template-areas: 'left center right';
   }
 }
+
+/* The equalizer's vertical sliders: only the thumb shows; the bar behind it is drawn from 0 dB. */
+.eq-slider { appearance: none; background: transparent; writing-mode: vertical-lr; direction: rtl; cursor: pointer; }
+.eq-slider:disabled { cursor: default; }
+.eq-slider::-webkit-slider-runnable-track { background: transparent; }
+.eq-slider::-moz-range-track { background: transparent; }
+.eq-slider::-webkit-slider-thumb {
+  appearance: none; width: 14px; height: 14px; border-radius: 9999px;
+  background: var(--color-acid); border: 2px solid #111215; box-shadow: var(--shadow-glow);
+}
+.eq-slider::-moz-range-thumb {
+  width: 10px; height: 10px; border-radius: 9999px;
+  background: var(--color-acid); border: 2px solid #111215; box-shadow: var(--shadow-glow);
+}
+.eq-slider.eq-off::-webkit-slider-thumb { background: #6b6f78; box-shadow: none; }
+.eq-slider.eq-off::-moz-range-thumb { background: #6b6f78; box-shadow: none; }
+.eq-slider:focus-visible { outline: none; }
+.eq-slider:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--color-acid); outline-offset: 2px; }
+.eq-slider:focus-visible::-moz-range-thumb { outline: 2px solid var(--color-acid); outline-offset: 2px; }
