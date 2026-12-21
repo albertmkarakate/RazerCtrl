@@ -52,8 +52,9 @@ describe('AppRulesCard', () => {
     await userEvent.click(within(card).getByRole('button', { name: 'Add rule' }));
     const form = within(card).getByRole('group', { name: 'New app rule' });
     expect(within(form).getByRole('button', { name: 'Save rule' })).toBeDisabled(); // no game yet
-    // Without LACT there are no GPU profiles to pick.
+    // Without LACT there are no GPU profiles to pick, and without firmware modes no thermal mode.
     expect(within(form).getByLabelText('GPU profile while it runs')).toBeDisabled();
+    expect(within(form).queryByLabelText('Thermal mode while it runs')).not.toBeInTheDocument();
     await userEvent.selectOptions(await within(form).findByLabelText('Steam game'), '2073850');
     await userEvent.selectOptions(within(form).getByLabelText('Profile while it runs'), 'Gaming');
     await userEvent.selectOptions(within(form).getByLabelText('Profile when it closes'), 'Desk');
@@ -64,6 +65,7 @@ describe('AppRulesCard', () => {
         enabled: true,
         when: { kind: 'steam', appid: 2073850, name: 'THE FINALS' },
         power: 'performance',
+        thermal: null,
         profile: 'Gaming',
         back_profile: 'Desk',
         game_mode: true,
@@ -77,7 +79,7 @@ describe('AppRulesCard', () => {
 
   it('adds a program rule with a GPU profile, and shows a refusal', async () => {
     backend();
-    render(<AppRulesCard gpuProfiles={['Fast']} />);
+    render(<AppRulesCard gpuProfiles={['Fast']} thermalModes={['quiet', 'balanced', 'balanced-performance']} />);
     const card = await screen.findByRole('region', { name: 'App rules' });
     await userEvent.click(await within(card).findByRole('button', { name: 'Add rule' }));
     const form = within(card).getByRole('group', { name: 'New app rule' });
@@ -92,6 +94,7 @@ describe('AppRulesCard', () => {
     await userEvent.click(within(form).getByLabelText(/Game mode on every keyboard/));
     expect(within(form).getByRole('button', { name: 'Save rule' })).toBeDisabled(); // nothing to do
     await userEvent.selectOptions(within(form).getByLabelText('GPU profile while it runs'), 'Fast');
+    await userEvent.selectOptions(within(form).getByLabelText('Thermal mode while it runs'), 'quiet');
     await userEvent.click(within(form).getByRole('button', { name: 'Save rule' }));
     await waitFor(() => expect(puts()).toHaveLength(2));
     expect(puts()[1][0]).toMatchObject({
@@ -99,7 +102,9 @@ describe('AppRulesCard', () => {
       power: null,
       game_mode: false,
       gpu_profile: 'Fast',
+      thermal: 'quiet',
     });
+    expect(await within(card).findByText('Quiet thermal mode, GPU profile “Fast”')).toBeInTheDocument();
   });
 
   it('shows the running rule, switches rules off and deletes them', async () => {

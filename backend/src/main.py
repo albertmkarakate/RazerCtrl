@@ -25,6 +25,7 @@ from .profiles import ProfileManager, ProfileStore
 from .request_guard import RequestGuard, is_local_bind
 from .openrazer_stub import OpenRazerService as MockOpenRazerService
 from .power_modes import MockLink as MockPowerLink, PowerModeError, PowerModes
+from .thermal_modes import MockThermalModes, ThermalError, ThermalModes
 from .mock_remapper import MockRemapManager
 from .remapper import RemapManager
 from .audio import Audio, AudioError, FakeAudio
@@ -680,6 +681,7 @@ battery_rules = BatteryRules(
 
 
 power_modes = PowerModes(MockPowerLink() if FORCE_MOCK else None)
+thermal_modes = MockThermalModes() if FORCE_MOCK else ThermalModes()
 # The graphics card through LACT's daemon, which the user turns on (`systemctl enable lactd`).
 gpu = Gpu(MockLactLink() if FORCE_MOCK else None)
 
@@ -710,6 +712,7 @@ app_rules = AppRules(
     game_mode=lambda key: remap_manager.state(key)["game_mode"],
     set_game_mode=lambda key, game_mode: remap_manager.set_game_mode(key, game_mode),
     gpu=gpu,
+    thermal=thermal_modes,
     persist=not FORCE_MOCK,
 )
 
@@ -737,6 +740,29 @@ def put_power_mode(request: PowerModeRequest):
         raise HTTPException(status_code=400, detail=str(e))
     except PowerModeError as e:
         raise HTTPException(status_code=503, detail=str(e))
+
+
+class ThermalModeRequest(BaseModel):
+    profile: str
+
+
+@app.get("/api/thermal-mode")
+def get_thermal_mode():
+    """The firmware's thermal mode (the kernel's platform profile), its choices and whether Ctrl
+    may change it."""
+    return thermal_modes.state()
+
+
+@app.put("/api/thermal-mode")
+def put_thermal_mode(request: ThermalModeRequest):
+    """Set the firmware's thermal mode (Quiet, Balanced…)."""
+    try:
+        thermal_modes.set(request.profile)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except ThermalError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    return thermal_modes.state()
 
 
 class GpuSettingsRequest(BaseModel):

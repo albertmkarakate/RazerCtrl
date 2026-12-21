@@ -474,6 +474,7 @@ describe('the app, against the mock backend', () => {
     // It opens on the computer's performance: power mode, graphics card, app rules. Nothing to remap.
     expect(await screen.findByRole('region', { name: 'Power mode' })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Balanced', pressed: true })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Thermal mode' })).toBeInTheDocument();
     expect(await screen.findByRole('region', { name: 'Graphics card' })).toBeInTheDocument();
     expect(await screen.findByText('AMD Radeon RX 6700 XT (mock)')).toBeInTheDocument();
     expect(await screen.findByRole('region', { name: 'App rules' })).toBeInTheDocument();

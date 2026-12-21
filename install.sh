@@ -90,6 +90,17 @@ if ls /sys/bus/hid/devices/*:187C:0550.* >/dev/null 2>&1; then
     sudo udevadm trigger --action=change --subsystem-match=hidraw
 fi
 
+# An Alienware's thermal mode (Quiet, Balanced…), where its driver offers one, is root's too:
+# let the input group change it, so the app can set it. On models the driver doesn't list (the
+# Aurora R10), the README says how to ask for the modes.
+if grep -qsx alienware-wmi /sys/class/platform-profile/*/name; then
+    echo "==> Letting the input group change this Alienware's thermal mode"
+    echo 'ACTION=="add", SUBSYSTEM=="platform-profile", ATTR{name}=="alienware-wmi", RUN+="/bin/chgrp input %S%p/profile", RUN+="/bin/chmod g+w %S%p/profile"' |
+        sudo tee /etc/udev/rules.d/99-razerctrl-thermal.rules >/dev/null
+    sudo udevadm control --reload
+    sudo udevadm trigger --action=add --subsystem-match=platform-profile
+fi
+
 # A GameSir T4 Kaleid's lighting is saved through its app mode (USB 3537:9129), raw HID and
 # root-only by default. It's only there for a moment while the lighting is saved, so no trigger.
 if grep -qsx 3537 /sys/bus/usb/devices/*/idVendor; then

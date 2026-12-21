@@ -7,6 +7,7 @@ import pytest
 from src.app_rules import AppRules, SystemLink, check_rule, check_rules
 from src.gpu_lact import MockLactLink
 from src.power_modes import MockLink, PowerModes
+from src.thermal_modes import MockThermalModes
 
 FINALS = [
     "/home/u/.local/share/Steam/steamrt64/reaper",
@@ -67,6 +68,7 @@ class World:
             "tartarus": {"enabled": True, "block": ["meta"]},
         }
         self.gpu = Gpu()
+        self.thermal = MockThermalModes()
         self.path = tmp_path / "app_rules.json"
         self.persist = persist
 
@@ -80,7 +82,7 @@ class World:
     def set_mode(self, key, gm):
         self.modes[key] = dict(gm)
 
-    def rules(self, gpu=True):
+    def rules(self, gpu=True, thermal=True):
         return AppRules(
             self.power,
             self.apply,
@@ -89,6 +91,7 @@ class World:
             lambda key: dict(self.modes[key]),
             self.set_mode,
             gpu=self.gpu if gpu else None,
+            thermal=self.thermal if thermal else None,
             link=self.link,
             path=self.path,
             persist=self.persist,
@@ -118,6 +121,7 @@ def test_rules_are_checked():
         "enabled": True,
         "when": {"kind": "gamemode"},
         "power": None,
+        "thermal": None,
         "profile": None,
         "back_profile": None,
         "game_mode": True,
@@ -129,6 +133,7 @@ def test_rules_are_checked():
         ({"when": {"kind": "steam", "appid": "1"}, "game_mode": True}, "app id"),
         ({"when": {"kind": "window"}, "game_mode": True}, "starts with"),
         ({"when": {"kind": "gamemode"}, "power": "balanced"}, "performance or power-saver"),
+        ({"when": {"kind": "gamemode"}, "thermal": "custom"}, "thermal mode can be"),
         ({"when": {"kind": "gamemode"}, "profile": "../x"}, "profile name"),
         ({"when": {"kind": "gamemode"}, "game_mode": "yes"}, "true or false"),
         ({"id": "a b", "when": {"kind": "gamemode"}, "game_mode": True}, "Bad rule id"),
@@ -285,6 +290,44 @@ def test_a_restart_mid_game_carries_on(tmp_path):
     assert world.applied == ["Gaming", "Desk"] and world.power.state()["holds"] == []
     assert world.modes["k587"]["enabled"] is False
     assert json.loads(world.path.read_text())["status"]["active"] is False
+
+
+def test_a_thermal_mode_follows_the_game(tmp_path):
+    world = World(tmp_path)
+    world.thermal.profile = "custom"  # fans set by hand: put back as they were
+    rules = world.rules()
+    rule = {"id": "t", "when": {"kind": "program", "name": "Discovery.exe"}, "thermal": "quiet"}
+    rules.put([rule])
+    world.link.running = [["Z:\\home\\u\\Games\\Discovery.exe"]]
+    rules.check()
+    status = rules.state()["status"]
+    assert world.thermal.profile == "quiet" and status["done"] == ["Quiet thermal mode"]
+    # A restart mid-game remembers what to put back.
+    rules.shutdown()
+    again = world.rules()
+    again.check()
+    assert world.thermal.profile == "quiet"
+    world.link.running = []
+    again.check()
+    status = again.state()["status"]
+    assert world.thermal.profile == "custom" and status["restored"] == ["thermal mode"]
+
+    # Already in that mode: nothing to put back.
+    world.thermal.profile = "quiet"
+    world.link.running = [["Discovery.exe"]]
+    again.check()
+    world.thermal.profile = "balanced"  # changed by hand while it ran: left alone
+    world.link.running = []
+    again.check()
+    assert world.thermal.profile == "balanced" and again.state()["status"]["restored"] == []
+
+    # A computer without modes: said, nothing else fails.
+    none = world.rules(thermal=False)
+    world.link.running = [["Discovery.exe"]]
+    none.check()
+    assert none.state()["status"]["problems"] == [
+        "Quiet thermal mode: this computer's firmware offers no thermal modes"
+    ]
 
 
 def test_changing_a_running_rule_ends_it(tmp_path):

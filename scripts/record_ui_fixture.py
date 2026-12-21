@@ -172,6 +172,7 @@ PAGES = (
     "/macros",
     "/profiles",
     "/power-mode",
+    "/thermal-mode",
     "/gpu",
     "/app-rules",
 )

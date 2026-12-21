@@ -5,6 +5,9 @@ A rule says what to watch for and what to do while it runs:
   game, by its app id (Steam starts each game under `reaper SteamLaunch AppId=N`); or any game
   started with Feral's GameMode or CachyOS's game-performance;
 - power: hold Performance or Power saver (power-profiles-daemon ends the hold if Ctrl stops);
+- thermal: set the firmware's thermal mode (Quiet, Balanced…), and put back the one before when
+  the game ends. Unlike the holds it isn't undone if Ctrl stops mid-game: the rule puts it back
+  when Ctrl next sees the game has closed;
 - profile: apply a Ctrl profile, and when the game ends apply back_profile or, without one, the
   profile that was active before;
 - game_mode: turn on Game mode on every keyboard and keypad the remapper can reach;
@@ -26,6 +29,8 @@ import time
 from pathlib import Path
 
 from .power_modes import HOLDABLE, PowerModeError
+from .thermal_modes import LABELS as THERMAL_LABELS
+from .thermal_modes import OFFERED as THERMAL_MODES
 from .profiles import check_name
 
 logger = logging.getLogger(__name__)
@@ -153,6 +158,11 @@ def check_rule(rule):
     power = rule.get("power")
     if power is not None and power not in HOLDABLE:
         raise ValueError("The power mode can be performance or power-saver")
+    thermal = rule.get("thermal")
+    if thermal in ("",):
+        thermal = None
+    if thermal is not None and thermal not in THERMAL_MODES:
+        raise ValueError(f"The thermal mode can be {', '.join(THERMAL_MODES)}")
     profile = rule.get("profile")
     back = rule.get("back_profile")
     profile = None if profile in (None, "") else check_name(profile)
@@ -168,9 +178,10 @@ def check_rule(rule):
     enabled = rule.get("enabled", True)
     if not isinstance(enabled, bool):
         raise ValueError("enabled is true or false")
-    if not (power or profile or game_mode or gpu):
+    if not (power or thermal or profile or game_mode or gpu):
         raise ValueError(
-            "A rule needs something to do: a power mode, a profile, Game mode or a GPU profile"
+            "A rule needs something to do: a power mode, a thermal mode, a profile, Game mode or"
+            " a GPU profile"
         )
     rule_id = str(rule.get("id") or secrets.token_hex(4))
     if not re.fullmatch(r"[0-9a-zA-Z_-]{1,32}", rule_id):
@@ -180,6 +191,7 @@ def check_rule(rule):
         "enabled": enabled,
         "when": when,
         "power": power,
+        "thermal": thermal,
         "profile": profile,
         "back_profile": back,
         "game_mode": game_mode,
@@ -319,6 +331,7 @@ class AppRules:
         game_mode,
         set_game_mode,
         gpu=None,
+        thermal=None,
         link=None,
         path=None,
         interval=CHECK_SECONDS,
@@ -331,6 +344,7 @@ class AppRules:
         self.game_mode = game_mode
         self.set_game_mode = set_game_mode
         self.gpu = gpu
+        self.thermal = thermal
         self.link = link or SystemLink()
         self.path = Path(path or CONFIG_DIR / "app_rules.json")
         self.interval = interval
@@ -456,6 +470,21 @@ class AppRules:
         except (PowerModeError, ValueError) as e:
             problems.append(f"{name} mode: {e}")
 
+    def _thermal(self, rule, saved, done, problems):
+        mode = rule["thermal"]
+        name = f"{THERMAL_LABELS.get(mode, mode)} thermal mode"
+        try:
+            state = self.thermal.state() if self.thermal else {"available": False}
+            if not state.get("available"):
+                problems.append(f"{name}: this computer's firmware offers no thermal modes")
+                return
+            if state["profile"] != mode:
+                self.thermal.set(mode)
+                saved["thermal"] = state["profile"]
+            done.append(name)
+        except Exception as e:
+            problems.append(f"{name}: {e}")
+
     def _gpu_hold(self, rule, saved, done, problems):
         name = rule["gpu_profile"]
         if self.gpu is None:
@@ -469,7 +498,8 @@ class AppRules:
             problems.append(f"GPU profile “{name}”: {e}")
 
     def _start(self, rule):
-        saved, done, problems = {"hold": None, "gpu_hold": None, "game_mode": []}, [], []
+        saved = {"hold": None, "gpu_hold": None, "thermal": None, "game_mode": []}
+        done, problems = [], []
         if rule["profile"]:
             saved["profile"] = self.active_profile()
             try:
@@ -484,6 +514,8 @@ class AppRules:
                 problems.append(f"Profile “{rule['profile']}”: {e}")
         if rule["power"]:
             self._hold(rule, saved, done, problems)
+        if rule.get("thermal"):
+            self._thermal(rule, saved, done, problems)
         if rule["game_mode"]:
             turned = []
             for key in self.keyboards():
@@ -529,6 +561,12 @@ class AppRules:
                         restored.append("Game mode off")
             except Exception as e:
                 problems.append(f"Game mode: {e}")
+        if saved.get("thermal") and self.thermal is not None:
+            try:
+                self.thermal.set(saved["thermal"], any_choice=True)
+                restored.append("thermal mode")
+            except Exception as e:
+                problems.append(f"Thermal mode: {e}")
         if saved.get("hold") is not None:
             self.power.release(saved["hold"])
             restored.append("power mode")

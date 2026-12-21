@@ -267,6 +267,18 @@ def test_gpu_in_mock_mode(client):
         main.gpu.link = main.MockLactLink()
 
 
+def test_thermal_mode_in_mock_mode(client):
+    try:
+        state = client.get("/api/thermal-mode").json()
+        assert state["available"] and state["profile"] == "balanced-performance"
+        assert (
+            client.put("/api/thermal-mode", json={"profile": "quiet"}).json()["profile"] == "quiet"
+        )
+        assert client.put("/api/thermal-mode", json={"profile": "custom"}).status_code == 400
+    finally:
+        main.thermal_modes.profile = "balanced-performance"
+
+
 def test_app_rules_in_mock_mode(client):
     rule = {"when": {"kind": "program", "name": "ctrl-test-nothing"}, "game_mode": True}
     try:

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Trash2, Workflow } from 'lucide-react';
-import { api, type AppRule, type AppRulesState } from '../api';
+import { api, type AppRule, type AppRulesState, type ThermalProfile } from '../api';
 import { useProfiles } from '../data/profiles';
 import { Switch } from './Switch';
+import { THERMAL_LABELS } from './ThermalModeCard';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -15,6 +16,7 @@ const whenLabel = (when: AppRule['when']) =>
 export function ruleSummary(rule: AppRule): string {
   const parts: string[] = [];
   if (rule.power) parts.push(rule.power === 'performance' ? 'Performance mode' : 'Power saver mode');
+  if (rule.thermal) parts.push(`${THERMAL_LABELS[rule.thermal] ?? rule.thermal} thermal mode`);
   if (rule.profile) parts.push(`profile “${rule.profile}”`);
   if (rule.game_mode) parts.push('Game mode');
   if (rule.gpu_profile) parts.push(`GPU profile “${rule.gpu_profile}”`);
@@ -25,7 +27,14 @@ const time = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString([], { hou
 
 /** App rules: settings that follow a program or game while it runs, and go back when it closes.
  *  The backend watches every few seconds, with the window closed too. */
-export function AppRulesCard({ gpuProfiles }: { gpuProfiles: string[] | null }) {
+export function AppRulesCard({
+  gpuProfiles,
+  thermalModes = null,
+}: {
+  gpuProfiles: string[] | null;
+  /** The firmware's thermal modes, where it has them. */
+  thermalModes?: ThermalProfile[] | null;
+}) {
   const [state, setState] = useState<AppRulesState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -41,6 +50,7 @@ export function AppRulesCard({ gpuProfiles }: { gpuProfiles: string[] | null }) 
   const [backProfile, setBackProfile] = useState('');
   const [gameMode, setGameMode] = useState(true);
   const [gpuProfile, setGpuProfile] = useState('');
+  const [thermal, setThermal] = useState<ThermalProfile | ''>('');
 
   useEffect(() => {
     let cancelled = false;
@@ -96,6 +106,7 @@ export function AppRulesCard({ gpuProfiles }: { gpuProfiles: string[] | null }) 
     enabled: true,
     when: when ?? { kind: 'gamemode' },
     power,
+    thermal: thermal || null,
     profile: profile || null,
     back_profile: profile ? backProfile || null : null,
     game_mode: gameMode,
@@ -129,7 +140,7 @@ export function AppRulesCard({ gpuProfiles }: { gpuProfiles: string[] | null }) 
         )}
       </div>
       <p className="text-[11px] text-white/40 leading-relaxed">
-        While a program or game runs, switch the power mode, a profile, keyboards’ Game mode or the GPU profile, and put
+        While a program or game runs, switch the power mode, the thermal mode, a profile, keyboards’ Game mode or the GPU profile, and put
         them back when it closes. The first rule that matches runs. This works with the window closed.
       </p>
 
@@ -255,6 +266,26 @@ export function AppRulesCard({ gpuProfiles }: { gpuProfiles: string[] | null }) 
                 <option value="power-saver">Power saver</option>
               </select>
             </label>
+            {thermalModes && thermalModes.length > 0 && (
+              <label className="space-y-1">
+                <span className="block text-[10px] font-bold uppercase tracking-widest text-white/40">
+                  Thermal mode
+                </span>
+                <select
+                  aria-label="Thermal mode while it runs"
+                  value={thermal}
+                  onChange={(e) => setThermal(e.target.value as ThermalProfile | '')}
+                  className="w-full bg-surface border border-border rounded-lg px-3 py-2 text-xs"
+                >
+                  <option value="">Don’t change</option>
+                  {thermalModes.map((m) => (
+                    <option key={m} value={m}>
+                      {THERMAL_LABELS[m] ?? m}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="space-y-1">
               <span className="block text-[10px] font-bold uppercase tracking-widest text-white/40">GPU profile</span>
               <select

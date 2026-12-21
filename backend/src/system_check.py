@@ -16,6 +16,8 @@ import shlex
 from pathlib import Path
 
 from .gamesir_lighting import rule_installed
+from .thermal_modes import MODULE_COMMAND as THERMAL_MODULE_COMMAND
+from .thermal_modes import RULE_COMMAND as THERMAL_RULE_COMMAND
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +67,8 @@ GAMESIR_RULE_COMMAND = (
     " | sudo tee /etc/udev/rules.d/99-razerctrl-gamesir.rules"
     " && sudo udevadm control --reload"
 )
+# An Alienware's WMAX interface, which alienware_wmi uses for its thermal modes and fans.
+ALIENWARE_WMAX = "A70591CE-A997-11DA-B012-B622A1EF5492"
 # SATA drives report their temperature through the kernel's drivetemp module, which most
 # distributions don't load.
 DRIVETEMP_COMMAND = (
@@ -632,6 +636,77 @@ def case_lighting_check():
     )
 
 
+def thermal_mode_check(sys_root="/sys"):
+    """Whether the app can change an Alienware's thermal mode (thermal_modes.py). Shown only on an
+    Alienware whose firmware has the interface for it."""
+    root = Path(sys_root)
+    label = "Thermal mode"
+    try:
+        profiles = sorted((root / "class" / "platform-profile").iterdir())
+    except OSError:
+        profiles = []
+    alienware = [d for d in profiles if _read(d / "name").strip() == "alienware-wmi"]
+    if alienware:
+        node = alienware[0] / "profile"
+        if os.access(node, os.W_OK):
+            return _check(
+                "thermal-mode",
+                label,
+                "ok",
+                "The Ctrl app can change your Alienware's thermal mode.",
+            )
+        try:
+            input_gid = grp.getgrnam("input").gr_gid
+            opened = node.stat().st_gid == input_gid and node.stat().st_mode & 0o020
+        except (KeyError, OSError):
+            opened = False
+        if opened and _group_state("input") == "pending":
+            return _check(
+                "thermal-mode",
+                label,
+                "warn",
+                "You were added to the input group after this session started.",
+                RELOGIN,
+            )
+        if opened:
+            return _check(
+                "thermal-mode",
+                label,
+                "warn",
+                "You aren't in the input group, so the Ctrl app can't change your Alienware's"
+                " thermal mode.",
+                "Add yourself to it, then log out and back in.",
+                "sudo gpasswd -a $USER input",
+            )
+        return _check(
+            "thermal-mode",
+            label,
+            "warn",
+            "Your Alienware's thermal mode is root-only, so the Ctrl app can't change it.",
+            "Let the input group change it. You also need to be in that group.",
+            THERMAL_RULE_COMMAND,
+        )
+    try:
+        wmax = any(
+            d.name.startswith(ALIENWARE_WMAX) for d in (root / "bus" / "wmi" / "devices").iterdir()
+        )
+    except OSError:
+        wmax = False
+    if not wmax:
+        return None
+    return _check(
+        "thermal-mode",
+        label,
+        "info",
+        "Your Alienware's driver doesn't offer its thermal modes (Quiet, Balanced…) and fan speeds"
+        " on this model. Asking it to anyway works on the Aurora R10; if no modes appear, delete"
+        " /etc/modprobe.d/alienware-wmi.conf again.",
+        "Ask for them now and every time the computer starts:",
+        THERMAL_MODULE_COMMAND
+        + " && sudo modprobe -r alienware_wmi && sudo modprobe alienware_wmi",
+    )
+
+
 def _usb_present(vendor, products):
     """Whether a USB device with this vendor and one of these product IDs is plugged in."""
     try:
@@ -826,6 +901,7 @@ def run_checks(mode, forced_mock, daemon_running, daemon_version):
         ("uinput", "Sending remapped input (/dev/uinput)", uinput_check),
         ("hidraw", "Keyboard lighting (/dev/hidraw)", keyboard_lighting_check),
         ("case-lighting", "Case lighting (/dev/hidraw)", case_lighting_check),
+        ("thermal-mode", "Thermal mode", thermal_mode_check),
         ("controller-lighting", "Controller lighting (/dev/hidraw)", controller_lighting_check),
         ("steam", "Steam Input", steam_check),
         ("drive-temps", "Drive temperatures", drive_temps_check),

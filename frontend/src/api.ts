@@ -481,6 +481,27 @@ export interface SystemCheck {
   command: string | null;
 }
 
+/** The firmware's thermal mode (the kernel's platform profile), such as an Alienware's. */
+export type ThermalProfile =
+  | 'low-power'
+  | 'cool'
+  | 'quiet'
+  | 'balanced'
+  | 'balanced-performance'
+  | 'performance'
+  | 'max-power';
+export interface ThermalModeState {
+  available: boolean;
+  /** The kernel driver, e.g. "alienware-wmi". */
+  driver?: string;
+  /** The mode now: one of choices, or another the firmware has, such as "custom". */
+  profile?: string;
+  choices?: ThermalProfile[];
+  /** Whether the Ctrl app may change it; if not, command is the udev rule that lets it. */
+  writable?: boolean;
+  command?: string;
+}
+
 /** The computer's power mode, through power-profiles-daemon, and what the CPU is set to. */
 export type PowerProfile = 'power-saver' | 'balanced' | 'performance';
 export interface PowerModeState {
@@ -556,6 +577,8 @@ export interface AppRule {
   enabled: boolean;
   when: AppRuleWhen;
   power: 'performance' | 'power-saver' | null;
+  /** The firmware's thermal mode while it runs; the one before is put back. */
+  thermal?: ThermalProfile | null;
   profile: string | null;
   /** The profile applied when it ends; null: the one active before. */
   back_profile: string | null;
@@ -722,6 +745,8 @@ export const api = {
   putBatteryRule: (serial: string, rule: BatteryRule) =>
     put<{ rule: BatteryRule; status: BatteryStatus }>(`/battery-rules/${encodeURIComponent(serial)}`, rule),
 
+  getThermalMode: () => request<ThermalModeState>('/thermal-mode'),
+  setThermalMode: (profile: ThermalProfile) => put<ThermalModeState>('/thermal-mode', { profile }),
   getPowerMode: () => request<PowerModeState>('/power-mode'),
   setPowerMode: (profile: PowerProfile) => put<PowerModeState>('/power-mode', { profile }),
 

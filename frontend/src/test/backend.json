@@ -1212,7 +1212,7 @@
     },
     {
      "command": null,
-     "detail": "Remapping can read all 42 input devices.",
+     "detail": "Remapping can read all 43 input devices.",
      "fix": null,
      "id": "input",
      "label": "Reading keyboards and controllers",
@@ -1240,6 +1240,14 @@
      "fix": null,
      "id": "case-lighting",
      "label": "Case lighting (/dev/hidraw)",
+     "status": "ok"
+    },
+    {
+     "command": null,
+     "detail": "The Ctrl app can change your Alienware's thermal mode.",
+     "fix": null,
+     "id": "thermal-mode",
+     "label": "Thermal mode",
      "status": "ok"
     },
     {
@@ -1440,6 +1448,21 @@
     "source": "power-profiles-daemon"
    },
    "time": 1797800000.0
+  },
+  "status": 200
+ },
+ "/thermal-mode": {
+  "body": {
+   "available": true,
+   "choices": [
+    "quiet",
+    "balanced",
+    "balanced-performance"
+   ],
+   "command": "echo 'ACTION==\"add\", SUBSYSTEM==\"platform-profile\", ATTR{name}==\"alienware-wmi\", RUN+=\"/bin/chgrp input %S%p/profile\", RUN+=\"/bin/chmod g+w %S%p/profile\"' | sudo tee /etc/udev/rules.d/99-razerctrl-thermal.rules && sudo udevadm control --reload && sudo udevadm trigger --action=add --subsystem-match=platform-profile",
+   "driver": "alienware-wmi (mock)",
+   "profile": "balanced-performance",
+   "writable": true
   },
   "status": 200
  }
