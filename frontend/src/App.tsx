@@ -74,6 +74,7 @@ const StudioPage = lazy(() => import('./components/StudioPage').then((m) => ({ d
 const AudioPage = lazy(() => import('./components/AudioPage').then((m) => ({ default: m.AudioPage })));
 const MacrosPage = lazy(() => import('./components/MacrosPage').then((m) => ({ default: m.MacrosPage })));
 const ProfilesPage = lazy(() => import('./components/ProfilesPage').then((m) => ({ default: m.ProfilesPage })));
+const PcPerformance = lazy(() => import('./components/PcPerformance').then((m) => ({ default: m.PcPerformance })));
 
 // --- Types ---
 type ViewType =
@@ -889,12 +890,13 @@ const DeviceView = ({
   // lighting either (e.g. controllers) open on Customize.
   const hasLighting = !!caps?.has_lighting;
   const isController = type.toLowerCase() === 'controller';
-  // A PC has only its case lights: no performance settings or controls to remap.
+  // The PC page: the computer's own performance (power mode, GPU, app rules) and its case
+  // lights, if the app knows them. No controls to remap.
   const isPc = type.toLowerCase() === 'pc';
-  const tabs = isPc ? ['Lighting'] : ['Performance', 'Lighting', 'Customize'];
+  const tabs = isPc ? ['Performance', 'Lighting'] : ['Performance', 'Lighting', 'Customize'];
   useEffect(() => {
     if (isPc) {
-      setActiveSubTab('Lighting');
+      setActiveSubTab((tab) => (tab === 'Customize' ? 'Performance' : tab));
     } else if (live && !hasPerformance) {
       const first = hasLighting ? 'Lighting' : 'Customize';
       setActiveSubTab((tab) => (tab === 'Performance' || (tab === 'Lighting' && !hasLighting) ? first : tab));
@@ -1093,6 +1095,12 @@ const DeviceView = ({
       </div>
 
       <div className="flex-1 flex overflow-hidden">
+        {isPc && activeSubTab === 'Performance' ? (
+          <Suspense fallback={<PageLoading />}>
+            <PcPerformance />
+          </Suspense>
+        ) : (
+        <>
         {/* Left Settings Panel */}
         <div className="w-80 border-r border-border p-8 overflow-y-auto custom-scrollbar space-y-8 bg-charcoal/30">
           {loadError && (
@@ -1623,6 +1631,8 @@ const DeviceView = ({
             )}
           </div>
         )}
+        </>
+        )}
       </div>
     </div>
   );
@@ -1769,9 +1779,7 @@ export default function App() {
             <SidebarItem collapsed={isSidebarCollapsed} icon={Keyboard} label="Keyboard" badge={countOf('keyboard')} badgeLabel={connectedLabel} active={activeView === 'Keyboard'} onClick={() => setActiveView('Keyboard')} />
             <SidebarItem collapsed={isSidebarCollapsed} icon={Grid3x3} label="Keypad" badge={countOf('keypad')} badgeLabel={connectedLabel} active={activeView === 'Keypad'} onClick={() => setActiveView('Keypad')} />
             <SidebarItem collapsed={isSidebarCollapsed} icon={Gamepad2} label="Controller" badge={countOf('controller')} badgeLabel={connectedLabel} active={activeView === 'Controller'} onClick={() => setActiveView('Controller')} />
-            {(countOf('pc') > 0 || activeView === 'PC') && (
-              <SidebarItem collapsed={isSidebarCollapsed} icon={PcCase} label="PC" badge={countOf('pc')} badgeLabel={connectedLabel} active={activeView === 'PC'} onClick={() => setActiveView('PC')} />
-            )}
+            <SidebarItem collapsed={isSidebarCollapsed} icon={PcCase} label="PC" badge={countOf('pc')} badgeLabel={connectedLabel} active={activeView === 'PC'} onClick={() => setActiveView('PC')} />
             <SidebarItem collapsed={isSidebarCollapsed} icon={Headphones} label="Audio" active={activeView === 'Audio'} onClick={() => setActiveView('Audio')} />
             <SidebarItem collapsed={isSidebarCollapsed} icon={MonitorCog} label="System" badge={setupProblems} badgeLabel={problemsLabel} alert active={activeView === 'System'} onClick={() => setActiveView('System')} />
 

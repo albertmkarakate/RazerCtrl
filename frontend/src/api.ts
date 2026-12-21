@@ -481,6 +481,103 @@ export interface SystemCheck {
   command: string | null;
 }
 
+/** The computer's power mode, through power-profiles-daemon, and what the CPU is set to. */
+export type PowerProfile = 'power-saver' | 'balanced' | 'performance';
+export interface PowerModeState {
+  available: boolean;
+  error: string | null;
+  profile: PowerProfile | null;
+  choices: PowerProfile[];
+  /** Programs keeping a mode while they run (an app rule, CachyOS's game-performance). */
+  holds: { profile: PowerProfile; reason: string; app: string }[];
+  holdable: PowerProfile[];
+  /** Why Performance is held back (e.g. "high-operating-temperature"), or "". */
+  degraded: string;
+  cpu: {
+    driver: string | null;
+    mode: string | null;
+    governor: string | null;
+    epp: string | null;
+    boost: boolean | null;
+    max_mhz: number | null;
+  };
+}
+
+/** The graphics card through LACT's daemon. */
+export type GpuFanMode = 'auto' | 'static' | 'curve';
+export interface GpuState {
+  available: boolean;
+  error: string | null;
+  /** The command that turns LACT on, when it isn't running. */
+  enable?: string;
+  version?: string;
+  /** Overclocking is on in the amdgpu driver. */
+  overdrive?: boolean;
+  id?: string;
+  name?: string;
+  stats?: {
+    busy_percent: number | null;
+    core_mhz: number | null;
+    memory_mhz: number | null;
+    power_w: number | null;
+    temps: Record<string, number>;
+    vram_used: number | null;
+    vram_total: number | null;
+  };
+  power_cap?: { current: number | null; min: number | null; max: number | null; default: number | null; set: number | null };
+  performance_level?: string | null;
+  level_set?: string | null;
+  power_profile?: { modes: { index: number; name: string }[]; active: number | null };
+  fan?: {
+    mode: GpuFanMode;
+    static_percent: number;
+    curve: { temp: number; percent: number | null }[];
+    rpm: number | null;
+    percent: number | null;
+  };
+  profiles?: { names: string[]; current: string | null; auto_switch: boolean };
+  /** Seconds until LACT puts the last change back, unless it's kept. */
+  pending_seconds?: number;
+}
+export interface GpuChanges {
+  power_cap?: number | null;
+  performance_level?: 'auto' | 'low' | 'high';
+  power_profile?: number | null;
+  fan?: { mode: 'auto' } | { mode: 'static'; percent: number } | { mode: 'curve'; curve: number[] };
+}
+
+/** App rules: settings that follow a program or game while it runs. */
+export type AppRuleWhen =
+  | { kind: 'program'; name: string }
+  | { kind: 'steam'; appid: number; name: string }
+  | { kind: 'gamemode' };
+export interface AppRule {
+  id?: string;
+  enabled: boolean;
+  when: AppRuleWhen;
+  power: 'performance' | 'power-saver' | null;
+  profile: string | null;
+  /** The profile applied when it ends; null: the one active before. */
+  back_profile: string | null;
+  game_mode: boolean;
+  gpu_profile: string | null;
+}
+export interface AppRuleStatus {
+  active: boolean;
+  rule?: string;
+  label?: string;
+  since?: string;
+  ended?: string;
+  reason?: string;
+  done?: string[];
+  restored?: string[];
+  problems?: string[];
+}
+export interface AppRulesState {
+  rules: (AppRule & { id: string })[];
+  status: AppRuleStatus;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
@@ -624,6 +721,19 @@ export const api = {
     request<{ rule: BatteryRule; status: BatteryStatus }>(`/battery-rules/${encodeURIComponent(serial)}`),
   putBatteryRule: (serial: string, rule: BatteryRule) =>
     put<{ rule: BatteryRule; status: BatteryStatus }>(`/battery-rules/${encodeURIComponent(serial)}`, rule),
+
+  getPowerMode: () => request<PowerModeState>('/power-mode'),
+  setPowerMode: (profile: PowerProfile) => put<PowerModeState>('/power-mode', { profile }),
+
+  getGpu: () => request<GpuState>('/gpu'),
+  setGpu: (changes: GpuChanges) => post<{ revert_in: number }>('/gpu/settings', { changes }),
+  confirmGpu: (keep: boolean) => post<GpuState>('/gpu/confirm', { keep }),
+  setGpuProfile: (name: string | null) => put<GpuState>('/gpu/profile', { name }),
+  createGpuProfile: (name: string) => post<GpuState>('/gpu/profiles', { name }),
+
+  getAppRules: () => request<AppRulesState>('/app-rules'),
+  putAppRules: (rules: AppRule[]) => put<AppRulesState>('/app-rules', { rules }),
+  getAppRuleApps: () => request<{ running: string[]; steam: { appid: number; name: string }[] }>('/app-rules/apps'),
 
   /** Keep a device's lights off while the screen saver is on. */
   setScreensaverOff: (data: { serial: string; enabled: boolean }) => post('/lighting/screensaver', data),

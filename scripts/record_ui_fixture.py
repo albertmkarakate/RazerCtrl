@@ -2,8 +2,9 @@
 
 Writes frontend/src/test/backend.json.
 Runs the backend in-process with its mock devices and a throwaway config folder: no server is
-started and no device is touched. The computer it describes (/system/info, /system/stats) is made
-up, so the fixture is the same on every machine and holds nothing about yours. Needs the backend's
+started and no device is touched. The computer it describes (/system/info, /system/stats, the CPU
+in /power-mode) is made up, so the fixture is the same on every machine and holds nothing about
+yours. App rules' list of running programs and Steam games isn't recorded. Needs the backend's
 test tools (backend/requirements-dev.txt):
 
     .venv/bin/python scripts/record_ui_fixture.py
@@ -23,6 +24,7 @@ sys.path.insert(0, str(ROOT))
 from fastapi.testclient import TestClient  # noqa: E402
 
 from backend.src import main  # noqa: E402
+from backend.src.power_modes import MockLink, PowerModes  # noqa: E402
 
 GB = 10**9
 GIB = 2**30
@@ -129,6 +131,26 @@ class FakeComputer:
 
 
 main.system_stats = FakeComputer()
+
+
+def fake_cpu():
+    """A made-up /sys with an AMD CPU's frequency settings."""
+    root = Path(tempfile.mkdtemp(prefix="razerctrl-fixture-sys-"))
+    cpu = root / "devices" / "system" / "cpu"
+    for path, value in {
+        "cpu0/cpufreq/scaling_driver": "amd-pstate-epp",
+        "cpu0/cpufreq/scaling_governor": "powersave",
+        "cpu0/cpufreq/energy_performance_preference": "balance_performance",
+        "cpu0/cpufreq/cpuinfo_max_freq": "4900000",
+        "cpufreq/boost": "1",
+        "amd_pstate/status": "active",
+    }.items():
+        (cpu / path).parent.mkdir(parents=True, exist_ok=True)
+        (cpu / path).write_text(value + "\n")
+    return root
+
+
+main.power_modes = PowerModes(MockLink(), root=fake_cpu())
 client = TestClient(main.app, base_url="http://localhost:8000")
 recorded = {}
 
@@ -149,6 +171,9 @@ PAGES = (
     "/audio/quality",
     "/macros",
     "/profiles",
+    "/power-mode",
+    "/gpu",
+    "/app-rules",
 )
 for path in PAGES:
     get(path)

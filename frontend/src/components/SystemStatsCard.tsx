@@ -1,7 +1,7 @@
 import type { Key, ReactNode } from 'react';
 import { Activity, HardDrive, SlidersHorizontal, Usb } from 'lucide-react';
 import type { DriveStats, SystemStats } from '../api';
-import { itemsFor, useDashboardSettings, type StatItem } from '../data/dashboard';
+import { itemsFor, LEVEL_ITEMS, useDashboardSettings, type Level, type StatItem } from '../data/dashboard';
 import { POLL_MS, useSystemStats, type Sample } from '../data/systemStats';
 
 const GB = 2 ** 30;
@@ -283,11 +283,20 @@ function DriveRow({ drive, speed }: { drive: DriveStats; speed: boolean }) {
   );
 }
 
-/** The dashboard's live view of this computer: temperatures, load, memory, fans, drives and power. */
-export function SystemStatsCard({ className = '', onCustomize }: { className?: string; onCustomize?: () => void }) {
+/** The dashboard's live view of this computer: temperatures, load, memory, fans, drives and power.
+ *  level: show that level's readings instead of the dashboard's choice (the PC page shows Detailed). */
+export function SystemStatsCard({
+  className = '',
+  onCustomize,
+  level,
+}: {
+  className?: string;
+  onCustomize?: () => void;
+  level?: Exclude<Level, 'custom'>;
+}) {
   const { stats, error, history } = useSystemStats();
   const settings = useDashboardSettings();
-  const items = itemsFor(settings);
+  const items = level ? new Set(LEVEL_ITEMS[level]) : itemsFor(settings);
   const shown = stats ? tiles(stats, history, items) : [];
   const cores = items.has('cores') ? (stats?.cpu?.cores ?? []) : [];
   const drives = items.has('drives') ? (stats?.drives ?? []).filter((d) => !settings.hiddenDrives.includes(d.id)) : [];

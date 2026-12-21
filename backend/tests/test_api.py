@@ -229,6 +229,59 @@ def test_battery_rules_in_mock_mode(client):
         main.battery_rules.status.clear()
 
 
+def test_power_mode_in_mock_mode(client):
+    try:
+        state = client.get("/api/power-mode").json()
+        assert state["available"] and state["profile"] == "balanced"
+        assert state["holdable"] == ["performance", "power-saver"]
+        assert client.put("/api/power-mode", json={"profile": "performance"}).json()["profile"] == (
+            "performance"
+        )
+        assert client.put("/api/power-mode", json={"profile": "turbo"}).status_code == 400
+    finally:
+        client.put("/api/power-mode", json={"profile": "balanced"})
+
+
+def test_gpu_in_mock_mode(client):
+    try:
+        state = client.get("/api/gpu").json()
+        assert state["available"] and state["name"] == "AMD Radeon RX 6700 XT (mock)"
+        change = {"changes": {"power_cap": 150}}
+        assert client.post("/api/gpu/settings", json=change).json() == {"revert_in": 5}
+        # LACT takes one change at a time, until it's kept or undone.
+        assert client.post("/api/gpu/settings", json=change).status_code == 409
+        kept = client.post("/api/gpu/confirm", json={"keep": True}).json()
+        assert kept["power_cap"]["set"] == 150.0 and kept["pending_seconds"] == 0
+        bad = {"changes": {"performance_level": "turbo"}}
+        assert client.post("/api/gpu/settings", json=bad).status_code == 400
+        assert client.post("/api/gpu/confirm", json={"keep": True}).status_code == 409
+
+        state = client.post("/api/gpu/profiles", json={"name": "Gaming"}).json()
+        assert state["profiles"]["current"] == "Gaming"
+        assert (
+            client.put("/api/gpu/profile", json={"name": None}).json()["profiles"]["current"]
+            is None
+        )
+        assert client.delete("/api/gpu/profiles/Gaming").json()["profiles"]["names"] == []
+    finally:
+        main.gpu.link = main.MockLactLink()
+
+
+def test_app_rules_in_mock_mode(client):
+    rule = {"when": {"kind": "program", "name": "ctrl-test-nothing"}, "game_mode": True}
+    try:
+        assert client.get("/api/app-rules").json() == {"rules": [], "status": {"active": False}}
+        state = client.put("/api/app-rules", json={"rules": [rule]}).json()
+        assert state["rules"][0]["when"] == rule["when"] and state["rules"][0]["enabled"]
+        assert state["status"] == {"active": False}
+        bad = {"rules": [{"when": {"kind": "program", "name": "x"}}]}
+        assert client.put("/api/app-rules", json=bad).status_code == 400
+        apps = client.get("/api/app-rules/apps").json()
+        assert isinstance(apps["running"], list) and isinstance(apps["steam"], list)
+    finally:
+        client.put("/api/app-rules", json={"rules": []})
+
+
 def test_game_mode_in_mock_mode(client):
     url = "/api/remap/redragon-k587-pro/game-mode"
     try:

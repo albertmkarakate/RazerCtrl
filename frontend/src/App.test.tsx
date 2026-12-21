@@ -467,14 +467,18 @@ describe('the app, against the mock backend', () => {
     noProblem();
   });
 
-  it('shows an Alienware PC’s case lights on a page of their own', async () => {
+  it('has a PC page with the computer’s performance and an Alienware’s case lights', async () => {
     render(<App />);
     expect(await screen.findByText('Alienware Aurora R10')).toBeInTheDocument(); // on the dashboard
     await open(/^PC/);
-    // Lights are all it has: no performance settings or controls to remap.
-    expect(await screen.findByRole('button', { name: 'Lighting' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Performance' })).not.toBeInTheDocument();
+    // It opens on the computer's performance: power mode, graphics card, app rules. Nothing to remap.
+    expect(await screen.findByRole('region', { name: 'Power mode' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Balanced', pressed: true })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Graphics card' })).toBeInTheDocument();
+    expect(await screen.findByText('AMD Radeon RX 6700 XT (mock)')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'App rules' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Customize' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Lighting' }));
     for (const zone of ['All', 'Alien Head', 'Front Ring', 'Lettering'])
       expect(await screen.findByRole('button', { name: zone })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Built-in', pressed: true })).toBeInTheDocument();
@@ -593,6 +597,7 @@ describe('the device Lighting tab', () => {
     render(<App />);
     await screen.findByText('Alienware Aurora R10');
     await open(/^PC/);
+    await userEvent.click(await screen.findByRole('button', { name: 'Lighting' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Front Ring' }));
     expect(screen.queryByRole('button', { name: 'Built-in' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Static' }));

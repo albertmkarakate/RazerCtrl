@@ -14,14 +14,17 @@ from typing import Any, Dict, List, Optional
 
 from . import input_devices, system_check
 from .alienware_lighting import AlienwareLighting
+from .app_rules import AppRules
 from .battery_rules import BatteryRules
 from .device_actions import DeviceActions
 from .gamesir_lighting import GameSirLighting
+from .gpu_lact import Gpu, GpuError, MockLactLink
 from .keyboard_lighting import KEYBOARDS, KeyboardLighting
 from .macros import MacroStore
 from .profiles import ProfileManager, ProfileStore
 from .request_guard import RequestGuard, is_local_bind
 from .openrazer_stub import OpenRazerService as MockOpenRazerService
+from .power_modes import MockLink as MockPowerLink, PowerModeError, PowerModes
 from .mock_remapper import MockRemapManager
 from .remapper import RemapManager
 from .audio import Audio, AudioError, FakeAudio
@@ -101,9 +104,11 @@ async def lifespan(_app):
     alienware_lighting.start()
     gamesir_lighting.start()
     battery_rules.start()
+    app_rules.start()
     yield
     _stop_frames.set()
     battery_rules.shutdown()
+    app_rules.shutdown()
     remap_manager.shutdown()
     keyboard_lighting.shutdown()
     alienware_lighting.shutdown()
@@ -672,6 +677,152 @@ battery_rules = BatteryRules(
     # Mock mode keeps them in memory, like the mock devices' own settings.
     persist=not FORCE_MOCK,
 )
+
+
+power_modes = PowerModes(MockPowerLink() if FORCE_MOCK else None)
+# The graphics card through LACT's daemon, which the user turns on (`systemctl enable lactd`).
+gpu = Gpu(MockLactLink() if FORCE_MOCK else None)
+
+
+def _keyboards():
+    """Remap keys of the keyboards and keypads the remapper can reach, for app rules' Game
+    mode."""
+    if not REMAP_ENABLED:
+        return []
+    try:
+        devices = _all_devices()
+    except RuntimeError:
+        return []
+    return [
+        d["remap_id"]
+        for d in devices
+        if d.get("type") in ("keyboard", "keypad")
+        and d["capabilities"].get("has_remap")
+        and d.get("remap_id")
+    ]
+
+
+app_rules = AppRules(
+    power_modes,
+    apply_profile=lambda name: profile_manager.apply(name),
+    active_profile=lambda: (profile_store.active() or {}).get("name"),
+    keyboards=_keyboards,
+    game_mode=lambda key: remap_manager.state(key)["game_mode"],
+    set_game_mode=lambda key, game_mode: remap_manager.set_game_mode(key, game_mode),
+    gpu=gpu,
+    persist=not FORCE_MOCK,
+)
+
+
+class PowerModeRequest(BaseModel):
+    profile: str
+
+
+class AppRulesRequest(BaseModel):
+    rules: List[Dict[str, Any]]
+
+
+@app.get("/api/power-mode")
+def get_power_mode():
+    """The power mode (power-profiles-daemon), what's holding it, and the CPU's settings."""
+    return power_modes.state()
+
+
+@app.put("/api/power-mode")
+def put_power_mode(request: PowerModeRequest):
+    """Choose Power saver, Balanced or Performance. This ends every hold, as in KDE's applet."""
+    try:
+        return power_modes.set(request.profile)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except PowerModeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+class GpuSettingsRequest(BaseModel):
+    # Any of: power_cap (W, null: the card's default), performance_level (auto, low, high),
+    # power_profile (an index from the card's list, null: the driver's choice) and fan
+    # ({"mode": "auto"}, {"mode": "static", "percent"} or {"mode": "curve", "curve": [5 %]}).
+    changes: Dict[str, Any]
+
+
+class GpuConfirmRequest(BaseModel):
+    keep: bool
+
+
+class GpuProfileRequest(BaseModel):
+    name: Optional[str] = None
+
+
+def _gpu_call(fn, *args):
+    try:
+        return fn(*args)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except GpuError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+
+@app.get("/api/gpu")
+def get_gpu():
+    """The graphics card through LACT: readings, settings, profiles, and whether a change is
+    waiting to be kept."""
+    return gpu.state()
+
+
+@app.post("/api/gpu/settings")
+def set_gpu_settings(request: GpuSettingsRequest):
+    """Change the card's settings. LACT puts them back after `revert_in` seconds unless they're
+    kept with /api/gpu/confirm."""
+    return _gpu_call(gpu.set, request.changes)
+
+
+@app.post("/api/gpu/confirm")
+def confirm_gpu_settings(request: GpuConfirmRequest):
+    """Keep the change just made, or undo it now."""
+    _gpu_call(gpu.confirm, request.keep)
+    return gpu.state()
+
+
+@app.put("/api/gpu/profile")
+def set_gpu_profile(request: GpuProfileRequest):
+    """Switch LACT's GPU profile (null: its default settings)."""
+    _gpu_call(gpu.set_profile, request.name)
+    return gpu.state()
+
+
+@app.post("/api/gpu/profiles")
+def create_gpu_profile(request: GpuProfileRequest):
+    """Add a GPU profile, starting from the default settings, and switch to it."""
+    _gpu_call(gpu.create_profile, request.name)
+    return gpu.state()
+
+
+@app.delete("/api/gpu/profiles/{name}")
+def delete_gpu_profile(name: str):
+    _gpu_call(gpu.delete_profile, name)
+    return gpu.state()
+
+
+@app.get("/api/app-rules")
+def get_app_rules():
+    """The app rules, and the one running now or the last that ran."""
+    return app_rules.state()
+
+
+@app.put("/api/app-rules")
+def put_app_rules(request: AppRulesRequest):
+    """Save the whole list of app rules; they're checked at once, then every few seconds."""
+    try:
+        return app_rules.put(request.rules)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/app-rules/apps")
+def get_app_rule_apps():
+    """Programs running now and the installed Steam games, for picking what a rule watches."""
+    return app_rules.apps()
 
 
 @app.get("/api/battery-rules/{serial}")

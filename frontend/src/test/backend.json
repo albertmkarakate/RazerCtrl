@@ -1,4 +1,13 @@
 {
+ "/app-rules": {
+  "body": {
+   "rules": [],
+   "status": {
+    "active": false
+   }
+  },
+  "status": 200
+ },
  "/audio": {
   "body": {
    "available": true,
@@ -854,6 +863,101 @@
   ],
   "status": 200
  },
+ "/gpu": {
+  "body": {
+   "available": true,
+   "error": null,
+   "fan": {
+    "curve": [
+     {
+      "percent": null,
+      "temp": 40
+     },
+     {
+      "percent": null,
+      "temp": 50
+     },
+     {
+      "percent": null,
+      "temp": 60
+     },
+     {
+      "percent": null,
+      "temp": 70
+     },
+     {
+      "percent": null,
+      "temp": 80
+     }
+    ],
+    "mode": "auto",
+    "percent": 0,
+    "rpm": 0,
+    "static_percent": 50
+   },
+   "id": "1002:73DF-mock",
+   "level_set": null,
+   "name": "AMD Radeon RX 6700 XT (mock)",
+   "overdrive": false,
+   "pending_seconds": 0.0,
+   "performance_level": "high",
+   "power_cap": {
+    "current": 186.0,
+    "default": 186.0,
+    "max": 186.0,
+    "min": 0.0,
+    "set": null
+   },
+   "power_profile": {
+    "active": 0,
+    "modes": [
+     {
+      "index": 0,
+      "name": "BOOTUP_DEFAULT"
+     },
+     {
+      "index": 1,
+      "name": "3D_FULL_SCREEN"
+     },
+     {
+      "index": 2,
+      "name": "POWER_SAVING"
+     },
+     {
+      "index": 3,
+      "name": "VIDEO"
+     },
+     {
+      "index": 4,
+      "name": "VR"
+     },
+     {
+      "index": 5,
+      "name": "COMPUTE"
+     }
+    ]
+   },
+   "profiles": {
+    "auto_switch": false,
+    "current": null,
+    "names": []
+   },
+   "stats": {
+    "busy_percent": 3,
+    "core_mhz": 500,
+    "memory_mhz": 96,
+    "power_w": 9.0,
+    "temps": {
+     "edge": 41,
+     "junction": 44
+    },
+    "vram_total": 12884901888,
+    "vram_used": 943718400
+   },
+   "version": "0.10.1"
+  },
+  "status": 200
+ },
  "/health": {
   "body": {
    "daemon": true,
@@ -931,6 +1035,33 @@
  "/macros": {
   "body": {
    "macros": []
+  },
+  "status": 200
+ },
+ "/power-mode": {
+  "body": {
+   "available": true,
+   "choices": [
+    "power-saver",
+    "balanced",
+    "performance"
+   ],
+   "cpu": {
+    "boost": true,
+    "driver": "amd-pstate-epp",
+    "epp": "balance_performance",
+    "governor": "powersave",
+    "max_mhz": 4900,
+    "mode": "active"
+   },
+   "degraded": "",
+   "error": null,
+   "holdable": [
+    "performance",
+    "power-saver"
+   ],
+   "holds": [],
+   "profile": "balanced"
   },
   "status": 200
  },
