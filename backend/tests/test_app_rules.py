@@ -321,6 +321,17 @@ def test_a_thermal_mode_follows_the_game(tmp_path):
     again.check()
     assert world.thermal.profile == "balanced" and again.state()["status"]["restored"] == []
 
+    # Changed while it ran, by hand or by a restart's Custom: left alone.
+    for meanwhile in ("balanced-performance", "custom"):
+        world.thermal.profile = "balanced"
+        world.link.running = [["Discovery.exe"]]
+        again.check()
+        assert world.thermal.profile == "quiet"
+        world.thermal.profile = meanwhile
+        world.link.running = []
+        again.check()
+        assert world.thermal.profile == meanwhile and again.state()["status"]["restored"] == []
+
     # A computer without modes: said, nothing else fails.
     none = world.rules(thermal=False)
     world.link.running = [["Discovery.exe"]]

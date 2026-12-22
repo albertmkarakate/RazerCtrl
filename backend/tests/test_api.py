@@ -271,12 +271,12 @@ def test_thermal_mode_in_mock_mode(client):
     try:
         state = client.get("/api/thermal-mode").json()
         assert state["available"] and state["profile"] == "balanced-performance"
-        assert (
-            client.put("/api/thermal-mode", json={"profile": "quiet"}).json()["profile"] == "quiet"
-        )
+        quiet = client.put("/api/thermal-mode", json={"profile": "quiet"}).json()
+        assert quiet["profile"] == "quiet" and quiet["remembered"] == "quiet"
         assert client.put("/api/thermal-mode", json={"profile": "custom"}).status_code == 400
     finally:
         main.thermal_modes.profile = "balanced-performance"
+        main.thermal_modes.kept = None
 
 
 def test_app_rules_in_mock_mode(client):

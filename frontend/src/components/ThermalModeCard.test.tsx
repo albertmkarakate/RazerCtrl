@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { ThermalModeState } from '../api';
+import type { ThermalModeState, ThermalProfile } from '../api';
 import { json, mockApi } from '../test/api';
 import recorded from '../test/backend.json';
 import { ThermalModeCard } from './ThermalModeCard';
@@ -14,7 +14,8 @@ describe('ThermalModeCard', () => {
     const { calls } = mockApi({
       '/thermal-mode': () => state,
       'PUT /thermal-mode': (body) => {
-        state = { ...state, profile: (body as { profile: string }).profile };
+        const profile = (body as { profile: ThermalProfile }).profile;
+        state = { ...state, profile, remembered: profile };
         return state;
       },
     });
@@ -24,12 +25,14 @@ describe('ThermalModeCard', () => {
     expect(within(card).getByRole('button', { name: 'Balanced performance', pressed: true })).toBeInTheDocument();
     expect(within(card).queryByRole('button', { name: 'Custom' })).not.toBeInTheDocument();
     expect(choices.at(-1)).toEqual(['quiet', 'balanced', 'balanced-performance']);
+    expect(within(card).getByText(/The mode you pick here is kept/)).toBeInTheDocument();
 
     await userEvent.click(within(card).getByRole('button', { name: 'Quiet' }));
     await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1));
     expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ profile: 'quiet' });
     expect(await within(card).findByRole('button', { name: 'Quiet', pressed: true })).toBeInTheDocument();
     expect(within(card).getByText(/Fans kept low/)).toBeInTheDocument();
+    expect(within(card).getByText(/Kept: Quiet\. If the firmware goes back to Custom/)).toBeInTheDocument();
   });
 
   it('gives the rule when only root may change it, and says when Custom is on', async () => {
@@ -38,7 +41,8 @@ describe('ThermalModeCard', () => {
     const card = await screen.findByRole('region', { name: 'Thermal mode' });
     expect(within(card).getByRole('button', { name: 'Quiet' })).toBeDisabled();
     expect(within(card).getByText(/99-razerctrl-thermal\.rules/)).toBeInTheDocument();
-    expect(within(card).getByText(/Now Custom: the fans follow settings of their own/i)).toBeInTheDocument();
+    expect(within(card).getByText(/Now Custom\. No mode is picked/)).toBeInTheDocument();
+    expect(within(card).queryByText(/is kept/)).not.toBeInTheDocument();
   });
 
   it('shows nothing where the firmware has no modes, and a refusal', async () => {

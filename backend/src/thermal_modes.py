@@ -10,13 +10,23 @@ The mode file is root's, so a udev rule lets the input group write it. An Alienw
 driver offers its modes only when asked to, with the alienware_wmi options
 force_platform_profile=1 (the modes) and force_hwmon=1 (its fan speeds, which the system monitor
 reads like any other fan).
+
+The firmware doesn't keep the mode: the Aurora R10 starts in Custom after a restart. So the mode
+picked on the PC page is kept in ~/.config/razerctrl/thermal_mode.json, and put back when Ctrl
+starts if the firmware has gone back to Custom. Only then, so a mode set by anything else (an app
+rule mid-game, power-profiles-daemon on a laptop) is left alone.
 """
 
+import json
 import logging
 import os
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "razerctrl"
+# The mode the firmware is in when no mode was picked, such as after an Alienware restarts.
+UNPICKED = "custom"
 
 # The modes Ctrl offers, in the kernel's order. "custom" is left out: it hands the fans to
 # settings of its own (on an Alienware, manual fan control), which Ctrl doesn't set.
@@ -64,8 +74,26 @@ def _read(path):
 
 
 class ThermalModes:
-    def __init__(self, root="/sys"):
+    def __init__(self, root="/sys", path=None):
         self.root = Path(root)
+        self.path = Path(path or CONFIG_DIR / "thermal_mode.json")
+
+    def remembered(self):
+        """The mode picked on the PC page, kept for after a restart, or None."""
+        try:
+            profile = json.loads(self.path.read_text()).get("profile")
+        except (OSError, ValueError, AttributeError):
+            return None
+        return profile if profile in OFFERED else None
+
+    def _remember(self, profile):
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"profile": profile}))
+            tmp.replace(self.path)
+        except OSError as e:
+            logger.warning("Couldn't keep the thermal mode for after a restart: %s", e)
 
     def _device(self):
         """The first platform profile the kernel lists, or None."""
@@ -86,12 +114,14 @@ class ThermalModes:
             "profile": _read(device / "profile"),
             "choices": [c for c in OFFERED if c in choices],
             "writable": os.access(device / "profile", os.W_OK),
+            "remembered": self.remembered(),
             "command": RULE_COMMAND,
         }
 
-    def set(self, profile, any_choice=False):
+    def set(self, profile, any_choice=False, remember=False):
         """Set a mode Ctrl offers; with any_choice, any the firmware has (an app rule putting
-        back the one that was on, Custom included)."""
+        back the one that was on, Custom included). With remember (a mode picked on the PC page),
+        keep it for after a restart."""
         device = self._device()
         if device is None:
             raise ThermalError("This computer's firmware offers no thermal modes")
@@ -110,6 +140,30 @@ class ThermalModes:
         except OSError as e:
             raise ThermalError(f"The firmware refused the thermal mode: {e.strerror or e}")
         logger.info("Thermal mode set to %s", profile)
+        if remember:
+            self._remember(profile)
+
+    def restore(self):
+        """At start: put back the mode picked on the PC page if the firmware has gone back to
+        Custom. Returns the mode put back, or None. Never raises."""
+        want = self.remembered()
+        if want is None:
+            return None
+        try:
+            state = self.state()
+            if (
+                not state["available"]
+                or state["profile"] != UNPICKED
+                or want not in state["choices"]
+                or not state["writable"]
+            ):
+                return None
+            self.set(want)
+        except (ThermalError, ValueError, OSError) as e:
+            logger.warning("Couldn't put the thermal mode back: %s", e)
+            return None
+        logger.info("Put the thermal mode back to %s after the firmware went back to Custom", want)
+        return want
 
 
 class MockThermalModes:
@@ -118,6 +172,7 @@ class MockThermalModes:
     def __init__(self, profile="balanced-performance"):
         self.profile = profile
         self.choices = ["quiet", "balanced", "balanced-performance"]
+        self.kept = None
 
     def state(self):
         return {
@@ -126,10 +181,19 @@ class MockThermalModes:
             "profile": self.profile,
             "choices": list(self.choices),
             "writable": True,
+            "remembered": self.kept,
             "command": RULE_COMMAND,
         }
 
-    def set(self, profile, any_choice=False):
+    def set(self, profile, any_choice=False, remember=False):
         if profile not in self.choices + (["custom"] if any_choice else []):
             raise ValueError(f"The thermal mode must be one of: {', '.join(self.choices)}")
         self.profile = profile
+        if remember:
+            self.kept = profile
+
+    def restore(self):
+        if self.kept and self.profile == UNPICKED:
+            self.profile = self.kept
+            return self.kept
+        return None

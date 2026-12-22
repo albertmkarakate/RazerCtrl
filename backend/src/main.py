@@ -105,6 +105,8 @@ async def lifespan(_app):
     alienware_lighting.start()
     gamesir_lighting.start()
     battery_rules.start()
+    # Before app rules, which may change it: the mode picked on the PC page, if a restart lost it.
+    thermal_modes.restore()
     app_rules.start()
     yield
     _stop_frames.set()
@@ -755,9 +757,9 @@ def get_thermal_mode():
 
 @app.put("/api/thermal-mode")
 def put_thermal_mode(request: ThermalModeRequest):
-    """Set the firmware's thermal mode (Quiet, Balanced…)."""
+    """Set the firmware's thermal mode (Quiet, Balanced…), kept for after a restart."""
     try:
-        thermal_modes.set(request.profile)
+        thermal_modes.set(request.profile, remember=True)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except ThermalError as e:

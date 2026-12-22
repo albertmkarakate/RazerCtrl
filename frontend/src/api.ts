@@ -499,6 +499,8 @@ export interface ThermalModeState {
   choices?: ThermalProfile[];
   /** Whether the Ctrl app may change it; if not, command is the udev rule that lets it. */
   writable?: boolean;
+  /** The mode picked on the PC page, put back at start if the firmware went back to Custom. */
+  remembered?: ThermalProfile | null;
   command?: string;
 }
 

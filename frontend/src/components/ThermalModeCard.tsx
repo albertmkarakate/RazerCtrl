@@ -22,11 +22,12 @@ const HINTS: Record<string, string> = {
   'balanced-performance': 'More power, and fans that speed up sooner when there’s work.',
   performance: 'Full power, with the fans as fast as it takes.',
   'max-power': 'Everything the firmware allows, fans included.',
-  custom: 'The fans follow settings of their own (on an Alienware, set by hand).',
+  custom: 'No mode is picked, so the fans follow the firmware’s own settings.',
 };
 
 /** The firmware's thermal mode (an Alienware's Quiet, Balanced…), set through the kernel's
- *  platform profile. Shown only when the firmware has one. Polls, since app rules change it. */
+ *  platform profile. Shown only when the firmware has one. Polls, since app rules change it.
+ *  The mode picked here is kept: the backend puts it back at start if the firmware lost it. */
 export function ThermalModeCard({ onChoices }: { onChoices?: (choices: ThermalProfile[] | null) => void }) {
   const [state, setState] = useState<ThermalModeState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -97,10 +98,16 @@ export function ThermalModeCard({ onChoices }: { onChoices?: (choices: ThermalPr
       </div>
       <p className="text-[11px] text-white/40 leading-relaxed">
         {!choices.includes(current as ThermalProfile) && current
-          ? `Now ${THERMAL_LABELS[current] ?? current}: ${HINTS[current] ?? 'a mode of the firmware’s own.'} Picking a mode here replaces it.`
+          ? `Now ${THERMAL_LABELS[current] ?? current}. ${HINTS[current] ?? 'A mode of the firmware’s own.'} Picking a mode here replaces it.`
           : HINTS[current]}{' '}
         The firmware’s own fan and power settings, apart from the power mode. App rules can switch it while a game runs.
       </p>
+      {state.writable && (
+        <p className="text-[11px] text-white/40 leading-relaxed">
+          {state.remembered ? `Kept: ${THERMAL_LABELS[state.remembered] ?? state.remembered}.` : 'The mode you pick here is kept.'}{' '}
+          If the firmware goes back to Custom, as it can after a restart, the Ctrl app puts it back when it starts.
+        </p>
+      )}
       {!state.writable && state.command && (
         <div className="space-y-2">
           <p className="text-[11px] text-amber-300 leading-relaxed">

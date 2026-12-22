@@ -6,8 +6,8 @@ A rule says what to watch for and what to do while it runs:
   started with Feral's GameMode or CachyOS's game-performance;
 - power: hold Performance or Power saver (power-profiles-daemon ends the hold if Ctrl stops);
 - thermal: set the firmware's thermal mode (Quiet, Balanced…), and put back the one before when
-  the game ends. Unlike the holds it isn't undone if Ctrl stops mid-game: the rule puts it back
-  when Ctrl next sees the game has closed;
+  the game ends, unless it was changed meanwhile. Unlike the holds it isn't undone if Ctrl stops
+  mid-game: the rule puts it back when Ctrl next sees the game has closed;
 - profile: apply a Ctrl profile, and when the game ends apply back_profile or, without one, the
   profile that was active before;
 - game_mode: turn on Game mode on every keyboard and keypad the remapper can reach;
@@ -481,6 +481,7 @@ class AppRules:
             if state["profile"] != mode:
                 self.thermal.set(mode)
                 saved["thermal"] = state["profile"]
+                saved["thermal_set"] = mode
             done.append(name)
         except Exception as e:
             problems.append(f"{name}: {e}")
@@ -563,8 +564,11 @@ class AppRules:
                 problems.append(f"Game mode: {e}")
         if saved.get("thermal") and self.thermal is not None:
             try:
-                self.thermal.set(saved["thermal"], any_choice=True)
-                restored.append("thermal mode")
+                # Left alone if changed meanwhile: picked by hand, or a restart's Custom.
+                now = self.thermal.state().get("profile")
+                if now == saved.get("thermal_set", now):
+                    self.thermal.set(saved["thermal"], any_choice=True)
+                    restored.append("thermal mode")
             except Exception as e:
                 problems.append(f"Thermal mode: {e}")
         if saved.get("hold") is not None:

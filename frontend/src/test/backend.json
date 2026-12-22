@@ -1462,6 +1462,7 @@
    "command": "echo 'ACTION==\"add\", SUBSYSTEM==\"platform-profile\", ATTR{name}==\"alienware-wmi\", RUN+=\"/bin/chgrp input %S%p/profile\", RUN+=\"/bin/chmod g+w %S%p/profile\"' | sudo tee /etc/udev/rules.d/99-razerctrl-thermal.rules && sudo udevadm control --reload && sudo udevadm trigger --action=add --subsystem-match=platform-profile",
    "driver": "alienware-wmi (mock)",
    "profile": "balanced-performance",
+   "remembered": null,
    "writable": true
   },
   "status": 200
