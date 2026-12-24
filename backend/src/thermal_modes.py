@@ -11,10 +11,10 @@ driver offers its modes only when asked to, with the alienware_wmi options
 force_platform_profile=1 (the modes) and force_hwmon=1 (its fan speeds, which the system monitor
 reads like any other fan).
 
-The firmware doesn't keep the mode: the Aurora R10 starts in Custom after a restart. So the mode
-picked on the PC page is kept in ~/.config/razerctrl/thermal_mode.json, and put back when Ctrl
-starts if the firmware has gone back to Custom. Only then, so a mode set by anything else (an app
-rule mid-game, power-profiles-daemon on a laptop) is left alone.
+The firmware doesn't always keep the mode: the Aurora R10 can start in Custom after a restart. So
+the mode picked on the PC page is kept in ~/.config/razerctrl/thermal_mode.json, and put back when
+Ctrl starts if the firmware has gone back to Custom. Only then, so a mode set by anything else (an
+app rule mid-game, power-profiles-daemon on a laptop) is left alone.
 """
 
 import json
@@ -25,7 +25,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "razerctrl"
-# The mode the firmware is in when no mode was picked, such as after an Alienware restarts.
+# The mode the firmware is in when no mode is picked, as an Alienware can be after a restart.
 UNPICKED = "custom"
 
 # The modes Ctrl offers, in the kernel's order. "custom" is left out: it hands the fans to

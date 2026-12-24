@@ -61,7 +61,7 @@ def test_the_picked_mode_is_kept_for_after_a_restart(tmp_path, monkeypatch):
     assert modes.restore() is None  # a mode is on: left alone
     assert (device / "profile").read_text() == "balanced"
 
-    # After a restart the firmware is in Custom: the picked mode goes back.
+    # The firmware went back to Custom, as it can after a restart: the picked mode goes back.
     (device / "profile").write_text("custom")
     assert modes.restore() == "quiet"
     assert (device / "profile").read_text() == "quiet"
