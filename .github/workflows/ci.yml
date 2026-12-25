@@ -1,0 +1,56 @@
+name: CI
+on: [push, pull_request]
+
+jobs:
+  backend-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - run: pip install flake8 black
+      # E203 conflicts with black's slice formatting.
+      - run: flake8 backend/ --max-line-length=100 --extend-ignore=E203
+      - run: black --check --line-length 100 backend/
+
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      # The remapper tests make fake devices with uinput and read them back. Open uinput and
+      # new input devices to the runner; without them those tests are skipped, not failed.
+      - name: Allow uinput
+        run: |
+          sudo modprobe uinput || true
+          printf '%s\n' 'KERNEL=="uinput", MODE="0666"' \
+            'SUBSYSTEM=="input", KERNEL=="event*", MODE="0666"' \
+            | sudo tee /etc/udev/rules.d/99-ci-input.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --subsystem-match=input --subsystem-match=misc || true
+          ls -l /dev/uinput || true
+      # The launcher's tests check the app menu entry it writes with desktop-file-validate.
+      - name: Install desktop-file-validate
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq desktop-file-utils
+      - run: pip install -r backend/requirements-dev.txt evdev
+      - run: python -m pytest -rs
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
