@@ -866,6 +866,29 @@
  "/gpu": {
   "body": {
    "available": true,
+   "clocks": {
+    "core_clock": {
+     "current": 2529,
+     "default": 2529,
+     "max": 2800,
+     "min": 500,
+     "set": null
+    },
+    "memory_clock": {
+     "current": 1000,
+     "default": 1000,
+     "max": 1075,
+     "min": 674,
+     "set": null
+    },
+    "voltage_offset": {
+     "current": 0,
+     "default": 0,
+     "max": 0,
+     "min": -150,
+     "set": null
+    }
+   },
    "error": null,
    "fan": {
     "curve": [
@@ -898,13 +921,14 @@
    "id": "1002:73DF-mock",
    "level_set": null,
    "name": "AMD Radeon RX 6700 XT (mock)",
-   "overdrive": false,
+   "overdrive": true,
+   "overdrive_option": null,
    "pending_seconds": 0.0,
    "performance_level": "high",
    "power_cap": {
     "current": 186.0,
     "default": 186.0,
-    "max": 186.0,
+    "max": 213.0,
     "min": 174.0,
     "set": null
    },
@@ -945,6 +969,7 @@
    "stats": {
     "busy_percent": 3,
     "core_mhz": 500,
+    "core_mv": 887,
     "memory_mhz": 96,
     "power_w": 9.0,
     "temps": {

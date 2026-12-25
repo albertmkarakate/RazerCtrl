@@ -769,8 +769,10 @@ def put_thermal_mode(request: ThermalModeRequest):
 
 class GpuSettingsRequest(BaseModel):
     # Any of: power_cap (W, null: the card's default), performance_level (auto, low, high),
-    # power_profile (an index from the card's list, null: the driver's choice) and fan
-    # ({"mode": "auto"}, {"mode": "static", "percent"} or {"mode": "curve", "curve": [5 %]}).
+    # power_profile (an index from the card's list, null: the driver's choice), fan
+    # ({"mode": "auto"}, {"mode": "static", "percent"} or {"mode": "curve", "curve": [5 %]}),
+    # and with overdrive on, core_clock and memory_clock (the highest, MHz) and voltage_offset
+    # (mV, 0 or lower); null for the card's own.
     changes: Dict[str, Any]
 
 

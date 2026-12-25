@@ -24,7 +24,7 @@
 - 🖥️ **PC performance** (the **PC** page's Performance tab, with the detailed system monitor on top):
   - **Power mode**: Power saver, Balanced or Performance through power-profiles-daemon, the same modes as your desktop's power applet (no password). It shows what is holding a mode (the Ctrl app, `game-performance`…) and the CPU's driver, governor, energy preference and boost.
   - **Thermal mode** (an Alienware's firmware modes, such as Quiet, Balanced and Balanced performance, or any computer whose firmware has them and power-profiles-daemon leaves alone): set through the kernel's platform profile. The mode you pick is kept: if the firmware goes back to Custom, as the Aurora R10 can after a restart, the app puts it back when it starts. A udev rule lets the `input` group change it (the installer adds it, and the System page gives it). On models whose driver doesn't list them, such as the Aurora R10, ask for them with `echo 'options alienware_wmi force_platform_profile=1 force_hwmon=1' | sudo tee /etc/modprobe.d/alienware-wmi.conf`, then restart or reload `alienware_wmi`; this also gives the dashboard the case fans' speeds. Delete the file again if no modes appear.
-  - **Graphics card** (AMD, through [LACT](https://github.com/ilya-zlobintsev/LACT)): clocks, power, temperatures and fan; the power limit, performance level (Auto, Low, High), the driver's power profile and the fan (automatic, a fixed speed or a 5-point curve), in GPU profiles. LACT puts every change back after a few seconds unless you keep it, so a setting that hangs the screen undoes itself. Needs LACT's service: `sudo systemctl enable --now lactd` (your user must be in its admin group, `wheel` by default). Clock and voltage settings need the driver's overclocking switched on (kernel option `amdgpu.ppfeaturemask=0xffffffff` and a restart) and aren't offered yet.
+  - **Graphics card** (AMD, through [LACT](https://github.com/ilya-zlobintsev/LACT)): clocks, power, temperatures and fan; the power limit, performance level (Auto, Low, High), the driver's power profile, the fan (automatic, a fixed speed or a 5-point curve) and, with overclocking on in the driver, the highest core and memory clocks and a lower core voltage, in GPU profiles. LACT puts every change back after a few seconds unless you keep it, so a setting that hangs the screen undoes itself. Needs LACT's service: `sudo systemctl enable --now lactd` (your user must be in its admin group, `wheel` by default). See [Overclocking](#overclocking-amd) to turn the clock and voltage settings on.
   - **App rules**: while a program, a Steam game or any game started with GameMode or `game-performance` runs, switch to Performance or Power saver, set the thermal mode, apply a profile, turn on keyboards' Game mode and pick a GPU profile, and put it all back when it closes. The first rule that matches runs; they're checked every 3 seconds, with the app's window closed too. Power modes and GPU profiles are *held*, so they end by themselves if the Ctrl app stops. Stored in `~/.config/razerctrl/app_rules.json`.
 - ⌨️ **Key Remapping**: Bind any key, button or wheel to keys, combos, typed text, media and mouse actions, or to DPI, lighting and profile actions; applied by the built-in evdev/uinput remapper, also for non-Razer devices such as the Redragon K587 PRO.
 - ⏺️ **Macros**: Record key presses and pauses, edit them, and bind a macro to a key on a remapped device.
@@ -210,6 +210,23 @@ everything you didn't bind works as usual.
   `KERNEL=="uinput", GROUP="input", MODE="0660"`.
 
 ---
+
+### Overclocking (AMD)
+
+The graphics card's clock and voltage settings (the **PC** page's Performance tab) need LACT's service and *overdrive*, which the amdgpu driver leaves off by default:
+
+1. Add overdrive to the driver's features, leaving the others as they are:
+   ```bash
+   sh -c 'printf "options amdgpu ppfeaturemask=0x%x\n" $(( $(cat /sys/module/amdgpu/parameters/ppfeaturemask) | 0x4000 ))' | sudo tee /etc/modprobe.d/99-amdgpu-overdrive.conf
+   ```
+2. Rebuild the boot image, as the driver usually loads from it: `sudo mkinitcpio -P` on Arch, `sudo limine-mkinitcpio` on CachyOS with Limine, `sudo update-initramfs -u` on Debian and Ubuntu, `sudo dracut --force` on Fedora.
+3. Restart the computer.
+
+This changes no clocks by itself. To undo it, delete the file, rebuild the boot image and restart.
+
+- **Clocks** are the highest the card may reach, within the range it gives. **Voltage** only goes down, by 150 mV at most: the driver doesn't check that number, so the app never raises it.
+- LACT puts a change back after a few seconds unless you keep it, but most bad settings only fail under load. Try yours in a GPU profile of its own, with a game.
+- LACT applies what you kept each time the computer starts. If that hangs it, start once with `systemd.mask=lactd.service` added to the kernel options in your boot menu, delete the `max_core_clock`, `max_memory_clock` and `voltage_offset` lines from `/etc/lact/config.yaml`, and restart.
 
 ## ❓ Troubleshooting
 

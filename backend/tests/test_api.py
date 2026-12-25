@@ -252,6 +252,12 @@ def test_gpu_in_mock_mode(client):
         assert client.post("/api/gpu/settings", json=change).status_code == 409
         kept = client.post("/api/gpu/confirm", json={"keep": True}).json()
         assert kept["power_cap"]["set"] == 180.0 and kept["pending_seconds"] == 0
+        change = {"changes": {"core_clock": 2600, "voltage_offset": -50}}
+        assert client.post("/api/gpu/settings", json=change).json() == {"revert_in": 5}
+        undone = client.post("/api/gpu/confirm", json={"keep": False}).json()
+        assert undone["clocks"]["core_clock"]["set"] is None
+        bad = {"changes": {"voltage_offset": 25}}
+        assert client.post("/api/gpu/settings", json=bad).status_code == 400
         bad = {"changes": {"performance_level": "turbo"}}
         assert client.post("/api/gpu/settings", json=bad).status_code == 400
         assert client.post("/api/gpu/confirm", json={"keep": True}).status_code == 409

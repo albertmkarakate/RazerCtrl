@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MonitorCog } from 'lucide-react';
-import { api, type GpuChanges, type GpuFanMode, type GpuState } from '../api';
+import { api, type GpuChanges, type GpuClockKey, type GpuFanMode, type GpuState } from '../api';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -18,6 +18,14 @@ const TEMP_NAMES: Record<string, string> = {
   vrgfx: 'VRM core',
   vrsoc: 'VRM SoC',
 };
+
+const CLOCKS: { key: GpuClockKey; label: string }[] = [
+  { key: 'core_clock', label: 'Highest core clock' },
+  { key: 'memory_clock', label: 'Highest memory clock' },
+  { key: 'voltage_offset', label: 'Voltage offset' },
+];
+const clockText = (key: GpuClockKey, value: number) =>
+  key === 'voltage_offset' ? `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value)} mV` : `${value} MHz`;
 
 /** "3D_FULL_SCREEN" → "3D full screen". */
 const modeName = (name: string) => {
@@ -38,16 +46,23 @@ export function GpuCard({ onProfiles }: { onProfiles?: (names: string[] | null) 
   const [fanMode, setFanMode] = useState<GpuFanMode>('auto');
   const [fanSpeed, setFanSpeed] = useState(50);
   const [curve, setCurve] = useState<number[]>([30, 35, 50, 75, 100]);
+  // Clock and voltage sliders moved but not applied yet.
+  const [clocks, setClocks] = useState<Partial<Record<GpuClockKey, number>>>({});
   const [newProfile, setNewProfile] = useState('');
   const capTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loaded = useRef(false);
+  const waiting = useRef(false);
 
   const adopt = (s: GpuState) => {
     setGpu(s);
+    // The time to keep a change ran out: LACT put it back, so the controls go back too.
+    if (waiting.current && !s.pending_seconds) loaded.current = false;
+    waiting.current = Boolean(s.pending_seconds);
     onProfiles?.(s.available ? (s.profiles?.names ?? []) : null);
     if (!loaded.current && s.available) {
       loaded.current = true;
       setCap(s.power_cap?.current ?? null);
+      setClocks({});
       if (s.fan) {
         setFanMode(s.fan.mode);
         setFanSpeed(s.fan.static_percent);
@@ -149,6 +164,17 @@ export function GpuCard({ onProfiles }: { onProfiles?: (names: string[] | null) 
     }
   };
 
+  const offered = CLOCKS.flatMap(({ key, label }) => {
+    const info = gpu?.clocks?.[key];
+    return info ? [{ key, label, info, value: clocks[key] ?? info.current }] : [];
+  });
+  const moved = offered.filter(({ info, value }) => value !== info.current);
+  const setClocksNow = offered.filter(({ info }) => info.set != null);
+  const applyClocks = () =>
+    // The card's own value is no setting at all, so LACT forgets the clock.
+    void send(Object.fromEntries(moved.map(({ key, info, value }) => [key, value === info.default ? null : value])));
+  const resetClocks = () => void send(Object.fromEntries(setClocksNow.map(({ key }) => [key, null])));
+
   const heading = (
     <div className="flex items-center gap-3">
       <MonitorCog size={16} className="text-acid" />
@@ -190,6 +216,7 @@ export function GpuCard({ onProfiles }: { onProfiles?: (names: string[] | null) 
     ['Load', stats?.busy_percent != null ? `${stats.busy_percent}%` : null],
     ['Core', stats?.core_mhz != null ? `${stats.core_mhz} MHz` : null],
     ['Memory', stats?.memory_mhz != null ? `${stats.memory_mhz} MHz` : null],
+    ['Voltage', stats?.core_mv != null ? `${stats.core_mv} mV` : null],
     ['Power', stats?.power_w != null ? `${Math.round(stats.power_w)} W` : null],
     ...temps.map(([k, v]) => [TEMP_NAMES[k] ?? k.charAt(0).toUpperCase() + k.slice(1), `${v}°C`] as [string, string]),
     ['Fan', gpu.fan?.rpm != null ? `${gpu.fan.rpm} RPM${gpu.fan.percent != null ? ` · ${gpu.fan.percent}%` : ''}` : null],
@@ -214,7 +241,11 @@ export function GpuCard({ onProfiles }: { onProfiles?: (names: string[] | null) 
       </dl>
 
       {pending > 0 && (
-        <div role="alert" className="p-3 rounded-lg border border-amber-400/40 bg-amber-400/10 space-y-2">
+        // Stays in view, as there are only seconds to answer and the controls run further down.
+        <div
+          role="alert"
+          className="sticky top-2 z-20 p-3 rounded-lg border border-amber-400/40 bg-[color-mix(in_srgb,var(--color-amber-400)_12%,var(--color-surface))] shadow-lg shadow-black/40 space-y-2"
+        >
           <p className="text-[11px] text-amber-200">
             Keep these settings? LACT puts them back in {pending} s unless you keep them.
           </p>
@@ -442,10 +473,71 @@ export function GpuCard({ onProfiles }: { onProfiles?: (names: string[] | null) 
         </div>
       </fieldset>
 
+      {offered.length > 0 && (
+        <fieldset className="space-y-4" disabled={locked}>
+          <legend className="text-[10px] font-bold uppercase tracking-widest text-white/40">Clocks and voltage</legend>
+          {offered.map(({ key, label, info, value }) => (
+            <div key={key} className="space-y-2">
+              <div className="flex justify-between">
+                <label htmlFor={`gpu-${key}`} className="text-xs text-white/60">
+                  {label}
+                </label>
+                <span className="font-mono text-xs text-acid">
+                  {clockText(key, value)}
+                  {info.default != null && value !== info.default && (
+                    <span className="text-white/30"> · default {clockText(key, info.default)}</span>
+                  )}
+                </span>
+              </div>
+              <input
+                id={`gpu-${key}`}
+                type="range"
+                min={info.min}
+                max={info.max}
+                step={1}
+                value={value}
+                aria-valuetext={clockText(key, value)}
+                onChange={(e) => setClocks((c) => ({ ...c, [key]: Number(e.target.value) }))}
+                className="w-full accent-[var(--color-acid)]"
+              />
+            </div>
+          ))}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={applyClocks}
+              disabled={moved.length === 0}
+              className="px-3 py-1.5 rounded-md border border-acid/50 text-acid text-[11px] font-bold uppercase tracking-widest disabled:opacity-40"
+            >
+              Apply clocks
+            </button>
+            {setClocksNow.length > 0 && (
+              <button
+                type="button"
+                onClick={resetClocks}
+                className="px-3 py-1.5 rounded-md border border-border text-white/70 text-[11px] font-bold uppercase tracking-widest disabled:opacity-50"
+              >
+                Back to default
+              </button>
+            )}
+          </div>
+          <p className="text-[10px] text-white/30 leading-relaxed">
+            The card still picks its own speed, up to these clocks.
+            {gpu.clocks?.voltage_offset
+              ? ' A lower voltage runs cooler and can hold higher clocks; too low, and games crash. The Ctrl app never raises it.'
+              : ''}
+          </p>
+          <p className="text-[10px] text-amber-300 leading-relaxed">
+            The few seconds to keep a change only catch one that fails at once. Test it with a game, in a GPU profile of
+            its own: what you keep is applied again at every start.
+          </p>
+        </fieldset>
+      )}
+
       {!gpu.overdrive && (
         <p className="text-[10px] text-white/30 leading-relaxed">
           Overclocking is off in the amdgpu driver, so clock and voltage settings aren’t offered. Turning it on needs
-          the kernel option amdgpu.ppfeaturemask=0xffffffff and a restart.
+          the kernel option {gpu.overdrive_option ?? 'amdgpu.ppfeaturemask'} and a restart; the README has the steps.
         </p>
       )}
 

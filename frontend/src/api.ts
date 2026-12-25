@@ -528,6 +528,17 @@ export interface PowerModeState {
 
 /** The graphics card through LACT's daemon. */
 export type GpuFanMode = 'auto' | 'static' | 'curve';
+export type GpuClockKey = 'core_clock' | 'memory_clock' | 'voltage_offset';
+/** MHz for the clocks (the highest the card may reach), mV for the voltage offset. */
+export interface GpuClock {
+  current: number;
+  min: number;
+  max: number;
+  /** What's set in LACT; null: the card's own. */
+  set: number | null;
+  /** The card's own value; null while a clock is set and it hasn't been seen without. */
+  default: number | null;
+}
 export interface GpuState {
   available: boolean;
   error: string | null;
@@ -536,18 +547,23 @@ export interface GpuState {
   version?: string;
   /** Overclocking is on in the amdgpu driver. */
   overdrive?: boolean;
+  /** The kernel option that turns it on, when it's off and the driver's own can be read. */
+  overdrive_option?: string | null;
   id?: string;
   name?: string;
   stats?: {
     busy_percent: number | null;
     core_mhz: number | null;
     memory_mhz: number | null;
+    core_mv: number | null;
     power_w: number | null;
     temps: Record<string, number>;
     vram_used: number | null;
     vram_total: number | null;
   };
   power_cap?: { current: number | null; min: number | null; max: number | null; default: number | null; set: number | null };
+  /** Clock and voltage settings, with overclocking on; only those the card has. */
+  clocks?: Partial<Record<GpuClockKey, GpuClock>>;
   performance_level?: string | null;
   level_set?: string | null;
   power_profile?: { modes: { index: number; name: string }[]; active: number | null };
@@ -562,7 +578,7 @@ export interface GpuState {
   /** Seconds until LACT puts the last change back, unless it's kept. */
   pending_seconds?: number;
 }
-export interface GpuChanges {
+export interface GpuChanges extends Partial<Record<GpuClockKey, number | null>> {
   power_cap?: number | null;
   performance_level?: 'auto' | 'low' | 'high';
   power_profile?: number | null;

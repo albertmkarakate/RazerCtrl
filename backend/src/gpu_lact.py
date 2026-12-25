@@ -14,6 +14,13 @@ so a setting that hangs the screen undoes itself. Ctrl asks Keep or Undo.
 Profiles: LACT keeps named GPU profiles. An app rule *holds* one while its game runs; LACT ends a
 hold when the connection that took it closes, and puts back what was on before, so the card
 can't be left on a game's profile if Ctrl stops.
+
+Clocks and voltage: with overdrive on in amdgpu (a bit of its ppfeaturemask option, off by
+default), the highest core and memory clocks can be moved within the range the card gives, and the
+core voltage lowered. The kernel passes any voltage offset on to the card unchecked, and RDNA 2
+gives no range for it, so the limit is Ctrl's own: down by LOWEST_OFFSET_MV, never up. LACT resets
+the clock table before it applies anything, so undoing a change brings the card's own values back.
+A change that's kept is applied again each time LACT starts.
 """
 
 import json
@@ -30,6 +37,20 @@ LEVELS = ("auto", "low", "high")
 FAN_MODES = ("auto", "static", "curve")
 FAN_TEMPS = (40, 50, 60, 70, 80)
 MAX_NAME = 64
+FEATURE_MASK = "/sys/module/amdgpu/parameters/ppfeaturemask"
+OVERDRIVE_BIT = 0x4000
+LOWEST_OFFSET_MV = -150
+# Ctrl's settings, by LACT's names for them.
+CLOCK_KEYS = {
+    "core_clock": "max_core_clock",
+    "memory_clock": "max_memory_clock",
+    "voltage_offset": "voltage_offset",
+}
+CLOCK_LABELS = {
+    "core_clock": "The highest core clock",
+    "memory_clock": "The highest memory clock",
+    "voltage_offset": "The voltage offset",
+}
 
 
 class GpuError(Exception):
@@ -40,6 +61,30 @@ def _num(value, lo, hi, what):
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
         raise ValueError(f"{what} must be from {lo:g} to {hi:g}")
     return value
+
+
+def _error_text(data):
+    """LACT's errors as one line: it sends a text, or a description with what caused it."""
+    parts = []
+    while isinstance(data, dict):
+        text = str(data.get("description") or "").strip()
+        if text and text not in parts:
+            parts.append(text)
+        data = data.get("source")
+    if isinstance(data, str) and data:
+        parts.append(data)
+    return ": ".join(parts) or "LACT refused the request"
+
+
+def overdrive_option(path=FEATURE_MASK):
+    """The kernel option that turns overdrive on and leaves the driver's other features as they
+    are, or None if the driver's mask can't be read."""
+    try:
+        with open(path) as f:
+            mask = int(f.read().strip(), 0)
+    except (OSError, ValueError):
+        return None
+    return f"amdgpu.ppfeaturemask={mask | OVERDRIVE_BIT:#x}"
 
 
 def check_profile_name(name):
@@ -89,8 +134,7 @@ class LactLink:
             data += chunk
         reply = json.loads(data)
         if reply.get("status") != "ok":
-            detail = reply.get("data")
-            raise GpuError(str(detail if detail is not None else "LACT refused the request"))
+            raise GpuError(_error_text(reply.get("data")))
         return reply.get("data")
 
     def request(self, command, args=None):
@@ -180,11 +224,75 @@ def _fan(config, stats_fan):
     }
 
 
+def _full(entry):
+    """A range LACT gives as {"min", "max"}, or None unless both ends are there."""
+    if not isinstance(entry, dict):
+        return None
+    lo, hi = entry.get("min"), entry.get("max")
+    if not all(isinstance(v, int) for v in (lo, hi)) or lo >= hi:
+        return None
+    return lo, hi
+
+
+def _clocks(info):
+    """The clocks and voltage that can be set, from LACT's clock table: {key: {current, min,
+    max}}. Only RDNA's kind of table; a setting the card doesn't have is left out."""
+    table = (info or {}).get("table") or {}
+    value = table.get("value") or {}
+    if table.get("type") != "amd" or value.get("kind") != "rdna":
+        return {}
+    data = value.get("data") or {}
+    limits = data.get("od_range") or {}
+    out = {}
+    for key, now, limit in (
+        ("core_clock", "current_sclk_range", "sclk"),
+        ("memory_clock", "current_mclk_range", "mclk"),
+    ):
+        span = _full(limits.get(limit))
+        current = (data.get(now) or {}).get("max")
+        if span and isinstance(current, int):
+            # The highest clock can't go below the lowest one.
+            lowest = (data.get(now) or {}).get("min")
+            lo = max(span[0], lowest) if isinstance(lowest, int) else span[0]
+            if lo < span[1]:
+                out[key] = {"current": current, "min": lo, "max": span[1]}
+    offset = data.get("voltage_offset")
+    if isinstance(offset, int):
+        span = _full(limits.get("voltage_offset")) or (LOWEST_OFFSET_MV, 0)
+        lo, hi = max(span[0], LOWEST_OFFSET_MV), min(span[1], 0)
+        if lo < hi:
+            out["voltage_offset"] = {"current": offset, "min": lo, "max": hi}
+    return out
+
+
 class Gpu:
-    def __init__(self, link=None, clock=time.monotonic):
+    def __init__(self, link=None, clock=time.monotonic, feature_mask=FEATURE_MASK):
         self.link = link or LactLink()
         self.clock = clock
+        self.feature_mask = feature_mask
         self._pending_until = 0.0
+        self._defaults = {}  # the card's own clocks, seen while none was set
+        # Held while a change is applied and while the settings and clocks are read together, so
+        # a clock that's just being set isn't taken for the card's own.
+        self._lock = threading.Lock()
+
+    def _clock_settings(self, gpu_id, config):
+        """What _clocks gives, with what's set in LACT and the card's own values where known.
+        `config` is LACT's, as it stands on the card. Call with the lock held."""
+        try:
+            clocks = _clocks(self.link.request("device_clocks_info", {"id": gpu_id}))
+        except GpuError as e:
+            logger.info("The card's clock table: %s", e)
+            return {}
+        for key, entry in clocks.items():
+            entry["set"] = config.get(CLOCK_KEYS[key])
+            if key == "voltage_offset":
+                entry["default"] = 0
+                continue
+            if entry["set"] is None:
+                self._defaults[(gpu_id, key)] = entry["current"]
+            entry["default"] = self._defaults.get((gpu_id, key))
+        return clocks
 
     def _device(self):
         devices = self.link.request("list_devices") or []
@@ -199,7 +307,10 @@ class Gpu:
             gpu_id = device["id"]
             info = self.link.request("system_info") or {}
             stats = self.link.request("device_stats", {"id": gpu_id}) or {}
-            config = self.link.request("get_gpu_config", {"id": gpu_id}) or {}
+            overdrive = bool(info.get("amdgpu_overdrive_enabled"))
+            with self._lock:
+                config = self.link.request("get_gpu_config", {"id": gpu_id}) or {}
+                clocks = self._clock_settings(gpu_id, config) if overdrive else {}
             profiles = self.link.request("list_profiles", {"include_state": False}) or {}
         except GpuError as e:
             return {"available": False, "error": str(e), "enable": ENABLE}
@@ -208,20 +319,23 @@ class Gpu:
         except GpuError:
             modes, active = [], None
         power = stats.get("power") or {}
-        clocks = stats.get("clockspeed") or {}
+        speeds = stats.get("clockspeed") or {}
         vram = stats.get("vram") or {}
+        core_mv = (stats.get("voltage") or {}).get("gpu")
         pending = max(0.0, self._pending_until - self.clock())
         return {
             "available": True,
             "error": None,
             "version": info.get("version"),
-            "overdrive": bool(info.get("amdgpu_overdrive_enabled")),
+            "overdrive": overdrive,
+            "overdrive_option": None if overdrive else overdrive_option(self.feature_mask),
             "id": gpu_id,
             "name": device.get("name") or "Graphics card",
             "stats": {
                 "busy_percent": stats.get("busy_percent"),
-                "core_mhz": clocks.get("gpu_clockspeed"),
-                "memory_mhz": clocks.get("vram_clockspeed"),
+                "core_mhz": speeds.get("gpu_clockspeed"),
+                "memory_mhz": speeds.get("vram_clockspeed"),
+                "core_mv": core_mv if isinstance(core_mv, int) and 0 < core_mv < 0xFFFF else None,
                 "power_w": power.get("average") or power.get("current"),
                 "temps": _temps(stats.get("temps")),
                 "vram_used": vram.get("used"),
@@ -234,6 +348,7 @@ class Gpu:
                 "default": power.get("cap_default"),
                 "set": config.get("power_cap"),
             },
+            "clocks": clocks,
             "performance_level": stats.get("performance_level"),
             "level_set": config.get("performance_level"),
             "power_profile": {"modes": modes, "active": active},
@@ -250,10 +365,17 @@ class Gpu:
         """Change the card's settings. Returns {"revert_in": seconds}: confirm() keeps them."""
         if not isinstance(changes, dict) or not changes:
             raise ValueError("Nothing to change")
+        with self._lock:
+            return self._set(changes)
+
+    def _set(self, changes):
         device = self._device()
         gpu_id = device["id"]
         stats = self.link.request("device_stats", {"id": gpu_id}) or {}
         config = dict(self.link.request("get_gpu_config", {"id": gpu_id}) or {})
+        clocks = {}
+        if any(changes.get(key) is not None for key in CLOCK_KEYS):
+            clocks = self._clock_settings(gpu_id, dict(config))
         for key, value in changes.items():
             if key == "power_cap":
                 if value is None:
@@ -288,6 +410,19 @@ class Gpu:
                     config["performance_level"] = "manual"
             elif key == "fan":
                 self._fan(config, value)
+            elif key in CLOCK_KEYS:
+                if value is None:
+                    config.pop(CLOCK_KEYS[key], None)
+                    continue
+                if key not in clocks:
+                    raise ValueError(
+                        f"{CLOCK_LABELS[key]} can't be changed: the driver doesn't offer it"
+                    )
+                span, unit = clocks[key], "mV" if key == "voltage_offset" else "MHz"
+                _num(value, span["min"], span["max"], f"{CLOCK_LABELS[key]}, in {unit},")
+                if value != int(value):
+                    raise ValueError(f"{CLOCK_LABELS[key]} is a whole number of {unit}")
+                config[CLOCK_KEYS[key]] = int(value)
             else:
                 raise ValueError(f"Unknown GPU setting: {key}")
         seconds = self.link.request("set_gpu_config", {"id": gpu_id, "config": config})
@@ -356,8 +491,9 @@ class Gpu:
 class MockLactLink:
     """An in-memory lactd with an RX 6700 XT, for mock mode and tests."""
 
-    def __init__(self, clock=time.monotonic):
+    def __init__(self, clock=time.monotonic, overdrive=True):
         self.clock = clock
+        self.overdrive = overdrive
         self.config = {}
         self.saved = {}
         self.pending = None
@@ -379,17 +515,41 @@ class MockLactLink:
         if command == "list_devices":
             return [{"id": gid, "name": "AMD Radeon RX 6700 XT (mock)", "device_type": "Dedicated"}]
         if command == "system_info":
-            return {"version": "0.10.1", "amdgpu_overdrive_enabled": False}
+            return {"version": "0.10.1", "amdgpu_overdrive_enabled": self.overdrive}
+        if command == "device_clocks_info":
+            if not self.overdrive:
+                raise GpuError("Clocks table not available")
+            # What LACT 0.10.1 gives for a real RX 6700 XT.
+            core = self.config.get("max_core_clock", 2529)
+            memory = self.config.get("max_memory_clock", 1000)
+            data = {
+                "current_sclk_range": {"min": 500, "max": core},
+                "sclk_offset": None,
+                "current_mclk_range": {"min": 97, "max": memory},
+                "vddc_curve": [],
+                "voltage_offset": self.config.get("voltage_offset", 0),
+                "od_range": {
+                    "sclk": {"min": 500, "max": 2800},
+                    "sclk_offset": None,
+                    "mclk": {"min": 674, "max": 1075},
+                    "curve_sclk_points": [],
+                    "curve_voltage_points": [],
+                    "voltage_offset": None,
+                },
+            }
+            table = {"type": "amd", "value": {"kind": "rdna", "data": data}}
+            return {"max_sclk": core, "max_mclk": memory, "table": table}
         if command == "device_stats":
             cap = self.config.get("power_cap", 186.0)
             return {
                 "busy_percent": 3,
                 "clockspeed": {"gpu_clockspeed": 500, "vram_clockspeed": 96},
+                "voltage": {"gpu": 887 + self.config.get("voltage_offset", 0)},
                 "power": {
                     "average": 9.0,
                     "cap_current": cap,
                     "cap_min": 174.0,
-                    "cap_max": 186.0,
+                    "cap_max": 213.0 if self.overdrive else 186.0,
                     "cap_default": 186.0,
                 },
                 "temps": {
