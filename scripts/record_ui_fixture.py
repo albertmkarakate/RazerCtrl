@@ -176,6 +176,7 @@ PAGES = (
     "/thermal-mode",
     "/gpu",
     "/app-rules",
+    "/remap",
 )
 for path in PAGES:
     get(path)

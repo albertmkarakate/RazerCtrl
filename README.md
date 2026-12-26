@@ -121,6 +121,9 @@ echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="187c", ATTRS{idProduct}=="0550", GR
 echo 'ACTION=="add", SUBSYSTEM=="platform-profile", ATTR{name}=="alienware-wmi", RUN+="/bin/chgrp input %S%p/profile", RUN+="/bin/chmod g+w %S%p/profile"' | sudo tee /etc/udev/rules.d/99-razerctrl-thermal.rules
 # GameSir T4 Kaleid lighting: the same for the mode it's in while its lighting is saved (the installer adds it when one is plugged in)
 echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3537", ATTRS{idProduct}=="9129", GROUP="input", MODE="0660"' | sudo tee /etc/udev/rules.d/99-razerctrl-gamesir.rules
+# Remapped controllers in games: lets the input group reach yours over USB. System → Setup shows this
+# command with your own controller's IDs (this one is the GameSir T4 Kaleid's)
+echo 'SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="3537", ATTR{idProduct}=="1004", GROUP="input", MODE="0664"' | sudo tee /etc/udev/rules.d/99-razerctrl-controllers.rules
 systemctl --user enable openrazer-daemon
 ```
 Then log out and back in.
@@ -174,7 +177,10 @@ everything you didn't bind works as usual.
 - Saved in `~/.config/razerctrl/remaps.json` and restored when the backend starts. Razer devices are
   saved by model, so bindings made with a mouse on its cable still apply on its wireless dongle, and
   the other way round.
-- **Left Ctrl + Left Alt + Backspace** on a remapped keyboard switches all remapping off; stopping the
+- The **Remapping** switch in the top bar turns all of it off or on, macros and Game mode included. Off,
+  the app holds no device, so games and Steam Input have them as if it weren't there; your bindings are
+  kept for when you switch it on again. It's remembered after a restart.
+- **Left Ctrl + Left Alt + Backspace** on a remapped keyboard turns that switch off; stopping the
   backend releases every device too.
 - Controls a device handles itself (DPI buttons, the K587's G-keys and Fn) are shown dashed and can't
   be remapped.
@@ -201,8 +207,12 @@ everything you didn't bind works as usual.
   only from a key bound to them on a remapped device: the backend has no way to play one on request.
 - **Controller page**: bind pad buttons, triggers and the d-pad to keys, mouse buttons or other pad
   buttons (e.g. swap A and B), and turn a stick into a mouse pointer, scroll wheel, WASD or arrow
-  keys. **View + Menu + Home** together switches all remapping off. While a controller is remapped,
-  rumble still reaches it, and games may list a second controller (the real one stays silent). Steam Input
+  keys. **View + Menu + Home** together turns the Remapping switch off. While a controller is remapped,
+  rumble still reaches it, and games may list a second controller (the real one stays silent). Many
+  games use only the first controller, so the app can put its copy ahead of the real one: this works
+  for Xbox-style controllers on a cable or dongle (the `xpad` driver), once the input group may reach
+  them over USB (System → Setup has the command). Starting a remap then takes the controller away for a
+  second or two. Steam Input
   reads controllers itself and adds its own virtual pad; if a game reacts twice, turn Steam Input
   off for that game.
 - Needs read access to `/dev/input/event*` and write access to `/dev/uinput` (the `input` group). If

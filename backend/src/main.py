@@ -199,6 +199,10 @@ class RemapUpdate(BaseModel):
     sends: Optional[Dict[str, str]] = None
 
 
+class RemapSwitch(BaseModel):
+    on: bool
+
+
 class DetectRequest(BaseModel):
     # How long to wait for a control to be pressed.
     seconds: float = Field(default=5.0, ge=0.5, le=15.0)
@@ -771,12 +775,12 @@ async def set_performance(request: PerformanceRequest):
     )
 
 
+REMAP_UNAVAILABLE = "Remapping is unavailable (python-evdev is not installed)"
+
+
 def _remap_key(remap_id: str) -> str:
     if not REMAP_ENABLED:
-        raise HTTPException(
-            status_code=503,
-            detail="Remapping is unavailable (python-evdev is not installed)",
-        )
+        raise HTTPException(status_code=503, detail=REMAP_UNAVAILABLE)
     remap_id = remap_id.lower()
     try:
         input_devices.check_key(remap_id)
@@ -787,6 +791,27 @@ def _remap_key(remap_id: str) -> str:
 
 # Plain (non-async) handlers: FastAPI runs them in a worker thread, so starting a
 # remap (which waits for held keys to be released) never blocks other requests.
+@app.get("/api/remap")
+def get_remapping():
+    return remap_manager.overview()
+
+
+@app.put("/api/remap")
+def put_remapping(request: RemapSwitch):
+    """The switch for all remapping. Off, every device is let go; its bindings are kept."""
+    if not REMAP_ENABLED:
+        raise HTTPException(status_code=503, detail=REMAP_UNAVAILABLE)
+    try:
+        return remap_manager.set_on(request.on)
+    except OSError as e:
+        logger.error(f"Saving the remapping switch failed: {e}")
+        now = "on" if request.on else "off"
+        raise HTTPException(
+            status_code=500,
+            detail=f"Remapping is {now}, but that couldn't be saved for the next start: {e}",
+        )
+
+
 @app.get("/api/remap/{remap_id}")
 def get_remap(remap_id: str):
     return remap_manager.state(_remap_key(remap_id))

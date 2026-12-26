@@ -101,6 +101,7 @@ class Razer(Driver):
 class Remapper:
     def __init__(self):
         self.calls = []
+        self.on = True
 
     def start(self):
         self.calls.append("start")
@@ -172,6 +173,15 @@ def test_each_call_goes_to_the_devices_driver(inputs):
     assert engine.get_device_state("input:1111:2222") == {"name": "Glow pad", "brightness": 50}
     assert engine.get_device_state("input:3333:4444") == {"name": "Plain pad"}
     assert engine.get_device_state("input:9999:9999") is None
+
+
+def test_the_remapper_shows_when_its_switched_off(inputs):
+    remapper = Remapper()
+    engine = Engine([Lamp(), Pad()], Razer(), remapper)
+    assert engine.parts()[-1]["state"] == "ok"
+    remapper.on = False
+    part = engine.parts()[-1]
+    assert (part["id"], part["state"]) == ("remapper", "off") and "Switched off" in part["detail"]
 
 
 def test_what_a_driver_lacks_is_refused():

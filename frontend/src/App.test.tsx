@@ -414,11 +414,40 @@ describe('the app, against the mock backend', () => {
     expect(await screen.findByText('Off · the device works as normal')).toBeInTheDocument();
     expect(screen.getByText(/A mock device: its bindings are kept until the Ctrl app stops/)).toBeInTheDocument();
     expect(screen.queryByText(/Left Ctrl \+ Left Alt/)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('switch'));
+    await userEvent.click(screen.getByRole('switch', { name: 'Send these bindings to the device' }));
     expect(await screen.findByText('Active · 1 binding on the device')).toBeInTheDocument();
     expect(calls.filter((c) => c.method === 'PUT')).toEqual([
       { method: 'PUT', path: '/remap/razer:tartarus-v2', body: { enabled: true, bindings: { KEY_1: 'key:KEY_W' }, sends: {} } },
     ]);
+    noProblem();
+  });
+
+  it('switches all remapping off from the top bar, and back on from Customize', async () => {
+    let on = true;
+    const device = () => ({ ...TARTARUS_REMAP, enabled: true, active: on });
+    const all = () => ({ available: true, on, remapped: ['razer:tartarus-v2'], active: on ? ['razer:tartarus-v2'] : [] });
+    ({ calls } = mockApi({
+      ...backend(),
+      '/remap': all,
+      '/remap/razer:tartarus-v2': device,
+      'PUT /remap': (body) => {
+        on = (body as { on: boolean }).on;
+        return all();
+      },
+    }));
+    render(<App />);
+    await screen.findByText('Razer Tartarus V2');
+    await open(/^Keypad/);
+    await userEvent.click(await screen.findByRole('button', { name: 'Customize' }));
+    expect(await screen.findByText('Active · 1 binding on the device')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('switch', { name: 'All remapping' }));
+    expect(await screen.findByText('Paused · the device works as normal')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'All remapping' })).not.toBeChecked();
+    // This device's own switch stays as it was.
+    expect(screen.getByRole('switch', { name: 'Stop remapping this device' })).toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: 'Turn it on' }));
+    expect(await screen.findByText('Active · 1 binding on the device')).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([{ on: false }, { on: true }]);
     noProblem();
   });
 
@@ -428,7 +457,7 @@ describe('the app, against the mock backend', () => {
     for (const page of [/^Mouse/, /^Keyboard/]) {
       await open(page);
       await userEvent.click(await screen.findByRole('button', { name: 'Customize' }));
-      expect(await screen.findByRole('switch')).toBeInTheDocument();
+      expect(await screen.findByRole('switch', { name: 'Send these bindings to the device' })).toBeInTheDocument();
       expect(screen.queryByText(/can't be remapped from here/)).not.toBeInTheDocument();
     }
     for (const path of ['/remap/razer:viper-ultimate', '/remap/razer:blackwidow-v3-pro'])

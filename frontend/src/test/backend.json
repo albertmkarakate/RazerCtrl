@@ -1193,6 +1193,15 @@
   },
   "status": 200
  },
+ "/remap": {
+  "body": {
+   "active": [],
+   "available": true,
+   "on": true,
+   "remapped": []
+  },
+  "status": 200
+ },
  "/remap/3537:1004": {
   "body": {
    "active": false,
@@ -1208,6 +1217,7 @@
     ],
     "enabled": false
    },
+   "in_front": null,
    "mock": true,
    "not_applied": {},
    "remap_id": "3537:1004",
@@ -1230,6 +1240,7 @@
     ],
     "enabled": false
    },
+   "in_front": null,
    "mock": true,
    "not_applied": {},
    "remap_id": "razer:blackwidow-v3-pro",
@@ -1252,6 +1263,7 @@
     ],
     "enabled": false
    },
+   "in_front": null,
    "mock": true,
    "not_applied": {},
    "remap_id": "razer:tartarus-v2",
@@ -1274,6 +1286,7 @@
     ],
     "enabled": false
    },
+   "in_front": null,
    "mock": true,
    "not_applied": {},
    "remap_id": "razer:viper-ultimate",
@@ -1296,6 +1309,7 @@
     ],
     "enabled": false
    },
+   "in_front": null,
    "mock": true,
    "not_applied": {},
    "remap_id": "redragon-k587-pro",

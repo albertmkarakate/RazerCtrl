@@ -399,12 +399,47 @@ def test_profiles_keep_mock_bindings(client, no_input):
     client.put(url, json={"enabled": False, "bindings": {}})
 
 
+def test_the_switch_for_all_remapping(client, no_input):
+    url, all_ = "/api/remap/razer:viper-ultimate", "/api/remap"
+    assert client.get(all_).json() == {
+        "available": True,
+        "on": True,
+        "remapped": [],
+        "active": [],
+    }
+    body = {"enabled": True, "bindings": {"BTN_SIDE": "key:KEY_F13"}}
+    assert client.put(url, json=body).json()["active"]
+    state = client.put(all_, json={"on": False}).json()
+    assert not state["on"] and state["active"] == []
+    assert state["remapped"] == ["razer:viper-ultimate"]
+    kept = client.get(url).json()
+    assert kept["enabled"] and not kept["active"] and kept["bindings"] == body["bindings"]
+    part = next(p for p in client.get("/api/engine").json()["parts"] if p["id"] == "remapper")
+    assert part["state"] == "mock" and "Switched off" in part["detail"]
+    assert client.put(all_, json={"on": True}).json()["active"] == ["razer:viper-ultimate"]
+    assert client.put(all_, json={}).status_code == 422
+    client.put(url, json={"enabled": False, "bindings": {}})
+
+
+def test_a_switch_that_cant_be_saved_says_so(client, monkeypatch):
+    def full():
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(main.remap_manager, "_save", full)
+    response = client.put("/api/remap", json={"on": False})
+    assert response.status_code == 500 and "Remapping is off, but" in response.json()["detail"]
+    assert client.get("/api/remap").json()["on"] is False
+    monkeypatch.undo()
+    assert client.put("/api/remap", json={"on": True}).json()["on"]
+
+
 def test_no_remapping_without_evdev(client, monkeypatch):
     # Bindings are checked against python-evdev's key names, in mock mode too.
     monkeypatch.setattr(main, "REMAP_ENABLED", False)
     monkeypatch.setattr(main.engine, "remap", False)
     assert not any(d["capabilities"]["has_remap"] for d in client.get("/api/devices").json())
     assert client.get("/api/remap/razer:viper-ultimate").status_code == 503
+    assert client.put("/api/remap", json={"on": False}).status_code == 503
     assert client.post("/api/remap/razer:viper-ultimate/detect", json={}).status_code == 503
 
 

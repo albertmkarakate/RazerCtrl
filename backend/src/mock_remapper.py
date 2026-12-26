@@ -10,7 +10,7 @@ and saved remaps (remaps.json) are left alone.
 import os
 
 from . import input_devices
-from .remapper import DETECT_MAX_SECONDS, DETECT_SECONDS, RemapManager, game_mode_block
+from .remapper import DETECT_MAX_SECONDS, DETECT_SECONDS, RemapManager
 
 
 class MockSession:
@@ -22,6 +22,7 @@ class MockSession:
         self.block = block
         self.active = True
         self.error = None
+        self.in_front = None  # no controller to put a copy ahead of
         self.missing = {}  # bound controls the device doesn't send: none, on a mock device
 
     def is_alive(self):
@@ -40,7 +41,7 @@ class MockRemapManager(RemapManager):
         super().__init__(path=os.devnull, macros=macros)
 
     def _load(self):
-        return {}, {}
+        return {}, {}, True
 
     def _save(self):
         pass
@@ -54,10 +55,7 @@ class MockRemapManager(RemapManager):
     def _reconcile(self, key, now=False, macros=None):
         if macros is None:
             macros = self._macros()
-        config = self.configs.get(key, {"enabled": False, "bindings": {}})
-        wanted = self._applicable(config["bindings"], macros) if config["enabled"] else {}
-        used = self._used_macros(wanted, macros)
-        block = game_mode_block(config)
+        wanted, used, block = self._wants(key, macros)
         session = self.sessions.get(key)
         if (
             session

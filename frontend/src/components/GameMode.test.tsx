@@ -16,6 +16,7 @@ const puts = () => calls.filter((c) => c.method === 'PUT').map((c) => c.body as 
 function backend(start = remap()) {
   let state = start;
   ({ calls } = mockApi({
+    '/remap': recorded['/remap'].body,
     [PATH]: () => state,
     [`PUT ${PATH}/game-mode`]: (body) => {
       const game = body as GameModeState;

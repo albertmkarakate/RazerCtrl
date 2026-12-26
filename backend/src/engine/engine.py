@@ -188,6 +188,8 @@ class Engine:
         remapped = [d["name"] for d in devices if d["capabilities"].get("has_remap")]
         if self.remap:
             state, detail = (OK, "Remaps, macros and Game mode.") if remapped else (IDLE, "")
+            if not self.remapper.on:
+                state, detail = OFF, "Switched off: other programs have your devices to themselves."
         else:
             state, detail = PROBLEM, "python-evdev is missing: see the Setup tab."
         if self.mock and self.remap:

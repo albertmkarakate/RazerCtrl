@@ -19,8 +19,10 @@ Controller axes use xpad's names; controllers that report them differently over 
 are translated (see axis_layout).
 
 On a controller, key and mouse output goes to a separate virtual keyboard/mouse, so the
-virtual pad stays a plain gamepad that games recognise. Rumble passes through: effects a game
-uploads to the virtual pad are uploaded to the real one, and played, changed and erased there.
+virtual pad stays a plain gamepad that games recognise. Where possible the virtual pad is put
+ahead of the real one, for games that use only the first (controller_order.py). Rumble passes
+through: effects a game uploads to the virtual pad are uploaded to the real one, and played,
+changed and erased there.
 
 Remaps are saved per device: a Razer device by its model (input_devices.razer_key), which
 covers every USB ID the model has been seen with, so its bindings follow it from its cable to
@@ -36,9 +38,13 @@ Game mode (set apart from the bindings, with its own switch) stops a keyboard se
 that take you out of a game: the Windows key, and Tab or F4 while Alt is held. A blocked
 press is dropped along with its repeats and release; Alt itself still works.
 
+One switch turns all of it on or off (RemapManager.set_on), Game mode included. Off, no device
+is grabbed and no virtual device exists, so other programs (Steam Input, say) have them as if the
+app weren't there; each device's own settings are kept for when it's switched on again.
+
 Safety: keys are only grabbed while none are held; Left Ctrl + Left Alt + Backspace on a
-remapped keyboard, or View + Menu + Xbox together on a remapped controller, switches all
-remapping off; if this process dies the kernel drops the grabs with it.
+remapped keyboard, or View + Menu + Xbox together on a remapped controller, turns that switch
+off; if this process dies the kernel drops the grabs with it.
 """
 
 import collections
@@ -56,7 +62,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import input_devices
+from . import controller_order, input_devices
 from .input_devices import ecodes, evdev
 
 logger = logging.getLogger(__name__)
@@ -80,6 +86,10 @@ UNRESOLVED_SECONDS = 60.0
 UNRESOLVED_AFTER = 3
 USB_ID = re.compile(r"^[0-9a-fA-F]{4}:[0-9a-fA-F]{4}$")
 RELEASE_WAIT_SECONDS = 3.0
+# While a controller steps aside for its copy (controller_order.py): how long other programs get
+# to notice that it's gone, and then to take up the copy.
+GONE_SECONDS = 0.4
+COPY_SECONDS = 1.0
 NOT_ON_DEVICE = "The device doesn't send this control"
 
 # Actions that are plain input events. Anything else is reported as not applied and the
@@ -573,6 +583,9 @@ class Session(threading.Thread):
         self.swallowed = set()  # blocked keys held down: their repeats and release are dropped
 
         self.is_pad = False
+        # A controller's: whether its copy comes before it, for games that use only the first.
+        self.in_front = None
+        self.usb = None  # the USB side of a controller that stepped aside for its copy
         self.key_out = {}  # code -> Output
         self.rel_out = {}  # (code, sign) -> Output
         self.axis_out = {}  # (axis code, sign) -> Output
@@ -686,7 +699,7 @@ class Session(threading.Thread):
             bustype=ecodes.BUS_VIRTUAL,
         )
 
-    def _uinput_for(self, dev):
+    def _copy_spec(self, dev):
         caps = dev.capabilities(absinfo=True)
         for ev_type in (ecodes.EV_SYN, ecodes.EV_REP):
             caps.pop(ev_type, None)
@@ -717,18 +730,47 @@ class Session(threading.Thread):
             ]
             for code, info in caps[ecodes.EV_ABS]:
                 self.sent[code] = info.value
-        ui = evdev.UInput(
-            events=caps,
-            name=dev.name[:79],
-            phys=input_devices.VIRTUAL_PHYS,
-            vendor=dev.info.vendor,
-            product=dev.info.product,
-            version=dev.info.version,
-            bustype=dev.info.bustype,
-            max_effects=max_effects,
-        )
+        return {
+            "events": caps,
+            "name": dev.name[:79],
+            "phys": input_devices.VIRTUAL_PHYS,
+            "vendor": dev.info.vendor,
+            "product": dev.info.product,
+            "version": dev.info.version,
+            "bustype": dev.info.bustype,
+            "max_effects": max_effects,
+        }
+
+    @staticmethod
+    def _make_copy(spec):
+        ui = evdev.UInput(**spec)
         os.set_blocking(ui.fd, False)
         return ui
+
+    def _copy_first(self, dev, usb):
+        """Make a controller's copy while the real one steps aside, so the copy comes first.
+        Returns (the real one opened again, its copy), or None if it wouldn't step aside."""
+        spec = self._copy_spec(dev)
+        _release_wait([dev])  # a button held now would stay held for whoever is listening
+        try:
+            usb.leave()
+        except OSError as e:
+            logger.warning("Remap %s: the controller can't step aside: %s", self.key, e)
+            return None
+        dev.close()
+        ui = None
+        try:
+            try:
+                self.stop_event.wait(GONE_SECONDS)
+                ui = self._make_copy(spec)
+                self.stop_event.wait(COPY_SECONDS)
+            finally:
+                usb.come_back()
+            return usb.wait_back(evdev.InputDevice), ui
+        except BaseException:
+            if ui is not None:
+                ui.close()
+            raise
 
     # ---- rumble -----------------------------------------------------------------------
 
@@ -818,10 +860,19 @@ class Session(threading.Thread):
             for code, info in dev.capabilities(absinfo=True).get(ecodes.EV_ABS, []):
                 self.absinfo[code] = info
                 self.value[code] = info.value
+        moved = None
         if self.is_pad:
             self._make_kbm()
-        for dev in chosen:
-            self.nodes.append((dev, self._uinput_for(dev)))
+            usb = controller_order.usb_pad(chosen[0].path) if len(chosen) == 1 else None
+            if usb is not None and usb.movable():
+                moved = self._copy_first(chosen[0], usb)
+            self.in_front = moved is not None
+        if moved:
+            self.usb = usb
+            self.nodes.append(moved)
+        else:
+            for dev in chosen:
+                self.nodes.append((dev, self._make_copy(self._copy_spec(dev))))
         _release_wait([dev for dev, _ in self.nodes])
         for dev, _ in self.nodes:
             dev.grab()
@@ -1197,6 +1248,24 @@ class Session(threading.Thread):
             except OSError:
                 pass
             self.kbm = None
+        if self.usb is not None:
+            self._first_again(self.usb)
+            self.usb = None
+
+    def _first_again(self, usb):
+        """Reconnect a controller whose copy, now gone, was ahead of it: Steam and games would
+        go on counting it as the second one."""
+        if not usb.movable():  # unplugged, say
+            return
+        try:
+            usb.leave()
+            try:
+                time.sleep(GONE_SECONDS)
+            finally:
+                usb.come_back()
+            usb.wait_back(evdev.InputDevice).close()
+        except (OSError, LookupError) as e:
+            logger.warning("Remap %s: reconnecting the controller failed: %s", self.key, e)
 
     def stop(self, wait=True):
         self.stop_event.set()
@@ -1393,7 +1462,8 @@ class RemapManager:
         self.action_thread = None
         self.action_lock = threading.Lock()  # not self.lock: sessions call run_action
         self.lock = threading.RLock()
-        self.configs, self.ids = self._load()  # ids: Razer model key -> {"vvvv:pppp"}
+        # ids: Razer model key -> {"vvvv:pppp"}; on: the switch for all remapping (set_on).
+        self.configs, self.ids, self.on = self._load()
         self.unresolved = {}  # Razer USB ID discover didn't name -> (misses, ask again at)
         self.discover_at = 0.0
         self.sessions = {}
@@ -1424,21 +1494,22 @@ class RemapManager:
                     except ValueError as e:
                         logger.warning("Ignoring the Game mode of %s: %s", k, e)
         except FileNotFoundError:
-            return {}, {}
+            return {}, {}, True
         except Exception as e:
             logger.warning("Ignoring unreadable %s: %s", self.path, e)
-            return {}, {}
+            return {}, {}, True
         ids = {}
         for key, values in (data.get("ids") or {}).items():
             if input_devices.is_razer_key(key) and isinstance(values, list):
                 ids[key] = {v.lower() for v in values if _is_usb_id(v)}
-        return configs, ids
+        return configs, ids, data.get("on") is not False  # not there: saved by an older version
 
     def _save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         data = {
             "version": 1,
+            "on": self.on,
             "devices": self.configs,
             "ids": {k: sorted(v) for k, v in sorted(self.ids.items()) if v},
         }
@@ -1583,13 +1654,19 @@ class RemapManager:
         ids = {b[len(MACRO_PREFIX) :] for b in bindings.values() if b.startswith(MACRO_PREFIX)}
         return {i: macros[i] for i in ids if i in macros}
 
+    def _wants(self, key, macros):
+        """What key's device should be doing now: (its bindings, the macros they use, what Game
+        mode blocks), all empty while remapping is switched off."""
+        config = self.configs.get(key)
+        if config is None or not self.on:
+            return {}, {}, ()
+        wanted = self._applicable(config["bindings"], macros) if config["enabled"] else {}
+        return wanted, self._used_macros(wanted, macros), game_mode_block(config)
+
     def _reconcile(self, key, now=False, macros=None):
         if macros is None:
             macros = self._macros()
-        config = self.configs.get(key, {"enabled": False, "bindings": {}})
-        wanted = self._applicable(config["bindings"], macros) if config["enabled"] else {}
-        used = self._used_macros(wanted, macros)
-        block = game_mode_block(config)
+        wanted, used, block = self._wants(key, macros)
         session = self.sessions.get(key)
         if session and (
             not session.is_alive()
@@ -1641,15 +1718,42 @@ class RemapManager:
 
     def _panic(self):
         with self.lock:
-            for config in self.configs.values():
-                config["enabled"] = False
-                if config.get("game_mode"):
-                    config["game_mode"]["enabled"] = False
-            self._save()
+            self.on = False
+            # Let go first: a settings file that can't be saved mustn't hold a keyboard.
             for session in self.sessions.values():
                 session.stop(wait=False)
+            self._save()
 
     # ---- API ---------------------------------------------------------------------------
+
+    def overview(self):
+        """The switch for all remapping, and the devices it holds: "remapped" are the keys of
+        those set up to be remapped, "active" of those being remapped now."""
+        with self.lock:
+            macros = self._macros()
+            return {
+                "available": input_devices.available(),
+                "on": self.on,
+                "remapped": sorted(
+                    key
+                    for key, config in self.configs.items()
+                    if game_mode_block(config)
+                    or (config["enabled"] and self._applicable(config["bindings"], macros))
+                ),
+                "active": sorted(key for key, s in self.sessions.items() if s.active),
+            }
+
+    def set_on(self, on):
+        """Switch all remapping on or off, Game mode included. Each device's own settings stay
+        as they are. It is done even if it can't be saved (OSError)."""
+        with self.lock:
+            self.on = bool(on)
+            self.retry_at.clear()
+            macros = self._macros()
+            for key in set(self.configs) | set(self.sessions):
+                self._reconcile(key, now=True, macros=macros)
+            self._save()
+        return self.overview()
 
     def state(self, key):
         with self.lock:
@@ -1673,6 +1777,7 @@ class RemapManager:
                 "sends": dict(config.get("sends", {})),
                 "game_mode": dict(config.get("game_mode") or game_mode_off()),
                 "active": bool(session and session.active),
+                "in_front": session.in_front if session and session.active else None,
                 "error": (session.error if session else None) or self.errors.get(key),
                 "not_applied": not_applied,
             }

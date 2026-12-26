@@ -467,7 +467,7 @@ class FakeSession:
 
     def __init__(self, key, bindings, macros, on_panic, ids=(), run_action=None, block=()):
         self.key, self.ids, self.error, self.missing = key, set(ids), None, {}
-        self.block = block
+        self.block, self.in_front = block, None
         self.bindings, self.macros, self.active = bindings, macros, True
         self.ready = threading.Event()
         self.ready.set()
@@ -838,8 +838,112 @@ def test_manager_runs_game_mode_apart_from_the_bindings(tmp_path, monkeypatch):
     assert saved["game_mode"] == {"enabled": True, "block": ["alt_tab", "meta"]}
     assert remapper.RemapManager(path=path).state("redragon-k587-pro")["game_mode"]["enabled"]
 
-    # The panic combo turns it off with the remaps.
-    manager._panic()
-    assert not manager.state("redragon-k587-pro")["game_mode"]["enabled"]
     with pytest.raises(ValueError):
         manager.set_game_mode("redragon-k587-pro", {"enabled": True, "block": ["nope"]})
+
+
+# ---- the switch for all remapping ------------------------------------------------------------
+
+PAD = "3537:1004"
+KEYBOARD = "redragon-k587-pro"
+
+
+class StoppableSession(FakeSession):
+    """FakeSession, but it ends when it's stopped, as a real one does."""
+
+    def stop(self, wait=True):
+        self.active = False
+
+    def is_alive(self):
+        return self.active
+
+
+@pytest.fixture
+def remapped(tmp_path, monkeypatch):
+    """A manager remapping a controller, with Game mode running on a keyboard."""
+    monkeypatch.setattr(input_devices, "node_paths", lambda key, ids=(): ["/dev/input/event99"])
+    monkeypatch.setattr(remapper, "Session", StoppableSession)
+    FakeSession.started = []
+    manager = remapper.RemapManager(path=tmp_path / "remaps.json")
+    manager.update(PAD, True, {"BTN_A": "key:KEY_SPACE"})
+    manager.set_game_mode(KEYBOARD, {"enabled": True, "block": ["meta"]})
+    assert manager.overview() == {
+        "available": True,
+        "on": True,
+        "remapped": [PAD, KEYBOARD],
+        "active": [PAD, KEYBOARD],
+    }
+    return manager
+
+
+def test_switching_all_remapping_off_lets_every_device_go(remapped, monkeypatch):
+    started = list(FakeSession.started)
+    state = remapped.set_on(False)
+    assert state["on"] is False and state["active"] == [] and remapped.sessions == {}
+    assert not any(session.active for session in started)
+    assert state["remapped"] == [PAD, KEYBOARD]  # still set up, for when it's back on
+
+    # Nothing takes a device again while it's off, whatever is saved or watched.
+    opened = []
+    monkeypatch.setattr(input_devices, "node_paths", lambda *a, **kw: opened.append(a) or [])
+    remapped.update(PAD, True, {"BTN_A": "key:KEY_ENTER"})
+    remapped.set_game_mode(KEYBOARD, {"enabled": True, "block": ["meta", "alt_tab"]})
+    remapped.refresh()
+    for key in (PAD, KEYBOARD):
+        remapped._reconcile(key)
+    assert FakeSession.started == started and opened == []
+    pad = remapped.state(PAD)
+    assert pad["enabled"] and not pad["active"] and pad["error"] is None
+
+
+def test_switching_it_on_again_brings_back_what_was_set_up(remapped):
+    remapped.set_on(False)
+    FakeSession.started = []
+    state = remapped.set_on(True)
+    assert state["on"] and state["active"] == [PAD, KEYBOARD]
+    sessions = {session.key: session for session in FakeSession.started}
+    assert sessions[PAD].bindings == {"BTN_A": "key:KEY_SPACE"}
+    assert sessions[KEYBOARD].block == ("meta",)
+    remapped.set_on(True)  # already on: nothing restarts
+    assert len(FakeSession.started) == 2
+
+
+def test_the_switch_is_kept_for_the_next_start(remapped):
+    remapped.set_on(False)
+    again = remapper.RemapManager(path=remapped.path)
+    assert again.overview()["on"] is False
+    again._reconcile(PAD)
+    assert again.sessions == {}
+    # A file from before the switch existed: remapping was always on.
+    saved = json.loads(remapped.path.read_text())
+    del saved["on"]
+    remapped.path.write_text(json.dumps(saved))
+    assert remapper.RemapManager(path=remapped.path).overview()["on"] is True
+
+
+def test_the_panic_combo_turns_the_switch_off_and_keeps_the_settings(remapped):
+    remapped._panic()
+    assert remapped.overview() == {
+        "available": True,
+        "on": False,
+        "remapped": [PAD, KEYBOARD],
+        "active": [],
+    }
+    assert remapper.RemapManager(path=remapped.path).overview()["on"] is False
+    assert remapped.state(KEYBOARD)["game_mode"]["enabled"]
+    assert remapped.set_on(True)["active"] == [PAD, KEYBOARD]
+
+
+def test_devices_are_let_go_even_if_the_switch_cant_be_saved(remapped, monkeypatch):
+    def full():
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(remapped, "_save", full)
+    with pytest.raises(OSError):
+        remapped.set_on(False)
+    assert remapped.overview()["active"] == [] and remapped.on is False
+    remapped.on = True
+    remapped._reconcile(PAD, now=True)
+    with pytest.raises(OSError):
+        remapped._panic()
+    assert remapped.overview()["active"] == []

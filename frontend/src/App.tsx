@@ -60,6 +60,8 @@ import { SystemStatsCard } from './components/SystemStatsCard';
 import { SystemPage, problemCount, savedSystemTab, saveSystemTab, type SystemTab } from './components/SystemPage';
 import { useDashboardSettings } from './data/dashboard';
 import { ProfileSwitcher } from './components/ProfileSwitcher';
+import { RemappingOffNote, RemappingSwitch } from './components/RemappingSwitch';
+import { reloadRemapping, useRemapping } from './data/remapping';
 import { CtrlLogo, CtrlMark } from './components/Logo';
 import wavesArt from './assets/art/dashboard-waves.webp';
 import { COLOR_EFFECTS, EFFECT_LABELS, ZONE_LABELS, hasPerKey, zoneEffects } from './data/lighting';
@@ -514,6 +516,7 @@ function useDeviceRemap(
   const [busy, setBusy] = useState(false);
   const [sends, setSends] = useState<Record<string, string>>({});
   const codes = useMemo(() => controlCodes(hotspots, sends), [hotspots, sends]);
+  const allOn = useRemapping().remapping?.on;
 
   /** Show the backend's bindings: they replace this browser's copy for controls it knows. */
   const adopt = (s: RemapState, keepEmpty: boolean) => {
@@ -556,9 +559,20 @@ function useDeviceRemap(
     if (!remapId || !poll) return;
     const t = setInterval(() => {
       api.getRemap(remapId).then(setState, () => {});
+      void reloadRemapping();
     }, 3000);
     return () => clearInterval(t);
   }, [remapId, poll]);
+
+  // The switch for all remapping starts or stops this device's too.
+  useEffect(() => {
+    if (!remapId || allOn === undefined) return;
+    let cancelled = false;
+    api.getRemap(remapId).then((s) => !cancelled && setState(s), () => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [remapId, allOn]);
 
   const save = (enabled: boolean, map: Record<string, string>, nextSends = sends, prefer?: string) => {
     if (!remapId) return Promise.resolve(null);
@@ -648,11 +662,14 @@ const RemapStatus = ({
   controller?: boolean;
 }) => {
   const enabled = !!state?.enabled;
+  const allOff = useRemapping().remapping?.on === false;
   const skipped = state ? Object.keys(state.not_applied).length : 0;
   const status = !state
     ? (error ?? 'Loading…')
     : state.active
       ? `Active · ${applied} binding${applied === 1 ? '' : 's'} on the device`
+      : enabled && allOff
+        ? 'Paused · the device works as normal'
       : enabled
         ? (state.error ?? (applied ? 'Starting…' : 'No bindings to apply yet'))
         : 'Off · the device works as normal';
@@ -686,6 +703,13 @@ const RemapStatus = ({
           />
         </button>
       </div>
+      {enabled && <RemappingOffNote />}
+      {state?.in_front === false && (
+        <p className="text-[10px] text-amber-200/70 leading-relaxed">
+          Some games may not respond: they listen only to the first controller, and that's the real one, which is
+          silent while it's remapped. System → Setup shows if this can be fixed for this controller.
+        </p>
+      )}
       {state && error && <p className="text-[10px] text-red-300 leading-relaxed">{error}</p>}
       {skipped > 0 && (
         <p className="text-[10px] text-amber-200/70 leading-relaxed">
@@ -1700,6 +1724,7 @@ export default function App() {
         .health()
         .then((h) => !cancelled && setHealth(h))
         .catch(() => !cancelled && setHealth(null));
+      void reloadRemapping();
       api
         .getDevices()
         .then((list) => {
@@ -1825,6 +1850,7 @@ export default function App() {
               <div className="text-sm font-display font-bold tracking-wide">{activeDeviceName}</div>
             </div>
             <div className="flex items-center gap-6">
+              <RemappingSwitch devices={devices} />
               <ProfileSwitcher devices={devices} onManage={() => setActiveView('Profiles')} />
               <div
                 className={`flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest ${status.className}`}
