@@ -55,7 +55,6 @@ import { DeviceArt } from './components/DeviceArt';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BindingPicker } from './components/BindingPicker';
 import { DETECT_SECONDS, DetectControl } from './components/DetectControl';
-import { ActiveProfileCard } from './components/ActiveProfileCard';
 import { SystemStatsCard } from './components/SystemStatsCard';
 import { SystemPage, problemCount, savedSystemTab, saveSystemTab, type SystemTab } from './components/SystemPage';
 import { useDashboardSettings } from './data/dashboard';
@@ -266,7 +265,6 @@ const DashboardView = ({
   onDeviceClick,
   setupProblems,
   onOpenSystem,
-  onOpenProfiles,
   onCustomize,
   user,
 }: {
@@ -275,7 +273,6 @@ const DashboardView = ({
   onDeviceClick: (type: ViewType) => void;
   setupProblems: number;
   onOpenSystem: () => void;
-  onOpenProfiles: () => void;
   /** Opens the System page's Dashboard tab. */
   onCustomize: () => void;
   /** Who is logged in, to greet them. */
@@ -429,20 +426,7 @@ const DashboardView = ({
         </div>
       )}
 
-      {(cards.performance || cards.profile) && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:items-start">
-          {cards.performance && (
-            <SystemStatsCard className={cards.profile ? 'lg:col-span-2' : 'lg:col-span-3'} onCustomize={onCustomize} />
-          )}
-          {cards.profile && (
-            <ActiveProfileCard
-              devices={devices}
-              onOpenProfiles={onOpenProfiles}
-              className={cards.performance ? '' : 'lg:col-span-3'}
-            />
-          )}
-        </div>
-      )}
+      {cards.performance && <SystemStatsCard onCustomize={onCustomize} />}
     </div>
   );
 };
@@ -1668,6 +1652,9 @@ const DeviceView = ({
 export default function App() {
   const [activeView, setActiveView] = useState<ViewType>('Dashboard');
   const [systemTab, setSystemTabState] = useState<SystemTab>(savedSystemTab);
+  // The top bar's "New profile…": the Profiles page opens its form, then takes this back.
+  const [creatingProfile, setCreatingProfile] = useState(false);
+  const profileFormOpen = useCallback(() => setCreatingProfile(false), []);
   const pageScroll = useRef<HTMLDivElement>(null);
   const setSystemTab = useCallback((tab: SystemTab) => {
     setSystemTabState(tab);
@@ -1842,8 +1829,8 @@ export default function App() {
 
         {/* Main Content */}
         <main className="flex-1 flex flex-col overflow-hidden relative">
-          {/* Top Bar */}
-          <div className="h-16 border-b border-border bg-surface/30 backdrop-blur-md flex items-center justify-between px-8 shrink-0">
+          {/* Top Bar: above the page, whose cards would otherwise cover its menus */}
+          <div className="relative z-30 h-16 border-b border-border bg-surface/30 backdrop-blur-md flex items-center justify-between px-8 shrink-0">
             <div className="flex items-center gap-4">
               <div className="text-xs font-bold uppercase tracking-widest text-white/40">{activeView}</div>
               <div className="w-px h-4 bg-border" />
@@ -1851,7 +1838,14 @@ export default function App() {
             </div>
             <div className="flex items-center gap-6">
               <RemappingSwitch devices={devices} />
-              <ProfileSwitcher devices={devices} onManage={() => setActiveView('Profiles')} />
+              <ProfileSwitcher
+                devices={devices}
+                onCreate={() => {
+                  setCreatingProfile(true);
+                  setActiveView('Profiles');
+                }}
+                onManage={() => setActiveView('Profiles')}
+              />
               <div
                 className={`flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest ${status.className}`}
                 title={status.title}
@@ -1893,7 +1887,6 @@ export default function App() {
                       setSystemTab('setup');
                       setActiveView('System');
                     }}
-                    onOpenProfiles={() => setActiveView('Profiles')}
                     onCustomize={() => {
                       setSystemTab('dashboard');
                       setActiveView('System');
@@ -1901,7 +1894,7 @@ export default function App() {
                     user={systemInfo?.user}
                   />
                 ) : activeView === 'Profiles' ? (
-                  <ProfilesPage devices={devices} />
+                  <ProfilesPage devices={devices} creating={creatingProfile} onCreating={profileFormOpen} />
                 ) : activeView === 'Studio' ? (
                   <StudioPage devices={devices} />
                 ) : activeView === 'Macro' ? (

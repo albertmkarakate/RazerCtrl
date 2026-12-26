@@ -38,11 +38,11 @@ describe('dashboard settings', () => {
 
     localStorage.setItem(
       DASHBOARD_KEY,
-      JSON.stringify({ level: 'huge', cards: { devices: false, hero: 'no' }, custom: ['cpu', 'kettle', 3], hiddenDrives: 'x' }),
+      JSON.stringify({ level: 'huge', cards: { devices: false, hero: 'no', profile: false }, custom: ['cpu', 'kettle', 3], hiddenDrives: 'x' }),
     );
     reloadDashboard();
     expect(dashboardSettings()).toEqual({
-      cards: { hero: true, devices: false, performance: true, profile: true },
+      cards: { hero: true, devices: false, performance: true }, // and no 'profile', a card there once was
       level: 'standard',
       custom: ['cpu'],
       hiddenDrives: [],

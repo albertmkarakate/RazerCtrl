@@ -287,13 +287,15 @@ describe('the app, against the mock backend', () => {
     await userEvent.click(button);
     const menu = screen.getByRole('menu', { name: 'Profiles' });
     const items = within(menu).getAllByRole('menuitemradio');
-    expect(items.map((i) => i.textContent)).toEqual(['Work', 'Games', 'Travel']);
+    expect(items.map((i) => i.textContent)).toEqual([expect.stringMatching(/^WorkApplied .*2026/), 'Games', 'Travel']);
     expect(items[0]).toHaveAttribute('aria-checked', 'true');
     expect(items[0]).toHaveFocus();
     // None of Travel's devices are connected.
     expect(items[2]).toHaveAttribute('aria-disabled', 'true');
     await userEvent.keyboard('{ArrowDown}');
     expect(items[1]).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(within(menu).getByRole('menuitem', { name: /New profile/ })).toHaveFocus();
     await userEvent.keyboard('{ArrowDown}');
     expect(within(menu).getByRole('menuitem', { name: /Manage profiles/ })).toHaveFocus();
     await userEvent.keyboard('{Escape}');
@@ -497,6 +499,38 @@ describe('the app, against the mock backend', () => {
     await userEvent.click(save);
     await waitFor(() => expect(saved).toEqual({ name: 'Movie night', devices: {}, replace: false, sound: true }));
     noProblem();
+  });
+
+  it('starts a new profile from the top bar', async () => {
+    ({ calls } = mockApi({
+      ...backend(),
+      '/remap/razer:tartarus-v2': TARTARUS_REMAP,
+      '/profiles': { profiles: [], active: null },
+    }));
+    await reloadProfiles();
+    render(<App />);
+    await screen.findByText('Razer Tartarus V2');
+    // The dashboard has no card for this: the menu does it all.
+    expect(screen.queryByText('Active Profile')).not.toBeInTheDocument();
+    const newProfile = async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Profile: none applied' }));
+      await userEvent.click(screen.getByRole('menuitem', { name: /New profile/ }));
+    };
+    await newProfile();
+    expect(await screen.findByPlaceholderText(/e.g. FPS/)).toHaveFocus();
+
+    // Also from the Profiles page itself, and only when asked: coming back later opens no form.
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByPlaceholderText(/e.g. FPS/)).not.toBeInTheDocument();
+    await newProfile();
+    expect(await screen.findByPlaceholderText(/e.g. FPS/)).toHaveFocus();
+    await open(/^Dashboard/);
+    await screen.findByText('Razer Tartarus V2');
+    await open(/^Profiles/);
+    expect(await screen.findByRole('heading', { name: /PROFILES/i, level: 1 })).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/e.g. FPS/)).not.toBeInTheDocument();
+    noProblem();
+    expect(changes()).toEqual([]);
   });
 
   it('has a PC page with the computer’s performance and an Alienware’s case lights', async () => {

@@ -429,9 +429,18 @@ function ProfileCard({
 
 /**
  * Profiles: save the devices' lighting, DPI, power settings and button bindings as they are, and put them back
- * with one click.
+ * with one click. The top bar's menu asks for a new one with `creating`.
  */
-export function ProfilesPage({ devices }: { devices: Device[] | null }) {
+export function ProfilesPage({
+  devices,
+  creating = false,
+  onCreating,
+}: {
+  devices: Device[] | null;
+  creating?: boolean;
+  /** Called once the form for the new profile is open. */
+  onCreating?: () => void;
+}) {
   const { profiles, active, error } = useProfiles();
   const [editing, setEditing] = useState<{ profile: Profile | null } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -441,6 +450,13 @@ export function ProfilesPage({ devices }: { devices: Device[] | null }) {
   useEffect(() => {
     void reloadProfiles();
   }, []);
+  const ready = !!devices?.length;
+  useEffect(() => {
+    if (!creating || !ready) return;
+    setEditing({ profile: null });
+    setStatus(null);
+    onCreating?.();
+  }, [creating, ready, onCreating]);
 
   const apply = async (name: string) => {
     setBusy(name);
@@ -484,7 +500,7 @@ export function ProfilesPage({ devices }: { devices: Device[] | null }) {
             setEditing({ profile: null });
             setStatus(null);
           }}
-          disabled={!devices?.length}
+          disabled={!ready}
           className="px-6 py-2 rounded-lg bg-acid text-charcoal font-bold text-xs uppercase tracking-widest hover:brightness-110 transition-all flex items-center gap-2 disabled:opacity-30"
         >
           <Plus size={16} />
@@ -527,7 +543,7 @@ export function ProfilesPage({ devices }: { devices: Device[] | null }) {
             <div className="text-sm font-bold uppercase tracking-widest">{error ? 'Can’t load profiles' : 'No profiles yet'}</div>
             <div className="text-xs text-white/40 leading-relaxed">
               {error ??
-                'Set your devices up the way you like for a game or task, then press New Profile to save it. Make another for a different setup and switch between them here or on the dashboard.'}
+                'Set your devices up the way you like for a game or task, then press New Profile to save it. Make another for a different setup and switch between them here or from the top bar.'}
             </div>
           </div>
         </div>

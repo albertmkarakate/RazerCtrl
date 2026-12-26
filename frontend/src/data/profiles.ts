@@ -10,7 +10,7 @@ import {
 import { COLOR_EFFECTS, EFFECT_LABELS, ZONE_LABELS } from './lighting';
 
 /**
- * Saved profiles and the last one applied, shared by the Profiles page and the dashboard.
+ * Saved profiles and the last one applied, shared by the Profiles page and the top bar.
  * The backend keeps them; this is the browser's copy, refreshed after every change.
  */
 type Active = { name: string; applied: string | null } | null;
