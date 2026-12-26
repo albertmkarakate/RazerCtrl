@@ -96,9 +96,11 @@ class FakeDevice:
 
 
 class Daemon:
-    """What the fake daemon and system show: its D-Bus name, the devices and their HID names."""
+    """What the fake daemon and system show: the session bus's ID, the daemon's name on it, the
+    devices and their HID names."""
 
     def __init__(self):
+        self.bus = "aaaa"
         self.owner = ":1.5"
         self.devices = [
             FakeDevice("PAD", "Razer Tartarus V2", 0x022B, (4, 6)),
@@ -125,6 +127,11 @@ def load_service(tmp_path, monkeypatch):
         def get_name_owner(self, name):
             assert name == "org.razer"
             return daemon.owner
+
+        def call_blocking(self, name, path, interface, method, signature, arguments):
+            assert (name, path) == ("org.freedesktop.DBus", "/org/freedesktop/DBus")
+            assert (interface, method) == ("org.freedesktop.DBus", "GetId")
+            return daemon.bus
 
     client = types.ModuleType("openrazer.client")
     client.DaemonNotFound = DaemonNotFound

@@ -8,8 +8,9 @@ So FrameStore remembers the last frame drawn on each device, with what the daemo
 
 - same look, same marker: the frame is still showing;
 - another look: something else set an effect since, so the frame is forgotten;
-- same look, another marker: the device was plugged in again or the daemon restarted, and put
-  the old effect back. The frame is drawn again (see OpenRazerService.restore_frames).
+- same look, another marker: the device was plugged in again, or the daemon or the computer
+  restarted, and the daemon put the old effect back. The frame is drawn again (see
+  OpenRazerService.restore_frames).
 """
 
 import json

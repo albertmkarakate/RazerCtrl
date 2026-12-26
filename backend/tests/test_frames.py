@@ -158,6 +158,27 @@ def test_a_frame_is_drawn_again_after_the_daemon_restarts(razer):
     assert daemon.connects == connects + 1  # reconnected to the new daemon first
 
 
+def test_a_frame_is_drawn_again_after_a_restart_that_looks_the_same(razer):
+    """The daemon starts at the same point each time the computer does, so it often gets the same
+    D-Bus name, and the devices the same HID names. Only the session bus is another one."""
+    svc, daemon = razer
+    svc.set_frame("PAD", frame_of(4, 6))
+    daemon.bus = "bbbb"
+    assert svc.get_lighting("PAD")["matrix"]["effect"] != "custom"  # it isn't showing
+    assert svc.restore_frames() == ["PAD"]
+    assert len(pad(daemon).fx.advanced.drawn) == 2
+    assert svc.restore_frames() == []
+    assert svc.get_lighting("PAD")["matrix"]["effect"] == "custom"
+
+
+def test_a_frame_saved_before_the_bus_was_noted_is_drawn_again(razer):
+    svc, daemon = razer
+    svc.set_frame("PAD", frame_of(4, 6))
+    svc.frames.moved_on("PAD", {"daemon": ":1.5", "hid": svc._marker(pad(daemon))["hid"]})
+    assert svc.restore_frames() == ["PAD"]
+    assert svc.restore_frames() == []
+
+
 def test_a_frame_is_kept_while_the_daemon_cannot_be_read(razer, monkeypatch):
     svc, daemon = razer
     svc.set_frame("PAD", frame_of(4, 6))

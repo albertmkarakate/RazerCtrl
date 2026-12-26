@@ -315,9 +315,14 @@ class OpenRazerService(Driver):
 
     def _marker(self, device):
         """What changes when the device is plugged in again (its HID device names) or the
-        daemon restarts (its D-Bus name)."""
+        daemon restarts (its D-Bus name). Both often come back the same after the computer
+        restarts, and the D-Bus name after logging in again, so the session bus's own ID, a new
+        one each time it starts, goes with the name."""
         try:
-            owner = str(dbus.SessionBus().get_name_owner("org.razer"))
+            bus = dbus.SessionBus()
+            name = "org.freedesktop.DBus"
+            bus_id = bus.call_blocking(name, "/org/freedesktop/DBus", name, "GetId", "", ())
+            owner = f"{bus_id}{bus.get_name_owner('org.razer')}"
         except Exception:
             owner = None
         hid = sorted(
