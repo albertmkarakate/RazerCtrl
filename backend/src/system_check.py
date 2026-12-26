@@ -15,7 +15,7 @@ import re
 import shlex
 from pathlib import Path
 
-from .gamesir_lighting import rule_installed
+from .engine.drivers.gamesir_lighting import rule_installed
 from .thermal_modes import MODULE_COMMAND as THERMAL_MODULE_COMMAND
 from .thermal_modes import RULE_COMMAND as THERMAL_RULE_COMMAND
 

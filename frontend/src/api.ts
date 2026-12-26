@@ -481,6 +481,19 @@ export interface SystemCheck {
   command: string | null;
 }
 
+/** One part of the Ctrl Engine from GET /api/engine: a driver, the remapper or a separate program. */
+export interface EnginePart {
+  id: string;
+  name: string;
+  /** The separate program it goes through; null when the app reaches the devices itself. */
+  service: string | null;
+  /** idle: nothing of its kind is connected; off: optional, and not turned on. */
+  state: 'ok' | 'idle' | 'off' | 'problem' | 'mock';
+  detail: string;
+  /** Names of its connected devices. */
+  devices: string[];
+}
+
 /** The firmware's thermal mode (the kernel's platform profile), such as an Alienware's. */
 export type ThermalProfile =
   | 'low-power'
@@ -655,6 +668,8 @@ export const api = {
 
   getSystemChecks: () =>
     request<{ checks: SystemCheck[] }>('/system/checks').then((r) => r.checks),
+
+  getEngine: () => request<{ parts: EnginePart[] }>('/engine').then((r) => r.parts),
 
   getDevices: () => request<Device[]>('/devices'),
 

@@ -30,7 +30,8 @@ import threading
 import time
 from pathlib import Path
 
-from .frames import check_frame, to_rgb
+from ...frames import check_frame, to_rgb
+from ..driver import IDLE, OK, PROBLEM, Driver
 
 logger = logging.getLogger(__name__)
 
@@ -226,9 +227,12 @@ def render(settings, now, matrix, columns=None):
     return slots
 
 
-class KeyboardLighting:
+class KeyboardLighting(Driver):
     """The looks of the keyboards in KEYBOARDS, saved in keyboard_lighting.json, and the thread
     that keeps showing them. Device ids are the app's ("input:redragon-k587-pro")."""
+
+    id = "keyboards"
+    name = "Redragon keyboards"
 
     def __init__(self, path=None, enabled=True, open_link=HidrawLink, find=lighting_node):
         self.path = Path(path) if path else DEFAULT_PATH
@@ -308,12 +312,23 @@ class KeyboardLighting:
             raise ValueError(NOTES.get(status, "Its lighting can't be set right now."))
         return catalog
 
-    def status(self, catalog):
+    def link_status(self, catalog):
         return self._links[catalog]["status"] if self.enabled else "unplugged"
+
+    def status(self):
+        statuses = [self.link_status(catalog) for catalog in KEYBOARDS]
+        if "no-access" in statuses:
+            return PROBLEM, NOTES["no-access"]
+        if "ok" in statuses:
+            return OK, "Draws the lights itself while the keyboard is on its cable."
+        return IDLE, NOTES["unknown-model" if "unknown-model" in statuses else "unplugged"]
+
+    def capabilities_for(self, device):
+        return self.capabilities(device["catalog_id"])
 
     def capabilities(self, catalog):
         """Capabilities to put on the keyboard's device entry."""
-        status = self.status(catalog)
+        status = self.link_status(catalog)
         if status != "ok":
             return {"has_lighting": False, "lighting_note": NOTES.get(status)}
         return {
@@ -330,7 +345,7 @@ class KeyboardLighting:
     def state(self, device_id):
         """Lighting values for the device's state."""
         catalog = self._catalog(device_id)
-        if self.status(catalog) != "ok":
+        if self.link_status(catalog) != "ok":
             return {}
         with self._lock:
             s = self._settings[catalog]
@@ -339,7 +354,7 @@ class KeyboardLighting:
                 "lights_off_with_screensaver": s["off_with_screensaver"],
             }
 
-    # ---- the lighting API (like OpenRazerService's) -------------------------------------
+    # ---- the lighting API (see ../driver.py) -------------------------------------
 
     def get_lighting(self, device_id):
         catalog = self._catalog(device_id)

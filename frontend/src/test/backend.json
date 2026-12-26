@@ -863,6 +863,101 @@
   ],
   "status": 200
  },
+ "/engine": {
+  "body": {
+   "mode": "mock",
+   "parts": [
+    {
+     "detail": "Made-up devices: nothing real is changed.",
+     "devices": [
+      "Razer Viper Ultimate",
+      "Razer BlackWidow V3 Pro",
+      "Razer Tartarus V2",
+      "Redragon K587 PRO",
+      "Alienware Aurora R10",
+      "GameSir T4 Kaleid"
+     ],
+     "id": "razer",
+     "name": "Razer devices",
+     "service": null,
+     "state": "mock"
+    },
+    {
+     "detail": "Off with mock devices.",
+     "devices": [],
+     "id": "keyboards",
+     "name": "Redragon keyboards",
+     "service": null,
+     "state": "off"
+    },
+    {
+     "detail": "Off with mock devices.",
+     "devices": [],
+     "id": "gamesir",
+     "name": "GameSir controllers",
+     "service": null,
+     "state": "off"
+    },
+    {
+     "detail": "Off with mock devices.",
+     "devices": [],
+     "id": "alienware",
+     "name": "Alienware case lights",
+     "service": null,
+     "state": "off"
+    },
+    {
+     "detail": "Remaps, macros and Game mode.",
+     "devices": [
+      "Razer Viper Ultimate",
+      "Razer BlackWidow V3 Pro",
+      "Razer Tartarus V2",
+      "Redragon K587 PRO",
+      "GameSir T4 Kaleid"
+     ],
+     "id": "remapper",
+     "name": "Keys and buttons",
+     "service": null,
+     "state": "mock"
+    },
+    {
+     "detail": "Clocks, power limit and fan.",
+     "devices": [
+      "AMD Radeon RX 6700 XT (mock)"
+     ],
+     "id": "gpu",
+     "name": "Graphics card",
+     "service": "LACT",
+     "state": "ok"
+    },
+    {
+     "detail": "Shared with your desktop's power applet.",
+     "devices": [],
+     "id": "power",
+     "name": "Power modes",
+     "service": "power-profiles-daemon",
+     "state": "ok"
+    },
+    {
+     "detail": "The firmware's own modes.",
+     "devices": [],
+     "id": "thermal",
+     "name": "Thermal modes",
+     "service": "Linux kernel",
+     "state": "ok"
+    },
+    {
+     "detail": "Surround, equalizer and crossfeed are all off.",
+     "devices": [],
+     "id": "sound",
+     "name": "Sound effects",
+     "service": "PipeWire",
+     "state": "off"
+    }
+   ]
+  },
+  "status": 200
+ },
  "/gpu": {
   "body": {
    "available": true,

@@ -4,8 +4,10 @@ import json
 
 import pytest
 
-from backend.src import keyboard_lighting as kl
-from backend.src.openrazer_stub import OpenRazerService
+from backend.src import input_devices
+from backend.src.engine import Engine
+from backend.src.engine.drivers import keyboard_lighting as kl
+from backend.src.engine.drivers.openrazer_stub import OpenRazerService
 from backend.src.profiles import ProfileManager, ProfileStore, check_name
 from backend.tests.test_keyboard_lighting import FakeKeyboard, Quiet
 
@@ -242,7 +244,7 @@ def test_the_mock_k587s_lighting_and_screen_saver_setting(setup):
 
 
 @pytest.fixture
-def k587(tmp_path):
+def k587(tmp_path, monkeypatch):
     """A profile manager that sees the K587 PRO on its cable, lit by the app's own driver with a
     fake keyboard behind it, as main.py wires it."""
     keyboard = FakeKeyboard()
@@ -251,7 +253,7 @@ def k587(tmp_path):
     )
     lighting.screensaver = Quiet()
     lighting.tick(0.0)
-    razer = OpenRazerService()
+    remaps = FakeRemaps()
     K587 = "input:redragon-k587-pro"
 
     def devices():
@@ -268,13 +270,12 @@ def k587(tmp_path):
 
     manager = ProfileManager(
         ProfileStore(tmp_path / "profiles", tmp_path / "state.json"),
-        razer,
-        FakeRemaps(),
+        Engine([lighting], OpenRazerService(), remaps),
+        remaps,
         devices,
         True,
-        lighting_for=lambda serial: lighting if lighting.handles(serial) else razer,
-        device_state=lambda serial: lighting.state(serial) if lighting.handles(serial) else None,
     )
+    monkeypatch.setattr(input_devices, "get_device_state", lambda serial: {"serial": serial})
     return manager, lighting, keyboard, K587
 
 
@@ -316,7 +317,7 @@ def test_the_k587_off_its_cable_says_why_once(k587):
     manager.capture("Keys", {K587: {"lighting": True}})
     keyboard.broken, keyboard.node = True, None  # the cable is out: on Bluetooth or its dongle
     lighting.tick(3.0)
-    assert lighting.status("redragon-k587-pro") == "unplugged"
+    assert lighting.link_status("redragon-k587-pro") == "unplugged"
     result = manager.apply("Keys")["results"][0]
     assert result["status"] == "failed" and result["done"] == []
     assert result["problems"] == [f"Lighting: {kl.NOTES['unplugged']}"]

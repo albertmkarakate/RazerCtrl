@@ -134,31 +134,26 @@ class ProfileStore:
 class ProfileManager:
     """Captures profiles from the connected devices and applies them back.
 
-    razer: the OpenRazer (or mock) service; remaps: the RemapManager; list_devices: returns the
-    connected devices as /api/devices does; remap_enabled: whether the remapper may be used;
-    lighting_for(serial): the service that reads and sets a device's lighting (the app's own for
-    the keyboards it lights, else razer); device_state(serial): the device's state as
-    /api/device gives it; sound(): the app's sound effects (SoundEffects), or None.
+    engine: reads and sets the devices, whatever drives them (engine/engine.py); remaps: the
+    RemapManager; list_devices: returns the connected devices as /api/devices does;
+    remap_enabled: whether the remapper may be used; sound(): the app's sound effects
+    (SoundEffects), or None.
     """
 
     def __init__(
         self,
         store,
-        razer,
+        engine,
         remaps,
         list_devices,
         remap_enabled,
-        lighting_for=None,
-        device_state=None,
         sound=None,
     ):
         self.store = store
-        self.razer = razer
+        self.engine = engine
         self.remaps = remaps
         self.list_devices = list_devices
         self.remap_enabled = remap_enabled
-        self.lighting_for = lighting_for or (lambda serial: razer)
-        self.device_state = device_state or razer.get_device_state
         self.sound = sound or (lambda: None)
         self.lock = threading.Lock()
 
@@ -225,12 +220,13 @@ class ProfileManager:
         razer_device = not str(device["id"]).startswith("input:")
         want_lighting = parts.get("lighting") and caps.get("has_lighting")
         want_performance = parts.get("performance") and razer_device
-        state = (self.device_state(device["id"]) or {}) if want_lighting or want_performance else {}
+        state = {}
+        if want_lighting or want_performance:
+            state = self.engine.get_device_state(device["id"]) or {}
 
         if want_lighting:
             lighting = {}
-            service = self.lighting_for(device["id"])
-            for zone, setting in (service.get_lighting(device["id"]) or {}).items():
+            for zone, setting in (self.engine.get_lighting(device["id"]) or {}).items():
                 if "effect" in setting:
                     lighting[zone] = setting
                 else:
@@ -416,7 +412,7 @@ class ProfileManager:
             if perf.get("dpi_stage") or isinstance(stages, list):
                 ok &= attempt(
                     "DPI stages",
-                    self.razer.set_performance,
+                    self.engine.set_performance,
                     serial,
                     None,
                     None,
@@ -427,12 +423,12 @@ class ProfileManager:
             dpi = perf.get("dpi")
             if isinstance(dpi, list) and len(dpi) == 2:
                 ok &= attempt(
-                    "DPI", self.razer.set_performance, serial, int(dpi[0]), int(dpi[1]), None
+                    "DPI", self.engine.set_performance, serial, int(dpi[0]), int(dpi[1]), None
                 )
             if perf.get("poll_rate"):
                 ok &= attempt(
                     "Polling rate",
-                    self.razer.set_performance,
+                    self.engine.set_performance,
                     serial,
                     None,
                     None,
@@ -444,7 +440,7 @@ class ProfileManager:
             if idle is not None or low is not None:
                 if attempt(
                     "Power settings",
-                    self.razer.set_power,
+                    self.engine.set_power,
                     serial,
                     None if idle is None else int(idle),
                     None if low is None else int(low),
@@ -471,7 +467,6 @@ class ProfileManager:
 
     def _apply_look(self, entry, serial, caps, attempt, done, problems):
         """Put back a device's lighting, brightness and lights-off-while-locked setting."""
-        service = self.lighting_for(serial)
         lighting = entry.get("lighting")
         if isinstance(lighting, dict) and lighting:
             ok = 0
@@ -479,11 +474,11 @@ class ProfileManager:
                 if not isinstance(s, dict):
                     continue
                 if s.get("effect") == "custom":
-                    ok += attempt("Per-key colours", service.set_frame, serial, s.get("frame"))
+                    ok += attempt("Per-key colours", self.engine.set_frame, serial, s.get("frame"))
                     continue
                 ok += attempt(
                     ZONE_NAMES.get(zone, zone.title()),
-                    service.set_lighting,
+                    self.engine.set_lighting,
                     serial,
                     zone,
                     str(s.get("effect", "")),
@@ -497,15 +492,15 @@ class ProfileManager:
         if isinstance(entry.get("brightness"), (int, float)):
             if not caps.get("has_brightness"):
                 problems.append("Brightness: this device has no brightness control.")
-            elif attempt("Brightness", service.set_brightness, serial, entry["brightness"]):
+            elif attempt("Brightness", self.engine.set_brightness, serial, entry["brightness"]):
                 done.append("brightness")
 
         if isinstance(entry.get("screensaver_off"), bool):
-            if not (caps.get("has_screensaver_off") and hasattr(service, "set_screensaver_off")):
+            if not caps.get("has_screensaver_off"):
                 problems.append("Lights off while locked: this device has no such setting.")
             elif attempt(
                 "Lights off while locked",
-                service.set_screensaver_off,
+                self.engine.set_screensaver_off,
                 serial,
                 entry["screensaver_off"],
             ):

@@ -3,8 +3,8 @@ HID link in place of the keyboard, and its API routes. Nothing reaches a real ke
 
 import pytest
 
-from backend.src import keyboard_lighting as kl
-from backend.tests.client import api_client
+from backend.src.engine.drivers import keyboard_lighting as kl
+from backend.tests.client import api_client, use_driver
 
 K587 = "input:redragon-k587-pro"
 GREEN = (0x00, 0xFF, 0x41)
@@ -144,7 +144,7 @@ def test_the_lighting_interface_is_found_by_its_report(tmp_path):
 
 def test_its_own_effect_is_left_alone_until_a_look_is_picked(k587):
     lighting, keyboard = k587
-    assert keyboard.asked == 1 and lighting.status("redragon-k587-pro") == "ok"
+    assert keyboard.asked == 1 and lighting.link_status("redragon-k587-pro") == "ok"
     caps = lighting.capabilities("redragon-k587-pro")
     assert caps["has_lighting"] and caps["matrix"] == [6, 21] and "onboard" in caps["effects"]
     assert lighting.get_lighting(K587)["matrix"]["effect"] == "onboard"
@@ -218,7 +218,7 @@ def test_an_unknown_model_is_left_alone(tmp_path):
     )
     lighting.screensaver = Quiet()
     lighting.tick(0.0)
-    assert lighting.status("redragon-k587-pro") == "unknown-model" and keyboard.closed == 1
+    assert lighting.link_status("redragon-k587-pro") == "unknown-model" and keyboard.closed == 1
     assert not lighting.capabilities("redragon-k587-pro")["has_lighting"]
     with pytest.raises(ValueError, match="doesn't know"):
         lighting.set_lighting(K587, "matrix", "static", "#00ff41", 2, "right")
@@ -226,7 +226,7 @@ def test_an_unknown_model_is_left_alone(tmp_path):
     assert keyboard.asked == 1  # not asked again while it stays plugged in
     keyboard.device, keyboard.model = "0003:258A:010C.0007", 0xA0  # plugged in again
     lighting.tick(10.0)
-    assert lighting.status("redragon-k587-pro") == "ok"
+    assert lighting.link_status("redragon-k587-pro") == "ok"
 
 
 def test_no_access_and_unplugging(tmp_path):
@@ -237,19 +237,19 @@ def test_no_access_and_unplugging(tmp_path):
     )
     lighting.screensaver = Quiet()
     lighting.tick(0.0)
-    assert lighting.status("redragon-k587-pro") == "no-access"
+    assert lighting.link_status("redragon-k587-pro") == "no-access"
     assert "System page" in lighting.capabilities("redragon-k587-pro")["lighting_note"]
 
     keyboard.root_only = False
     lighting.tick(1.0)  # waits for the next scan
-    assert lighting.status("redragon-k587-pro") == "no-access"
+    assert lighting.link_status("redragon-k587-pro") == "no-access"
     lighting.tick(kl.SCAN_SECONDS)
-    assert lighting.status("redragon-k587-pro") == "ok"
+    assert lighting.link_status("redragon-k587-pro") == "ok"
 
     lighting.set_lighting(K587, "matrix", "static", "#00ff41", 2, "right")
     keyboard.broken, keyboard.node = True, None  # cable pulled out
     lighting.tick(3.0)
-    assert lighting.status("redragon-k587-pro") == "unplugged" and keyboard.closed == 1
+    assert lighting.link_status("redragon-k587-pro") == "unplugged" and keyboard.closed == 1
     assert "USB cable" in lighting.capabilities("redragon-k587-pro")["lighting_note"]
 
 
@@ -269,10 +269,8 @@ def client():
 
 
 def test_the_lighting_routes_reach_the_keyboard(client, k587, monkeypatch):
-    from backend.src import main
-
     lighting, keyboard = k587
-    monkeypatch.setattr(main, "keyboard_lighting", lighting)
+    use_driver(monkeypatch, lighting)
     body = {"serial": K587, "effect": "static", "colour_hex": "#00ff41"}
     assert client.post("/api/lighting", json=body).status_code == 200
     frame = [["#ff0000"] * 21 for _ in range(6)]
@@ -296,10 +294,11 @@ def test_profiles_reach_the_keyboard(k587, monkeypatch):
     from backend.src import main
 
     lighting, keyboard = k587
-    monkeypatch.setattr(main, "keyboard_lighting", lighting)
-    assert main.profile_manager.lighting_for(K587) is lighting
-    assert main.profile_manager.lighting_for("viper-mock-001") is main.razer_service
-    assert main.profile_manager.device_state("viper-mock-001")["idle_time"] == 300
+    use_driver(monkeypatch, lighting)
+    assert main.profile_manager.engine is main.engine
+    assert main.engine.driver_for(K587) is lighting
+    assert main.engine.driver_for("viper-mock-001") is main.razer
+    assert main.engine.get_device_state("viper-mock-001")["idle_time"] == 300
 
 
 def test_the_mock_k587(client):

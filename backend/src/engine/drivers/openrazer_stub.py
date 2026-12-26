@@ -1,12 +1,17 @@
-from .dpi import check_stages
-from .frames import check_frame
+from ...dpi import check_stages
+from ...frames import check_frame
+from ...power import check_idle_time, check_low_battery
+from ..driver import Driver
 from .gamesir_lighting import LIGHTS_OFF_MINUTES, REPORT_RATES, RUMBLE_LEVELS, check_settings
 from .gamesir_lighting import NOTES as GAMESIR_NOTES
-from .power import check_idle_time, check_low_battery
 
 
-class OpenRazerService:
+class OpenRazerService(Driver):
     """Mock service for testing without hardware or the OpenRazer daemon."""
+
+    id = "razer"
+    name = "Razer devices"
+    mock = True
 
     def __init__(self):
         self.manager = None

@@ -2,13 +2,15 @@ import { Fragment, useState } from 'react';
 import { Check, CircleCheck, CircleX, Copy, Info, RefreshCw, Terminal, TriangleAlert } from 'lucide-react';
 import type { Health, SystemCheck, SystemInfo } from '../api';
 import { DashboardSettingsPanel } from './DashboardSettings';
+import { EnginePanel } from './EnginePanel';
 import { CtrlLogo } from './Logo';
 import { TabPanel, Tabs, saveTab, savedTab } from './Tabs';
 import { ThemePicker } from './ThemePicker';
 
-export type SystemTab = 'setup' | 'appearance' | 'dashboard' | 'about';
+export type SystemTab = 'setup' | 'engine' | 'appearance' | 'dashboard' | 'about';
 export const SYSTEM_TABS: { id: SystemTab; label: string; hint: string }[] = [
   { id: 'setup', label: 'Setup', hint: 'Checks that this computer is set up for the Ctrl app' },
+  { id: 'engine', label: 'Engine', hint: 'What drives each of your devices' },
   { id: 'appearance', label: 'Appearance', hint: 'The app’s colours' },
   { id: 'dashboard', label: 'Dashboard', hint: 'What the dashboard shows' },
   { id: 'about', label: 'About', hint: 'The app, its backend and this computer' },
@@ -179,7 +181,7 @@ function About({ health, info }: { health: Health | null; info: SystemInfo | nul
   );
 }
 
-/** The System page: setup checks, appearance, the dashboard's contents and about, in tabs. */
+/** The System page: setup checks, the engine, appearance, the dashboard's contents and about, in tabs. */
 export function SystemPage({
   checks,
   error,
@@ -236,6 +238,8 @@ export function SystemPage({
       <TabPanel idPrefix="system" tab={tab} className="space-y-8">
         {tab === 'setup' ? (
           <SetupChecks checks={checks} error={error} />
+        ) : tab === 'engine' ? (
+          <EnginePanel />
         ) : tab === 'appearance' ? (
           <ThemePicker />
         ) : tab === 'dashboard' ? (

@@ -177,12 +177,15 @@ describe('the app, against the mock backend', () => {
     await screen.findByText('Razer Tartarus V2');
     await open(/^System/);
     const tabs = within(screen.getByRole('tablist', { name: 'System' })).getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Setup1 problem', 'Appearance', 'Dashboard', 'About']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Setup1 problem', 'Engine', 'Appearance', 'Dashboard', 'About']);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Ctrl app service');
 
     // Arrow keys move along the tabs, as in any tab list.
     tabs[0].focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Engine' })).toHaveFocus();
+    expect(await screen.findByRole('heading', { name: 'Inside the Ctrl app' })).toBeInTheDocument();
     await userEvent.keyboard('{ArrowRight}');
     expect(screen.getByRole('tab', { name: 'Appearance' })).toHaveFocus();
     expect(screen.getByRole('radiogroup', { name: 'Theme' })).toBeInTheDocument();

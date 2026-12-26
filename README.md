@@ -41,8 +41,8 @@ The Ctrl app is built with a modern, decoupled architecture:
 
 - **Frontend**: React 19 + Vite + Tailwind CSS (Industrial Dark Aesthetic)
 - **Backend**: Python 3.8+ FastAPI (Asynchronous Hardware Interface)
-- **Hardware Layer**: OpenRazer D-Bus API
-- **Input Layer**: python-evdev + uinput (built-in remapper, `backend/src/remapper.py`)
+- **Ctrl Engine** (`backend/src/engine/`): finds every device, reads it and sets it through that device's driver, so the rest of the app never needs to know which driver that is. Its drivers are in `engine/drivers/`: OpenRazer's D-Bus API for Razer devices, and raw HID of its own for the Redragon K587 PRO, Alienware case lights and the GameSir T4 Kaleid. The System page's **Engine** tab shows each one, its devices and whether it's working.
+- **Input Layer**: python-evdev + uinput (built-in remapper, `backend/src/remapper.py`), started and stopped by the engine
 
 ---
 

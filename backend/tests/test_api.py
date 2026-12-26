@@ -197,7 +197,7 @@ def test_sound_effects_in_mock_mode(client):
 
 
 def test_battery_rules_in_mock_mode(client):
-    mouse = main.razer_service._state["viper-mock-001"]
+    mouse = main.razer._state["viper-mock-001"]
     before = dict(mouse)
     try:
         assert client.get("/api/battery-rules/viper-mock-001").json()["status"] == {"active": False}
@@ -402,6 +402,7 @@ def test_profiles_keep_mock_bindings(client, no_input):
 def test_no_remapping_without_evdev(client, monkeypatch):
     # Bindings are checked against python-evdev's key names, in mock mode too.
     monkeypatch.setattr(main, "REMAP_ENABLED", False)
+    monkeypatch.setattr(main.engine, "remap", False)
     assert not any(d["capabilities"]["has_remap"] for d in client.get("/api/devices").json())
     assert client.get("/api/remap/razer:viper-ultimate").status_code == 503
     assert client.post("/api/remap/razer:viper-ultimate/detect", json={}).status_code == 503
@@ -417,6 +418,8 @@ def remapping(monkeypatch, tmp_path):
     manager = remapper.RemapManager(path=tmp_path / "remaps.json")
     monkeypatch.setattr(main, "REMAP_ENABLED", True)
     monkeypatch.setattr(main, "remap_manager", manager)
+    monkeypatch.setattr(main.engine, "remap", True)
+    monkeypatch.setattr(main.engine, "remapper", manager)
     return manager
 
 

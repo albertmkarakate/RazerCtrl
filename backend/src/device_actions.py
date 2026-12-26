@@ -20,17 +20,12 @@ class DeviceActions:
     """Called as actions(remap key, action name); returns what it did, or raises LookupError
     or ValueError saying why it couldn't.
 
-    razer: the OpenRazer (or mock) service; lighting_for(id): the service that sets a device's
-    lighting; device_state(id): a device's state as /api/device gives it; profiles: the
-    ProfileManager; list_devices: the connected devices as /api/devices gives them.
+    engine: lists, reads and sets the devices (engine/engine.py); profiles: the ProfileManager.
     """
 
-    def __init__(self, razer, lighting_for, device_state, profiles, list_devices):
-        self.razer = razer
-        self.lighting_for = lighting_for
-        self.device_state = device_state
+    def __init__(self, engine, profiles):
+        self.engine = engine
         self.profiles = profiles
-        self.list_devices = list_devices
         self.lit = {}  # device id -> its brightness before Toggle Lighting switched it off
 
     def __call__(self, key, name):
@@ -52,11 +47,11 @@ class DeviceActions:
 
     def _devices(self, key):
         """The connected devices: the one key names first."""
-        devices = self.list_devices()
+        devices = self.engine.get_devices()
         return sorted(devices, key=lambda d: d.get("remap_id") != key)
 
     def _own(self, key):
-        for device in self.list_devices():
+        for device in self.engine.get_devices():
             if device.get("remap_id") == key:
                 return device
         raise LookupError("The device isn't connected")
@@ -73,7 +68,7 @@ class DeviceActions:
 
     def _dpi(self, key, name):
         mouse = self._with(key, "has_dpi_stages", "No connected mouse has DPI stages")
-        stages = (self.razer.get_device_state(mouse["id"]) or {}).get("dpi_stages")
+        stages = (self.engine.get_device_state(mouse["id"]) or {}).get("dpi_stages")
         if not stages or not stages.get("stages"):
             raise LookupError(f"Couldn't read the DPI stages of the {mouse['name']}")
         count, active = len(stages["stages"]), stages["active"]
@@ -89,15 +84,15 @@ class DeviceActions:
         else:
             stage = active % count + 1
         if stage != active:
-            self.razer.set_performance(mouse["id"], None, None, None, dpi_stage=stage)
+            self.engine.set_performance(mouse["id"], None, None, None, dpi_stage=stage)
         x, y = stages["stages"][stage - 1]
         dpi = f"{x}" if x == y else f"{x} × {y}"
         return f"{mouse['name']}: DPI stage {stage} of {count} ({dpi} DPI)"
 
     def _smart_reel(self, key):
         mouse = self._with(key, "has_smart_reel", "No connected mouse has Smart Reel")
-        on = not (self.razer.get_device_state(mouse["id"]) or {}).get("smart_reel")
-        self.razer.set_smart_reel(mouse["id"], on)
+        on = not (self.engine.get_device_state(mouse["id"]) or {}).get("smart_reel")
+        self.engine.set_smart_reel(mouse["id"], on)
         return f"{mouse['name']}: Smart Reel {'on' if on else 'off'}"
 
     # ---- lighting ------------------------------------------------------------------------
@@ -109,13 +104,13 @@ class DeviceActions:
         return device
 
     def _brightness_of(self, device):
-        brightness = (self.device_state(device["id"]) or {}).get("brightness")
+        brightness = (self.engine.get_device_state(device["id"]) or {}).get("brightness")
         if brightness is None:
             raise LookupError(f"Couldn't read the brightness of the {device['name']}")
         return brightness
 
     def _set_brightness(self, device, brightness):
-        self.lighting_for(device["id"]).set_brightness(device["id"], brightness)
+        self.engine.set_brightness(device["id"], brightness)
         return f"{device['name']}: brightness {brightness}%"
 
     def _brightness(self, key, step):
@@ -136,8 +131,7 @@ class DeviceActions:
         device = self._own(key)
         caps = device.get("capabilities", {})
         zone_effects = caps.get("zone_effects") or {"matrix": caps.get("effects") or []}
-        service = self.lighting_for(device["id"])
-        lighting = service.get_lighting(device["id"]) or {}
+        lighting = self.engine.get_lighting(device["id"]) or {}
         lead = "matrix" if "matrix" in zone_effects else next(iter(zone_effects), None)
         cycle = [e for e in CYCLE_EFFECTS if e in zone_effects.get(lead, ())]
         if not cycle:
@@ -151,7 +145,7 @@ class DeviceActions:
                 continue
             look = lighting.get(zone, {})
             colour = look.get("colour_hex") or now.get("colour_hex") or "#44d62c"
-            service.set_lighting(
+            self.engine.set_lighting(
                 device["id"],
                 zone,
                 effect,

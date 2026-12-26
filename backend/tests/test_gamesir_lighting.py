@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-from backend.src import gamesir_lighting as gs
-from backend.tests.client import api_client
+from backend.src.engine.drivers import gamesir_lighting as gs
+from backend.tests.client import api_client, use_driver
 
 PAD = gs.DEVICE_ID
 SLOT0 = gs.LIGHT_START + 1
@@ -623,8 +623,7 @@ def test_the_routes_reach_the_controller(client, t4k, monkeypatch):
     from backend.src import main
 
     lighting, controller, _, _ = t4k
-    monkeypatch.setattr(main, "gamesir_lighting", lighting)
-    monkeypatch.setattr(main, "FORCE_MOCK", False)
+    use_driver(monkeypatch, lighting, real_inputs=True)
     monkeypatch.setattr(main.input_devices, "list_devices", lambda: [gamesir_entry()])
     monkeypatch.setattr(main.input_devices, "get_device_state", lambda serial: {"name": "x"})
     [pad] = [d for d in client.get("/api/devices").json() if d["id"] == PAD]
@@ -642,27 +641,28 @@ def test_the_routes_reach_the_controller(client, t4k, monkeypatch):
     settle(t4k)
     assert frames(controller.slot(0))[0][3] == (0, 0, 255)  # dimmed by the controller
     assert controller.slot(0)[3] == 40
-    assert main.profile_manager.lighting_for(PAD) is lighting
+    assert main.engine.driver_for(PAD) is lighting
 
 
-def test_profiles_save_and_put_back_its_lights(t4k, tmp_path):
-    from backend.src.openrazer_stub import OpenRazerService
+def test_profiles_save_and_put_back_its_lights(t4k, tmp_path, monkeypatch):
+    from backend.src import input_devices
+    from backend.src.engine import Engine
+    from backend.src.engine.drivers.openrazer_stub import OpenRazerService
     from backend.src.profiles import ProfileManager, ProfileStore
     from backend.tests.test_profiles import FakeRemaps
 
     lighting, controller, _, _ = t4k
     entry = gamesir_entry()
     entry["capabilities"].update(lighting.capabilities())
-    razer = OpenRazerService()
+    remaps = FakeRemaps()
     manager = ProfileManager(
         ProfileStore(tmp_path / "profiles", tmp_path / "state.json"),
-        razer,
-        FakeRemaps(),
+        Engine([lighting], OpenRazerService(), remaps),
+        remaps,
         lambda: [entry],
         True,
-        lighting_for=lambda serial: lighting if lighting.handles(serial) else razer,
-        device_state=lambda serial: {"name": "GameSir T4 Kaleid", **lighting.state(serial)},
     )
+    monkeypatch.setattr(input_devices, "get_device_state", lambda serial: {"name": gs.NAME})
     lighting.set_lighting(PAD, "left", "static", "#ff0000", 3)
     lighting.set_lighting(PAD, "right", "breath", "#0000ff", 3)
     lighting.set_brightness(PAD, 60)
@@ -741,7 +741,7 @@ def test_the_report_rate_rumble_and_lights_timer_are_written(t4k):
     lighting, controller, clock, _ = t4k
     as_shipped(controller)
     before = bytes(controller.profile)
-    shown = lighting.set_settings(PAD, report_rate=1000, rumble=[80, 40], lights_off=0)
+    shown = lighting.set_controller_settings(PAD, report_rate=1000, rumble=[80, 40], lights_off=0)
     assert shown["report_rate"] == 1000 and shown["pending"] and not shown["known"]
     assert lighting.tick(clock.now) == pytest.approx(gs.QUIET_SECONDS)
     assert settle(t4k) is None
@@ -760,7 +760,7 @@ def test_the_report_rate_rumble_and_lights_timer_are_written(t4k):
 def test_reading_the_settings_writes_nothing(t4k):
     lighting, controller, _, _ = t4k
     as_shipped(controller)
-    lighting.read_settings(PAD)
+    lighting.read_controller_settings(PAD)
     settle(t4k)
     assert controller.writes() == [] and controller.sent[-1] == gs.EXIT_APP_MODE
     state = lighting.state(PAD)["controller"]
@@ -775,7 +775,7 @@ def test_reading_the_settings_writes_nothing(t4k):
 def test_the_same_settings_again_write_nothing(t4k):
     lighting, controller, _, _ = t4k
     as_shipped(controller)
-    lighting.set_settings(PAD, report_rate=250, rumble=[60, 60])
+    lighting.set_controller_settings(PAD, report_rate=250, rumble=[60, 60])
     settle(t4k)
     assert controller.writes() == []
 
@@ -792,7 +792,7 @@ def test_a_setting_that_doesnt_stick_is_reported(t4k):
 
     FakeLink.send = stuck
     try:
-        lighting.set_settings(PAD, report_rate=500)
+        lighting.set_controller_settings(PAD, report_rate=500)
         for _ in range(gs.RETRIES + 1):
             clock.now += gs.RETRY_SECONDS
             lighting.tick(clock.now)
@@ -806,7 +806,7 @@ def test_a_setting_that_doesnt_stick_is_reported(t4k):
 def test_settings_left_unsent_survive_a_restart(t4k, tmp_path):
     lighting, controller, clock, _ = t4k
     as_shipped(controller)
-    lighting.set_settings(PAD, lights_off=5)
+    lighting.set_controller_settings(PAD, lights_off=5)
     again = gs.GameSirLighting(
         path=lighting.path,
         find_app=controller.find_app,
@@ -829,8 +829,7 @@ def test_the_controller_settings_routes(client, t4k, monkeypatch):
 
     lighting, controller, _, _ = t4k
     as_shipped(controller)
-    monkeypatch.setattr(main, "gamesir_lighting", lighting)
-    monkeypatch.setattr(main, "FORCE_MOCK", False)
+    use_driver(monkeypatch, lighting, real_inputs=True)
     monkeypatch.setattr(main.input_devices, "list_devices", lambda: [gamesir_entry()])
     monkeypatch.setattr(main.input_devices, "get_device_state", lambda serial: {"name": "x"})
     [pad] = [d for d in client.get("/api/devices").json() if d["id"] == PAD]

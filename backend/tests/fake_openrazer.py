@@ -135,8 +135,8 @@ def load_service(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "openrazer", package)
     monkeypatch.setitem(sys.modules, "openrazer.client", client)
     monkeypatch.setitem(sys.modules, "dbus", types.SimpleNamespace(SessionBus=SessionBus))
-    monkeypatch.delitem(sys.modules, "backend.src.openrazer_service", raising=False)
-    module = importlib.import_module("backend.src.openrazer_service")
+    monkeypatch.delitem(sys.modules, "backend.src.engine.drivers.openrazer_service", raising=False)
+    module = importlib.import_module("backend.src.engine.drivers.openrazer_service")
 
     def hid_names(pattern):
         pid = int(pattern.split(":")[2].split(".")[0], 16)
@@ -145,4 +145,4 @@ def load_service(tmp_path, monkeypatch):
     monkeypatch.setattr(module.glob, "glob", hid_names)
     svc = module.OpenRazerService(frames=FrameStore(tmp_path / "frames.json"))
     yield svc, daemon
-    sys.modules.pop("backend.src.openrazer_service", None)
+    sys.modules.pop("backend.src.engine.drivers.openrazer_service", None)
