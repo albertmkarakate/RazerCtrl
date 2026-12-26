@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react';
  */
 export const DASHBOARD_KEY = 'razerctrl.dashboard';
 
-export type DashboardCard = 'hero' | 'devices' | 'performance' | 'profile';
+export type DashboardCard = 'hero' | 'devices' | 'performance';
 export type StatItem =
   | 'cpu'
   | 'cores'
@@ -25,7 +25,6 @@ export const CARDS: { id: DashboardCard; label: string; hint: string }[] = [
   { id: 'hero', label: 'Welcome banner', hint: 'The greeting, connected devices, lowest battery and setup state' },
   { id: 'devices', label: 'Devices', hint: 'A card for each connected device' },
   { id: 'performance', label: 'System performance', hint: 'Live readings of this computer' },
-  { id: 'profile', label: 'Active profile', hint: 'The last profile applied, and a quick switch' },
 ];
 
 export const STAT_ITEMS: { id: StatItem; label: string; hint: string }[] = [
@@ -66,7 +65,7 @@ export interface DashboardSettings {
 }
 
 export const DEFAULT_DASHBOARD: DashboardSettings = {
-  cards: { hero: true, devices: true, performance: true, profile: true },
+  cards: { hero: true, devices: true, performance: true },
   level: 'standard',
   custom: LEVEL_ITEMS.standard,
   hiddenDrives: [],

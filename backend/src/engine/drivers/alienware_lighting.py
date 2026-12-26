@@ -32,7 +32,8 @@ import threading
 import time
 from pathlib import Path
 
-from .frames import check_frame, to_rgb
+from ...frames import check_frame, to_rgb
+from ..driver import IDLE, OK, PROBLEM, Driver
 from .keyboard_lighting import ScreenSaver
 
 logger = logging.getLogger(__name__)
@@ -203,9 +204,12 @@ def look_reports(zone_ids, looks, brightness):
     return reports
 
 
-class AlienwareLighting:
+class AlienwareLighting(Driver):
     """The case lighting of an Alienware desktop: its looks, saved in alienware_lighting.json,
     and the thread that sends them. The device's id is "alienware:<catalog id>"."""
+
+    id = "alienware"
+    name = "Alienware case lights"
 
     def __init__(
         self,
@@ -329,7 +333,14 @@ class AlienwareLighting:
             "zone_effects": {"matrix": list(EFFECTS), **{z: list(ZONE_EFFECTS) for z in zones}},
         }
 
-    def devices(self):
+    def status(self):
+        if not self.enabled or self._status == "absent":
+            return IDLE, "This computer has no Alienware lighting controller."
+        if self._status == "ok":
+            return OK, "Sends its looks to the case's lighting controller."
+        return PROBLEM, NOTES[self._status]
+
+    def get_devices(self):
         """The case lighting as a device entry, while its controller is there."""
         if not self.enabled or self._status == "absent":
             return []
@@ -363,12 +374,12 @@ class AlienwareLighting:
             }
         ]
 
-    def device_state(self, device_id):
+    def get_device_state(self, device_id):
         try:
             self._check_id(device_id)
         except LookupError:
             return None
-        entry = self.devices()[0]
+        entry = self.get_devices()[0]
         state = {
             "serial": entry["id"],
             "name": entry["name"],
@@ -384,7 +395,7 @@ class AlienwareLighting:
                 state["lights_off_with_screensaver"] = self._settings["off_with_screensaver"]
         return state
 
-    # ---- the lighting API (like OpenRazerService's) -----------------------------------------
+    # ---- the lighting API (see ../driver.py) -------------------------------------------------
 
     def _looks(self):
         """Every zone's look in "app" mode, filling in the default for zones never set."""

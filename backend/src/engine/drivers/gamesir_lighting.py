@@ -47,7 +47,8 @@ import threading
 import time
 from pathlib import Path
 
-from .frames import check_frame, to_rgb
+from ...frames import check_frame, to_rgb
+from ..driver import IDLE, OK, PROBLEM, Driver
 
 try:
     import evdev
@@ -331,7 +332,7 @@ def rumble_magic(path):
     """Rumble "T4KAPP" on an event node, as GameSir's app does to put the controller in app mode.
     The rumble ioctls are made directly (see remapper.py); writing to the node works while the
     remapper grabs it, since a grab keeps only events from other readers."""
-    from .remapper import _erase_effect, _upload_effect
+    from ...remapper import _erase_effect, _upload_effect
 
     dev = evdev.InputDevice(path)
     effect = ff.Effect(
@@ -456,9 +457,12 @@ def changed_span(old, new):
     return (diff[0], diff[-1]) if diff else None
 
 
-class GameSirLighting:
+class GameSirLighting(Driver):
     """The T4 Kaleid's lighting: the looks, saved in gamesir_lighting.json, and the thread that
     saves them to the controller. Its device is the controller as input_devices lists it."""
+
+    id = "gamesir"
+    name = "GameSir controllers"
 
     def __init__(
         self,
@@ -598,6 +602,16 @@ class GameSirLighting:
         if not self._reachable():
             raise ValueError(NOTES["no-access"])
 
+    def status(self):
+        if not self.enabled or not self._present():
+            return IDLE, "Plug a T4 Kaleid in with its cable to set its lights and settings."
+        if not self._reachable():
+            return PROBLEM, NOTES["no-access"]
+        return (OK if self._status == "ok" else PROBLEM), NOTES[self._status]
+
+    def capabilities_for(self, device):
+        return self.capabilities()
+
     def capabilities(self):
         """Capabilities to put on the controller's device entry."""
         if not self.enabled:
@@ -644,7 +658,7 @@ class GameSirLighting:
             "status": self._status,
         }
 
-    # ---- the lighting API (like OpenRazerService's) ---------------------------------------------
+    # ---- the lighting API (see ../driver.py) -----------------------------------------------------
 
     def _looks(self):
         zones = self._settings["zones"]
@@ -705,7 +719,7 @@ class GameSirLighting:
 
     # ---- the controller's settings -------------------------------------------------------------
 
-    def set_settings(self, device_id, report_rate=None, rumble=None, lights_off=None):
+    def set_controller_settings(self, device_id, report_rate=None, rumble=None, lights_off=None):
         """Change the report rate (Hz), the rumble strength ([left, right], %) or the minutes
         before the lights sleep (0: never). Sent a moment after the last change, like the
         lighting. Returns the settings as they'll be."""
@@ -719,7 +733,7 @@ class GameSirLighting:
         with self._lock:
             return self._controller_state()
 
-    def read_settings(self, device_id):
+    def read_controller_settings(self, device_id):
         """Read the settings from the controller, in a moment. (Like a change, this takes the
         controller out of XInput mode for about two seconds.)"""
         self._require_ready(device_id)

@@ -15,7 +15,8 @@ import re
 import shlex
 from pathlib import Path
 
-from .gamesir_lighting import rule_installed
+from . import controller_order
+from .engine.drivers.gamesir_lighting import rule_installed
 from .thermal_modes import MODULE_COMMAND as THERMAL_MODULE_COMMAND
 from .thermal_modes import RULE_COMMAND as THERMAL_RULE_COMMAND
 
@@ -762,6 +763,48 @@ def controller_lighting_check():
     return _check(id_, label, "ok", f"The Ctrl app can reach your {name}'s lighting.")
 
 
+def controller_order_command(pads):
+    """Opens the USB nodes of these controllers, by (vendor, product), to the input group."""
+    rules = " ".join(
+        f'\'SUBSYSTEM=="usb", ENV{{DEVTYPE}}=="usb_device", ATTR{{idVendor}}=="{vendor}",'
+        f' ATTR{{idProduct}}=="{product}", GROUP="input", MODE="0664"\''
+        for vendor, product in pads
+    )
+    return (
+        f"printf '%s\\n' {rules}"
+        " | sudo tee /etc/udev/rules.d/99-razerctrl-controllers.rules"
+        " && sudo udevadm control --reload"
+        " && sudo udevadm trigger --action=change --subsystem-match=usb"
+    )
+
+
+def controller_order_check():
+    """Whether a remapped controller's copy can go ahead of the real one, which games that use
+    only the first controller need (controller_order.py). Shown only while one that can is
+    plugged in."""
+    pads = controller_order.connected()
+    if not pads:
+        return None
+    id_, label = "controller-order", "Remapped controllers in games"
+    closed = [pad for pad in pads if not pad.movable()]
+    names = _join(dict.fromkeys(pad.name for pad in closed or pads))
+    if not closed:
+        return _check(
+            id_, label, "ok", f"While remapped, games get the copy of your {names} first."
+        )
+    ids = {pad.ids for pad in pads if all(re.fullmatch("[0-9a-f]{4}", i) for i in pad.ids)}
+    return _check(
+        id_,
+        label,
+        "info",
+        f"While your {names} is remapped, games see two controllers, and the first is silent. A"
+        " game that uses only the first won't respond. Without remapping it works as normal.",
+        "To remap it in every game, let the input group reach it over USB, so the Ctrl app can put"
+        " its copy first. You also need to be in that group.",
+        controller_order_command(sorted(ids)),
+    )
+
+
 def steam_check():
     label = "Steam Input"
     if STEAM_PAD in _read("/proc/bus/input/devices"):
@@ -903,6 +946,7 @@ def run_checks(mode, forced_mock, daemon_running, daemon_version):
         ("case-lighting", "Case lighting (/dev/hidraw)", case_lighting_check),
         ("thermal-mode", "Thermal mode", thermal_mode_check),
         ("controller-lighting", "Controller lighting (/dev/hidraw)", controller_lighting_check),
+        ("controller-order", "Remapped controllers in games", controller_order_check),
         ("steam", "Steam Input", steam_check),
         ("drive-temps", "Drive temperatures", drive_temps_check),
         ("service", "Ctrl app service", service_check),

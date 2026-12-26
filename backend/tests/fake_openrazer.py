@@ -96,9 +96,11 @@ class FakeDevice:
 
 
 class Daemon:
-    """What the fake daemon and system show: its D-Bus name, the devices and their HID names."""
+    """What the fake daemon and system show: the session bus's ID, the daemon's name on it, the
+    devices and their HID names."""
 
     def __init__(self):
+        self.bus = "aaaa"
         self.owner = ":1.5"
         self.devices = [
             FakeDevice("PAD", "Razer Tartarus V2", 0x022B, (4, 6)),
@@ -126,6 +128,11 @@ def load_service(tmp_path, monkeypatch):
             assert name == "org.razer"
             return daemon.owner
 
+        def call_blocking(self, name, path, interface, method, signature, arguments):
+            assert (name, path) == ("org.freedesktop.DBus", "/org/freedesktop/DBus")
+            assert (interface, method) == ("org.freedesktop.DBus", "GetId")
+            return daemon.bus
+
     client = types.ModuleType("openrazer.client")
     client.DaemonNotFound = DaemonNotFound
     client.DeviceManager = DeviceManager
@@ -135,8 +142,8 @@ def load_service(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "openrazer", package)
     monkeypatch.setitem(sys.modules, "openrazer.client", client)
     monkeypatch.setitem(sys.modules, "dbus", types.SimpleNamespace(SessionBus=SessionBus))
-    monkeypatch.delitem(sys.modules, "backend.src.openrazer_service", raising=False)
-    module = importlib.import_module("backend.src.openrazer_service")
+    monkeypatch.delitem(sys.modules, "backend.src.engine.drivers.openrazer_service", raising=False)
+    module = importlib.import_module("backend.src.engine.drivers.openrazer_service")
 
     def hid_names(pattern):
         pid = int(pattern.split(":")[2].split(".")[0], 16)
@@ -145,4 +152,4 @@ def load_service(tmp_path, monkeypatch):
     monkeypatch.setattr(module.glob, "glob", hid_names)
     svc = module.OpenRazerService(frames=FrameStore(tmp_path / "frames.json"))
     yield svc, daemon
-    sys.modules.pop("backend.src.openrazer_service", None)
+    sys.modules.pop("backend.src.engine.drivers.openrazer_service", None)

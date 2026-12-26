@@ -172,9 +172,11 @@ PAGES = (
     "/macros",
     "/profiles",
     "/power-mode",
+    "/engine",
     "/thermal-mode",
     "/gpu",
     "/app-rules",
+    "/remap",
 )
 for path in PAGES:
     get(path)

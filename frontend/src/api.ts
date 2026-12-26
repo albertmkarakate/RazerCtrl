@@ -72,6 +72,8 @@ export interface RemapState {
    */
   sends: Record<string, string>;
   active: boolean;
+  /** A controller being remapped: whether games see its copy before the real one, which is silent. */
+  in_front?: boolean | null;
   error: string | null;
   /** Bound controls that won't change, with the reason. */
   not_applied: Record<string, string>;
@@ -79,6 +81,16 @@ export interface RemapState {
   mock?: boolean;
   /** Keys a keyboard stops sending while you play; runs whether remapping is on or not. */
   game_mode?: GameMode;
+}
+
+/** The switch for all remapping (Game mode included) from GET /api/remap. */
+export interface Remapping {
+  available: boolean;
+  /** Off: the app holds no device, and each one's own settings are kept. */
+  on: boolean;
+  /** remap_ids of the devices set up to be remapped, and of those being remapped now. */
+  remapped: string[];
+  active: string[];
 }
 
 export type GameModeBlock = 'meta' | 'alt_tab' | 'alt_f4';
@@ -481,6 +493,19 @@ export interface SystemCheck {
   command: string | null;
 }
 
+/** One part of the Ctrl Engine from GET /api/engine: a driver, the remapper or a separate program. */
+export interface EnginePart {
+  id: string;
+  name: string;
+  /** The separate program it goes through; null when the app reaches the devices itself. */
+  service: string | null;
+  /** idle: nothing of its kind is connected; off: optional, and not turned on. */
+  state: 'ok' | 'idle' | 'off' | 'problem' | 'mock';
+  detail: string;
+  /** Names of its connected devices. */
+  devices: string[];
+}
+
 /** The firmware's thermal mode (the kernel's platform profile), such as an Alienware's. */
 export type ThermalProfile =
   | 'low-power'
@@ -656,6 +681,8 @@ export const api = {
   getSystemChecks: () =>
     request<{ checks: SystemCheck[] }>('/system/checks').then((r) => r.checks),
 
+  getEngine: () => request<{ parts: EnginePart[] }>('/engine').then((r) => r.parts),
+
   getDevices: () => request<Device[]>('/devices'),
 
   getSystemStats: () => request<SystemStats>('/system/stats'),
@@ -681,6 +708,8 @@ export const api = {
   getQuality: () => request<QualityState>('/audio/quality'),
   setRateMatch: (match: boolean, rates?: number[]) => put<QualityState>('/audio/quality', { match, rates }),
 
+  getRemapping: () => request<Remapping>('/remap'),
+  setRemapping: (on: boolean) => put<Remapping>('/remap', { on }),
   getRemap: (remapId: string) => request<RemapState>(`/remap/${encodeURIComponent(remapId)}`),
   putGameMode: (remapId: string, gameMode: GameMode) =>
     put<RemapState>(`/remap/${encodeURIComponent(remapId)}/game-mode`, gameMode),

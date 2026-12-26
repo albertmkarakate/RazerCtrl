@@ -2,19 +2,24 @@
 
 import glob
 import logging
+import threading
 
 import dbus
 from openrazer.client import DaemonNotFound, DeviceManager
 from openrazer.client import constants as razer_constants
 
-from .dpi import check_stages
-from .frames import FrameStore, check_frame, to_rgb
-from .power import check_idle_time, check_low_battery
+from ...dpi import check_stages
+from ...frames import FrameStore, check_frame, to_rgb
+from ...power import check_idle_time, check_low_battery
+from ..driver import OK, PROBLEM, Driver
 
 logger = logging.getLogger(__name__)
 
 # Polling rates to offer when the daemon can't tell us what a device supports.
 DEFAULT_POLL_RATES = [125, 500, 1000]
+
+# How often to check that per-key colours are still showing (see frames.py).
+FRAME_CHECK_SECONDS = 5
 
 # UI effect names -> OpenRazer fx method that must exist for the effect to be offered.
 EFFECT_METHODS = {
@@ -63,11 +68,39 @@ MISC_ZONES = {
 }
 
 
-class OpenRazerService:
+class OpenRazerService(Driver):
+    id = "razer"
+    name = "Razer devices"
+    service = "OpenRazer"
+
     def __init__(self, frames=None):
         self.manager = None
+        self._stop = threading.Event()
         self.frames = frames if frames is not None else FrameStore()
         self._connect()
+
+    # ---- running -------------------------------------------------------------------
+
+    def start(self):
+        threading.Thread(target=self._keep_frames, name="frames", daemon=True).start()
+
+    def shutdown(self):
+        self._stop.set()
+
+    def _keep_frames(self):
+        """Draw per-key colours again when the daemon has put the old effect back, after the
+        device was plugged in again or the daemon restarted."""
+        while not self._stop.wait(FRAME_CHECK_SECONDS):
+            try:
+                for serial in self.restore_frames():
+                    logger.info("Drew the per-key colours of %s again", serial)
+            except Exception as e:
+                logger.debug("Checking per-key colours failed: %s", e)
+
+    def status(self):
+        if self.check_daemon():
+            return OK, "Through OpenRazer's service and kernel drivers."
+        return PROBLEM, "OpenRazer's service isn't running: the Setup tab has the command."
 
     # ---- daemon / device lookup -------------------------------------------------
 
@@ -282,9 +315,14 @@ class OpenRazerService:
 
     def _marker(self, device):
         """What changes when the device is plugged in again (its HID device names) or the
-        daemon restarts (its D-Bus name)."""
+        daemon restarts (its D-Bus name). Both often come back the same after the computer
+        restarts, and the D-Bus name after logging in again, so the session bus's own ID, a new
+        one each time it starts, goes with the name."""
         try:
-            owner = str(dbus.SessionBus().get_name_owner("org.razer"))
+            bus = dbus.SessionBus()
+            name = "org.freedesktop.DBus"
+            bus_id = bus.call_blocking(name, "/org/freedesktop/DBus", name, "GetId", "", ())
+            owner = f"{bus_id}{bus.get_name_owner('org.razer')}"
         except Exception:
             owner = None
         hid = sorted(

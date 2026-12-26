@@ -359,6 +359,32 @@ def test_controller_lighting_check(system, monkeypatch):
     assert sc.controller_lighting_check() is not None
 
 
+def test_controller_order_check(monkeypatch):
+    pads = []
+    monkeypatch.setattr(sc.controller_order, "connected", lambda: pads)
+    assert sc.controller_order_check() is None  # no controller it could be done for
+
+    def pad(vendor, product, name, movable):
+        return types.SimpleNamespace(ids=(vendor, product), name=name, movable=lambda: movable)
+
+    pads[:] = [pad("3537", "1004", "GameSir T4 Kaleid", True)]
+    assert sc.controller_order_check()["status"] == "ok"
+    pads[:] += [pad("045e", "028e", "Xbox 360 pad", False), pad('"; rm', "028e", "Odd one", False)]
+    closed = sc.controller_order_check()
+    assert closed["status"] == "info"  # nothing is wrong until it's remapped
+    assert "Xbox 360 pad and Odd one" in closed["detail"] and "GameSir" not in closed["detail"]
+    # The file is written whole, so it keeps the controllers that are open already. IDs that
+    # aren't IDs never reach the command.
+    words = shlex.split(closed["command"])
+    assert words[:2] == ["printf", "%s\\n"] and "rm" not in closed["command"]
+    assert words[2:4] == [
+        f'SUBSYSTEM=="usb", ENV{{DEVTYPE}}=="usb_device", ATTR{{idVendor}}=="{vendor}",'
+        f' ATTR{{idProduct}}=="{product}", GROUP="input", MODE="0664"'
+        for vendor, product in (("045e", "028e"), ("3537", "1004"))
+    ]
+    assert words[4:7] == ["|", "sudo", "tee"]
+
+
 def test_steam_check(system):
     system("/proc/bus/input/devices", "I: Bus=0003 Vendor=046d Product=c52b Version=0111\n")
     assert sc.steam_check()["status"] == "ok"

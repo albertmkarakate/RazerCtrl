@@ -177,12 +177,15 @@ describe('the app, against the mock backend', () => {
     await screen.findByText('Razer Tartarus V2');
     await open(/^System/);
     const tabs = within(screen.getByRole('tablist', { name: 'System' })).getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Setup1 problem', 'Appearance', 'Dashboard', 'About']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Setup1 problem', 'Engine', 'Appearance', 'Dashboard', 'About']);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Ctrl app service');
 
     // Arrow keys move along the tabs, as in any tab list.
     tabs[0].focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Engine' })).toHaveFocus();
+    expect(await screen.findByRole('heading', { name: 'Inside the Ctrl app' })).toBeInTheDocument();
     await userEvent.keyboard('{ArrowRight}');
     expect(screen.getByRole('tab', { name: 'Appearance' })).toHaveFocus();
     expect(screen.getByRole('radiogroup', { name: 'Theme' })).toBeInTheDocument();
@@ -284,13 +287,15 @@ describe('the app, against the mock backend', () => {
     await userEvent.click(button);
     const menu = screen.getByRole('menu', { name: 'Profiles' });
     const items = within(menu).getAllByRole('menuitemradio');
-    expect(items.map((i) => i.textContent)).toEqual(['Work', 'Games', 'Travel']);
+    expect(items.map((i) => i.textContent)).toEqual([expect.stringMatching(/^WorkApplied .*2026/), 'Games', 'Travel']);
     expect(items[0]).toHaveAttribute('aria-checked', 'true');
     expect(items[0]).toHaveFocus();
     // None of Travel's devices are connected.
     expect(items[2]).toHaveAttribute('aria-disabled', 'true');
     await userEvent.keyboard('{ArrowDown}');
     expect(items[1]).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(within(menu).getByRole('menuitem', { name: /New profile/ })).toHaveFocus();
     await userEvent.keyboard('{ArrowDown}');
     expect(within(menu).getByRole('menuitem', { name: /Manage profiles/ })).toHaveFocus();
     await userEvent.keyboard('{Escape}');
@@ -411,11 +416,40 @@ describe('the app, against the mock backend', () => {
     expect(await screen.findByText('Off · the device works as normal')).toBeInTheDocument();
     expect(screen.getByText(/A mock device: its bindings are kept until the Ctrl app stops/)).toBeInTheDocument();
     expect(screen.queryByText(/Left Ctrl \+ Left Alt/)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('switch'));
+    await userEvent.click(screen.getByRole('switch', { name: 'Send these bindings to the device' }));
     expect(await screen.findByText('Active · 1 binding on the device')).toBeInTheDocument();
     expect(calls.filter((c) => c.method === 'PUT')).toEqual([
       { method: 'PUT', path: '/remap/razer:tartarus-v2', body: { enabled: true, bindings: { KEY_1: 'key:KEY_W' }, sends: {} } },
     ]);
+    noProblem();
+  });
+
+  it('switches all remapping off from the top bar, and back on from Customize', async () => {
+    let on = true;
+    const device = () => ({ ...TARTARUS_REMAP, enabled: true, active: on });
+    const all = () => ({ available: true, on, remapped: ['razer:tartarus-v2'], active: on ? ['razer:tartarus-v2'] : [] });
+    ({ calls } = mockApi({
+      ...backend(),
+      '/remap': all,
+      '/remap/razer:tartarus-v2': device,
+      'PUT /remap': (body) => {
+        on = (body as { on: boolean }).on;
+        return all();
+      },
+    }));
+    render(<App />);
+    await screen.findByText('Razer Tartarus V2');
+    await open(/^Keypad/);
+    await userEvent.click(await screen.findByRole('button', { name: 'Customize' }));
+    expect(await screen.findByText('Active · 1 binding on the device')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('switch', { name: 'All remapping' }));
+    expect(await screen.findByText('Paused · the device works as normal')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'All remapping' })).not.toBeChecked();
+    // This device's own switch stays as it was.
+    expect(screen.getByRole('switch', { name: 'Stop remapping this device' })).toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: 'Turn it on' }));
+    expect(await screen.findByText('Active · 1 binding on the device')).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([{ on: false }, { on: true }]);
     noProblem();
   });
 
@@ -425,7 +459,7 @@ describe('the app, against the mock backend', () => {
     for (const page of [/^Mouse/, /^Keyboard/]) {
       await open(page);
       await userEvent.click(await screen.findByRole('button', { name: 'Customize' }));
-      expect(await screen.findByRole('switch')).toBeInTheDocument();
+      expect(await screen.findByRole('switch', { name: 'Send these bindings to the device' })).toBeInTheDocument();
       expect(screen.queryByText(/can't be remapped from here/)).not.toBeInTheDocument();
     }
     for (const path of ['/remap/razer:viper-ultimate', '/remap/razer:blackwidow-v3-pro'])
@@ -465,6 +499,38 @@ describe('the app, against the mock backend', () => {
     await userEvent.click(save);
     await waitFor(() => expect(saved).toEqual({ name: 'Movie night', devices: {}, replace: false, sound: true }));
     noProblem();
+  });
+
+  it('starts a new profile from the top bar', async () => {
+    ({ calls } = mockApi({
+      ...backend(),
+      '/remap/razer:tartarus-v2': TARTARUS_REMAP,
+      '/profiles': { profiles: [], active: null },
+    }));
+    await reloadProfiles();
+    render(<App />);
+    await screen.findByText('Razer Tartarus V2');
+    // The dashboard has no card for this: the menu does it all.
+    expect(screen.queryByText('Active Profile')).not.toBeInTheDocument();
+    const newProfile = async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Profile: none applied' }));
+      await userEvent.click(screen.getByRole('menuitem', { name: /New profile/ }));
+    };
+    await newProfile();
+    expect(await screen.findByPlaceholderText(/e.g. FPS/)).toHaveFocus();
+
+    // Also from the Profiles page itself, and only when asked: coming back later opens no form.
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByPlaceholderText(/e.g. FPS/)).not.toBeInTheDocument();
+    await newProfile();
+    expect(await screen.findByPlaceholderText(/e.g. FPS/)).toHaveFocus();
+    await open(/^Dashboard/);
+    await screen.findByText('Razer Tartarus V2');
+    await open(/^Profiles/);
+    expect(await screen.findByRole('heading', { name: /PROFILES/i, level: 1 })).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/e.g. FPS/)).not.toBeInTheDocument();
+    noProblem();
+    expect(changes()).toEqual([]);
   });
 
   it('has a PC page with the computer’s performance and an Alienware’s case lights', async () => {

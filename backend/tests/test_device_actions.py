@@ -4,7 +4,7 @@ OpenRazer daemon: nothing reaches a real device."""
 import pytest
 
 from backend.src.device_actions import DeviceActions
-from backend.src.openrazer_stub import OpenRazerService
+from backend.src.engine.drivers.openrazer_stub import OpenRazerService
 from backend.src.profiles import ProfileManager, ProfileStore
 
 MOUSE, KEYBOARD = "viper-mock-001", "blackwidow-mock-001"
@@ -41,17 +41,15 @@ def mock():
 def make(service, profiles=None, devices=None):
     """Device actions on the service's devices, each with a remap key of razer:<its id>."""
 
-    def list_devices():
-        found = service.get_devices() if devices is None else devices
-        return [dict(d, remap_id=f"razer:{d['id']}") for d in found]
+    class Engine:
+        def __getattr__(self, name):
+            return getattr(service, name)
 
-    return DeviceActions(
-        service,
-        lambda serial: service,
-        service.get_device_state,
-        profiles or Profiles([]),
-        list_devices,
-    )
+        def get_devices(self):
+            found = service.get_devices() if devices is None else devices
+            return [dict(d, remap_id=f"razer:{d['id']}") for d in found]
+
+    return DeviceActions(Engine(), profiles or Profiles([]))
 
 
 def stage(mock):

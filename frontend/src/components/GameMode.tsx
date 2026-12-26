@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Gamepad2 } from 'lucide-react';
 import { api, type GameMode as GameModeState, type GameModeBlock, type RemapState } from '../api';
+import { useRemapping } from '../data/remapping';
+import { RemappingOffNote } from './RemappingSwitch';
 import { Switch } from './Switch';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -17,6 +19,7 @@ export function GameMode({ remapId, first }: { remapId: string; first: boolean }
   const [remap, setRemap] = useState<RemapState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const off = useRemapping().remapping?.on === false;
 
   useEffect(() => {
     let cancelled = false;
@@ -27,7 +30,7 @@ export function GameMode({ remapId, first }: { remapId: string; first: boolean }
     return () => {
       cancelled = true;
     };
-  }, [remapId]);
+  }, [remapId, off]);
 
   if (!remap) {
     return error ? <p className="text-[11px] text-red-300">Can't load Game mode: {error}</p> : null;
@@ -95,10 +98,13 @@ export function GameMode({ remapId, first }: { remapId: string; first: boolean }
             ? `On: ${BLOCKS.filter((b) => game.block.includes(b.id))
                 .map((b) => b.label)
                 .join(', ')} blocked.${remap.mock ? ' (Mock device: nothing is blocked.)' : ''}`
+            : game.enabled && off
+              ? 'Not running while all remapping is off.'
             : game.enabled
               ? `Not running${remap.error ? `: ${remap.error}` : ''}.`
               : 'Off.'}
       </p>
+      {game.enabled && <RemappingOffNote />}
       {error && (
         <p role="alert" className="text-[11px] text-red-300">
           {error}

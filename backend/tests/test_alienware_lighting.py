@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-from backend.src import alienware_lighting as aw
-from backend.tests.client import api_client
+from backend.src.engine.drivers import alienware_lighting as aw
+from backend.tests.client import api_client, use_driver
 
 AURORA = "alienware:aurora-r10"
 HEAD, RING, LETTERING = 0x00, 0x01, 0x03
@@ -123,7 +123,7 @@ def test_it_asks_the_controller_and_lists_the_pc(aurora):
     lighting, controller, _ = aurora
     lighting.tick(0.0)
     assert controller.sent == [aw.ASK_FIRMWARE, aw.ASK_CONFIG]  # the stored look is left showing
-    [device] = lighting.devices()
+    [device] = lighting.get_devices()
     assert device["id"] == AURORA and device["type"] == "pc"
     assert device["name"] == "Alienware Aurora Ryzen Edition"
     assert device["firmware"] == "1.1.7" and device["catalog_id"] == "alienware-aurora-r10"
@@ -135,7 +135,7 @@ def test_it_asks_the_controller_and_lists_the_pc(aurora):
         and "onboard" not in caps["zone_effects"]["ring"]
     )
     assert lighting.get_lighting(AURORA)["matrix"]["effect"] == "onboard"
-    state = lighting.device_state(AURORA)
+    state = lighting.get_device_state(AURORA)
     assert state["brightness"] == 100 and state["lights_off_with_screensaver"] is False
 
 
@@ -195,7 +195,7 @@ def test_brightness_dims_the_colours(aurora):
     lighting.set_brightness(AURORA, 50)
     lighting.tick(1.0)
     assert controller.looks()[RING] == [(aw.COLOUR, 1, 2, (128, 64, 0))]
-    assert lighting.device_state(AURORA)["brightness"] == 50
+    assert lighting.get_device_state(AURORA)["brightness"] == 50
     assert not any(r[1] == 0x26 for r in controller.sent)  # not the controller's own dimming
 
 
@@ -257,7 +257,7 @@ def test_an_unknown_platform_is_left_alone(aurora):
     controller.platform = 0x0811  # another Aurora, with 70 segments
     lighting.tick(0.0)
     assert controller.sent == [aw.ASK_FIRMWARE, aw.ASK_CONFIG]
-    [device] = lighting.devices()
+    [device] = lighting.get_devices()
     assert not device["capabilities"]["has_lighting"]
     assert "doesn't know" in device["capabilities"]["lighting_note"]
     with pytest.raises(ValueError, match="doesn't know"):
@@ -270,19 +270,19 @@ def test_a_root_only_controller(aurora):
     lighting, controller, _ = aurora
     controller.root_only = True
     lighting.tick(0.0)
-    [device] = lighting.devices()
+    [device] = lighting.get_devices()
     assert "System page" in device["capabilities"]["lighting_note"]
     assert lighting.get_lighting(device["id"]) == {}
     controller.root_only = False  # the rule was added
     lighting.tick(10.0)
-    assert lighting.devices()[0]["capabilities"]["has_lighting"]
+    assert lighting.get_devices()[0]["capabilities"]["has_lighting"]
 
 
 def test_no_controller(aurora):
     lighting, controller, _ = aurora
     controller.node = None
     lighting.tick(0.0)
-    assert lighting.devices() == [] and lighting.device_state(AURORA) is None
+    assert lighting.get_devices() == [] and lighting.get_device_state(AURORA) is None
     with pytest.raises(LookupError):
         lighting.get_lighting(AURORA)
 
@@ -293,7 +293,7 @@ def test_a_wrong_answer_drops_the_link_and_tries_again(aurora):
     controller.wrong = True
     lighting.tick(1.0)
     assert len(controller.sent) == 1 and controller.closed == 1  # stopped at the first answer
-    assert "stopped answering" in lighting.devices()[0]["capabilities"]["lighting_note"]
+    assert "stopped answering" in lighting.get_devices()[0]["capabilities"]["lighting_note"]
     controller.wrong = False
     controller.sent.clear()
     lighting.tick(10.0)
@@ -350,7 +350,7 @@ def test_looks_are_kept(aurora, tmp_path):
     )
     again.tick(0.0)
     assert again.get_lighting(AURORA)["ring"]["effect"] == "breath"
-    assert again.device_state(AURORA)["brightness"] == 30
+    assert again.get_device_state(AURORA)["brightness"] == 30
     # It's sent when the app starts: the controller forgets it when the PC is switched off.
     assert controller.looks()[RING][0] == (aw.MORPH, 2500, 64, (5, 16, 26))
 
@@ -372,7 +372,7 @@ def test_off_in_mock_mode(tmp_path):
         path=tmp_path / "a.json", enabled=False, open_link=controller.open, find=controller.find
     )
     lighting.start()
-    assert lighting._thread is None and lighting.devices() == [] and controller.opened == 0
+    assert lighting._thread is None and lighting.get_devices() == [] and controller.opened == 0
 
 
 def test_finding_the_controller(tmp_path):
@@ -388,22 +388,21 @@ def test_finding_the_controller(tmp_path):
 
 
 def test_profiles_save_and_put_back_the_case_lights(aurora, tmp_path):
-    from backend.src.openrazer_stub import OpenRazerService
+    from backend.src.engine import Engine
+    from backend.src.engine.drivers.openrazer_stub import OpenRazerService
     from backend.src.profiles import ProfileManager, ProfileStore
     from backend.tests.test_profiles import FakeRemaps
 
     lighting, controller = connected(aurora)
     lighting.tick(0.0)
-    [device] = lighting.devices()
-    razer = OpenRazerService()
+    [device] = lighting.get_devices()
+    remaps = FakeRemaps()
     manager = ProfileManager(
         ProfileStore(tmp_path / "profiles", tmp_path / "state.json"),
-        razer,
-        FakeRemaps(),
-        lighting.devices,
+        Engine([lighting], OpenRazerService(), remaps),
+        remaps,
+        lighting.get_devices,
         True,
-        lighting_for=lambda serial: lighting if lighting.handles(serial) else razer,
-        device_state=lighting.device_state,
     )
     lighting.set_lighting(AURORA, "head", "static", "#ff0000", 2)
     lighting.set_lighting(AURORA, "ring", "breath", "#0000ff", 3)
@@ -445,7 +444,7 @@ def test_the_routes_reach_the_controller(client, aurora, monkeypatch):
     from backend.src import main
 
     lighting, controller = connected(aurora)
-    monkeypatch.setattr(main, "alienware_lighting", lighting)
+    use_driver(monkeypatch, lighting)
     [pc] = [d for d in client.get("/api/devices").json() if d["id"] == AURORA]
     assert pc["capabilities"]["zones"] == ["matrix", "head", "ring", "lettering"]
     assert client.get(f"/api/device/{AURORA}").json()["connection"] == "Internal USB"
@@ -464,7 +463,7 @@ def test_the_routes_reach_the_controller(client, aurora, monkeypatch):
     frame = client.put(f"/api/lighting/{AURORA}/frame", json={"frame": [["#ff0000"]]})
     assert frame.status_code == 400
     assert client.get("/api/lighting/alienware:other").status_code == 404
-    assert main.profile_manager.lighting_for(AURORA) is lighting
+    assert main.engine.driver_for(AURORA) is lighting
 
 
 def test_the_mock_aurora(client):

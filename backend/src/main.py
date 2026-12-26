@@ -2,7 +2,6 @@ import base64
 import binascii
 import logging
 import os
-import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, HTTPException
@@ -13,17 +12,19 @@ from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
 
 from . import input_devices, system_check
-from .alienware_lighting import AlienwareLighting
 from .app_rules import AppRules
 from .battery_rules import BatteryRules
 from .device_actions import DeviceActions
-from .gamesir_lighting import GameSirLighting
+from .engine import Engine
+from .engine.drivers.alienware_lighting import AlienwareLighting
+from .engine.drivers.gamesir_lighting import GameSirLighting
+from .engine.drivers.keyboard_lighting import KeyboardLighting
+from .engine.drivers.openrazer_stub import OpenRazerService as MockOpenRazerService
+from .engine.services import service_parts
 from .gpu_lact import Gpu, GpuError, MockLactLink
-from .keyboard_lighting import KEYBOARDS, KeyboardLighting
 from .macros import MacroStore
 from .profiles import ProfileManager, ProfileStore
 from .request_guard import RequestGuard, is_local_bind
-from .openrazer_stub import OpenRazerService as MockOpenRazerService
 from .power_modes import MockLink as MockPowerLink, PowerModeError, PowerModes
 from .thermal_modes import MockThermalModes, ThermalError, ThermalModes
 from .mock_remapper import MockRemapManager
@@ -40,7 +41,7 @@ FORCE_MOCK = os.environ.get("RAZERCTRL_MOCK", "").lower() in ("1", "true", "yes"
 try:
     if FORCE_MOCK:
         raise ImportError("RAZERCTRL_MOCK is set")
-    from .openrazer_service import OpenRazerService
+    from .engine.drivers.openrazer_service import OpenRazerService
 except Exception as e:
     logger.warning(
         "OpenRazer unavailable (%s) - using MOCK devices. Hardware will NOT be changed.", e
@@ -52,25 +53,17 @@ except Exception as e:
 # against python-evdev's key names.
 REMAP_ENABLED = input_devices.available()
 macro_store = MacroStore()
-# Lighting of the non-Razer keyboards the app drives itself (the K587 PRO on its cable). Off in
-# forced mock mode, like remapping: it changes a real keyboard.
-keyboard_lighting = KeyboardLighting(enabled=not FORCE_MOCK)
-# An Alienware desktop's case lighting (alienware_lighting.py): off in forced mock mode too.
-alienware_lighting = AlienwareLighting(enabled=not FORCE_MOCK)
-# The GameSir T4 Kaleid's lighting (gamesir_lighting.py), saved on the controller: off in forced
-# mock mode too.
-gamesir_lighting = GameSirLighting(enabled=not FORCE_MOCK)
 
 
 def _razer_connections():
     """(remap key, USB ID) of each connected Razer device, so a remap follows its device to
     another connection (a mouse from its cable to its dongle) while the app isn't open."""
-    return [(input_devices.razer_key(name), usb_id) for name, usb_id in razer_service.connections()]
+    return [(input_devices.razer_key(name), usb_id) for name, usb_id in razer.connections()]
 
 
 if FORCE_MOCK:
     remap_manager = MockRemapManager(
-        macros=macro_store, connected=lambda: {d["remap_id"] for d in _all_devices()}
+        macros=macro_store, connected=lambda: {d["remap_id"] for d in engine.get_devices()}
     )
 else:
     remap_manager = RemapManager(macros=macro_store, discover=_razer_connections)
@@ -79,43 +72,17 @@ if REMAP_ENABLED:
     macro_store.listeners.append(remap_manager.refresh)
 
 
-# How often to check that per-key colours are still showing (see frames.py).
-FRAME_CHECK_SECONDS = 5
-_stop_frames = threading.Event()
-
-
-def _keep_frames():
-    """Draw per-key colours again when the daemon has put the old effect back, after the
-    device was plugged in again or the daemon restarted."""
-    while not _stop_frames.wait(FRAME_CHECK_SECONDS):
-        try:
-            for serial in razer_service.restore_frames():
-                logger.info("Drew the per-key colours of %s again", serial)
-        except Exception as e:
-            logger.debug("Checking per-key colours failed: %s", e)
-
-
 @asynccontextmanager
 async def lifespan(_app):
-    if REMAP_ENABLED:
-        remap_manager.start()
-    if BACKEND_MODE == "openrazer":
-        threading.Thread(target=_keep_frames, name="frames", daemon=True).start()
-    keyboard_lighting.start()
-    alienware_lighting.start()
-    gamesir_lighting.start()
+    engine.start()
     battery_rules.start()
     # Before app rules, which may change it: the mode picked on the PC page, if a restart lost it.
     thermal_modes.restore()
     app_rules.start()
     yield
-    _stop_frames.set()
     battery_rules.shutdown()
     app_rules.shutdown()
-    remap_manager.shutdown()
-    keyboard_lighting.shutdown()
-    alienware_lighting.shutdown()
-    gamesir_lighting.shutdown()
+    engine.shutdown()
 
 
 app = FastAPI(title="Ctrl API", lifespan=lifespan)
@@ -134,33 +101,39 @@ app.add_middleware(
 )
 
 try:
-    razer_service = OpenRazerService()
+    razer = OpenRazerService()
 except Exception as e:
     logger.warning("Could not start OpenRazer service (%s) - using MOCK devices.", e)
-    razer_service = MockOpenRazerService()
+    razer = MockOpenRazerService()
 
-BACKEND_MODE = "mock" if isinstance(razer_service, MockOpenRazerService) else "openrazer"
+BACKEND_MODE = "mock" if razer.mock else "openrazer"
 logger.info("Device backend: %s", BACKEND_MODE)
+
+# Every device goes through the engine, which picks its driver. The drivers of the app's own are
+# off in forced mock mode, like remapping: they change real devices.
+engine = Engine(
+    [
+        AlienwareLighting(enabled=not FORCE_MOCK),
+        GameSirLighting(enabled=not FORCE_MOCK),
+        KeyboardLighting(enabled=not FORCE_MOCK),
+    ],
+    razer,
+    remap_manager,
+    remap=REMAP_ENABLED,
+    mock=FORCE_MOCK,
+)
 
 profile_store = ProfileStore()
 profile_manager = ProfileManager(
     profile_store,
-    razer_service,
+    engine,
     remap_manager,
-    lambda: _all_devices(),
+    engine.get_devices,
     REMAP_ENABLED,
-    lighting_for=lambda serial: _lighting_for(serial),
-    device_state=lambda serial: _device_state(serial),
     sound=lambda: effects,
 )
 # Bindings that change a device (DPI, lighting, profiles) are done by these.
-remap_manager.actions = DeviceActions(
-    razer_service,
-    lambda serial: _lighting_for(serial),
-    lambda serial: _device_state(serial),
-    profile_manager,
-    lambda: _all_devices(),
-)
+remap_manager.actions = DeviceActions(engine, profile_manager)
 
 
 class LightingRequest(BaseModel):
@@ -226,6 +199,10 @@ class RemapUpdate(BaseModel):
     sends: Optional[Dict[str, str]] = None
 
 
+class RemapSwitch(BaseModel):
+    on: bool
+
+
 class DetectRequest(BaseModel):
     # How long to wait for a control to be pressed.
     seconds: float = Field(default=5.0, ge=0.5, le=15.0)
@@ -249,18 +226,18 @@ class ProfileCreate(BaseModel):
 
 @app.get("/api/health")
 async def health():
-    daemon = razer_service.check_daemon()
+    daemon = razer.check_daemon()
     return {"status": "ok", "mode": BACKEND_MODE, "daemon": daemon}
 
 
 @app.get("/api/system/checks")
 def system_checks():
     """Is this machine set up for the app? Each check comes with a fix. (Runs in a thread.)"""
-    running = BACKEND_MODE == "openrazer" and bool(razer_service.check_daemon())
+    running = BACKEND_MODE == "openrazer" and bool(razer.check_daemon())
     version = None
     if running:
         try:
-            version = razer_service.manager.daemon_version
+            version = razer.manager.daemon_version
         except Exception:
             pass
     return {"checks": system_check.run_checks(BACKEND_MODE, FORCE_MOCK, running, version)}
@@ -440,74 +417,26 @@ def get_system_stats():
     return system_stats.snapshot()
 
 
+@app.get("/api/engine")
+def get_engine():
+    """The parts of the engine for the System page: each driver with its devices, the remapper,
+    and the separate programs the app works through. (Runs in a thread.)"""
+    return {
+        "parts": engine.parts() + service_parts(gpu, power_modes, thermal_modes, effects),
+        "mode": BACKEND_MODE,
+    }
+
+
 @app.get("/api/system/info")
 def get_system_info():
     """The signed-in user, host name and operating system, for the sidebar."""
     return system_stats.info()
 
 
-def _input_devices():
-    """Connected non-Razer devices the app knows (none in forced mock mode)."""
-    if FORCE_MOCK:
-        return []
-    try:
-        devices = input_devices.list_devices()
-    except Exception as e:
-        logger.warning(f"Input device scan failed: {e}")
-        return []
-    for dev in devices:
-        if dev.get("catalog_id") in KEYBOARDS:
-            dev["capabilities"].update(keyboard_lighting.capabilities(dev["catalog_id"]))
-        elif gamesir_lighting.handles(dev["id"]):
-            dev["capabilities"].update(gamesir_lighting.capabilities())
-    return devices
-
-
-def _lighting_for(serial):
-    """The service that sets a device's lighting: the app's own for the keyboards, the case
-    lighting and the GameSir controller it drives, OpenRazer's (or the mock's) for the rest."""
-    if alienware_lighting.handles(serial):
-        return alienware_lighting
-    if gamesir_lighting.handles(serial):
-        return gamesir_lighting
-    return keyboard_lighting if keyboard_lighting.handles(serial) else razer_service
-
-
-def _all_devices():
-    """Connected devices: OpenRazer's and the known non-Razer ones. RuntimeError when the
-    OpenRazer daemon can't be reached."""
-    devices = razer_service.get_devices()
-    real = REMAP_ENABLED and BACKEND_MODE == "openrazer"
-    present = input_devices.present_ids() if real else {}
-    for dev in devices:
-        if dev.get("type") == "pc":
-            # The mock Aurora: case lights, nothing to remap.
-            dev["capabilities"]["has_remap"] = False
-            continue
-        try:
-            ids = input_devices.parse_vid_pid(dev.get("vid_pid") or "")
-        except ValueError:
-            ids = None
-        # The mock remapper takes every mock device. With OpenRazer missing but remapping on,
-        # the mock devices aren't there to remap.
-        dev["capabilities"]["has_remap"] = (FORCE_MOCK and REMAP_ENABLED) or ids in present
-        # By model, so the bindings are the same over a cable, a dongle or Bluetooth. A mock
-        # device standing in for a non-Razer one brings the remap key the real one has.
-        dev["remap_id"] = (
-            dev.get("remap_id") or input_devices.razer_key(dev.get("name")) or dev.get("vid_pid")
-        )
-        if real and ids:
-            remap_manager.learn(dev["remap_id"], dev["vid_pid"])
-    extra = _input_devices()
-    for dev in extra:
-        dev["capabilities"]["has_remap"] = REMAP_ENABLED
-    return devices + extra + alienware_lighting.devices()
-
-
 @app.get("/api/devices")
 async def get_devices():
     try:
-        return _all_devices()
+        return engine.get_devices()
     except RuntimeError as e:
         logger.warning(f"Device fetch failed: {e}")
         raise HTTPException(status_code=503, detail=str(e))
@@ -516,24 +445,10 @@ async def get_devices():
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
-def _device_state(serial):
-    """A device's state as /api/device gives it; None if it isn't connected."""
-    if alienware_lighting.handles(serial):
-        return alienware_lighting.device_state(serial)
-    if serial.startswith("input:"):
-        state = None if FORCE_MOCK else input_devices.get_device_state(serial)
-        if state and keyboard_lighting.handles(serial):
-            state.update(keyboard_lighting.state(serial))
-        elif state and gamesir_lighting.handles(serial):
-            state.update(gamesir_lighting.state(serial))
-        return state
-    return razer_service.get_device_state(serial)
-
-
 @app.get("/api/device/{serial}")
 async def get_device(serial: str):
     try:
-        state = _device_state(serial)
+        state = engine.get_device_state(serial)
         if not state:
             raise HTTPException(status_code=404, detail="Device not found")
         return state
@@ -550,20 +465,7 @@ def get_lighting(serial: str):
     {"matrix": {effect: "custom", frame}} for per-key colours, or {zone: {unsupported: name}}
     for an effect the app can't set. (Runs in a thread.)"""
     try:
-        if alienware_lighting.handles(serial):
-            try:
-                lighting = alienware_lighting.get_lighting(serial)
-            except LookupError:
-                lighting = None
-        elif keyboard_lighting.handles(serial):
-            lighting = None if FORCE_MOCK else keyboard_lighting.get_lighting(serial)
-        elif gamesir_lighting.handles(serial):
-            try:
-                lighting = None if FORCE_MOCK else gamesir_lighting.get_lighting(serial)
-            except LookupError:
-                lighting = None
-        else:
-            lighting = None if serial.startswith("input:") else razer_service.get_lighting(serial)
+        lighting = engine.get_lighting(serial)
     except Exception as e:
         logger.error(f"Error reading lighting of {serial}: {e}")
         raise HTTPException(status_code=500, detail="Couldn't read the device's lighting")
@@ -595,7 +497,7 @@ def _device_call(action: str, fn, *args):
 async def set_lighting(request: LightingRequest):
     return _device_call(
         "lighting",
-        _lighting_for(request.serial).set_lighting,
+        engine.set_lighting,
         request.serial,
         request.zone,
         request.effect,
@@ -608,51 +510,32 @@ async def set_lighting(request: LightingRequest):
 @app.put("/api/lighting/{serial}/frame")
 def set_frame(serial: str, request: FrameRequest):
     """Give each LED its own colour (per-key lighting). (Runs in a thread.)"""
-    return _device_call("per-key lighting", _lighting_for(serial).set_frame, serial, request.frame)
+    return _device_call("per-key lighting", engine.set_frame, serial, request.frame)
 
 
 @app.post("/api/brightness")
 async def set_brightness(request: BrightnessRequest):
-    return _device_call(
-        "brightness",
-        _lighting_for(request.serial).set_brightness,
-        request.serial,
-        request.brightness,
-    )
+    return _device_call("brightness", engine.set_brightness, request.serial, request.brightness)
 
 
 @app.post("/api/lighting/screensaver")
 async def set_screensaver_off(request: ScreensaverRequest):
     """Whether the device's lights go off while the screen saver is on."""
-    service = _lighting_for(request.serial)
-    if not hasattr(service, "set_screensaver_off"):
-        raise HTTPException(status_code=400, detail="This device has no such setting")
     return _device_call(
-        "screen saver lighting", service.set_screensaver_off, request.serial, request.enabled
+        "screen saver lighting", engine.set_screensaver_off, request.serial, request.enabled
     )
 
 
 # ---- A controller's own settings (the GameSir T4 Kaleid's) ---------------------------------
 
 
-def _controller_settings(serial):
-    """What keeps a controller's settings: the GameSir module, or the mock one."""
-    if gamesir_lighting.handles(serial):
-        return gamesir_lighting
-    if hasattr(razer_service, "set_controller_settings"):
-        return razer_service
-    raise HTTPException(status_code=400, detail="This device has no such settings")
-
-
 @app.post("/api/controller/settings")
 def set_controller_settings(request: ControllerSettingsRequest):
     """Change a controller's report rate, rumble strength or lights' sleep timer. The GameSir
     saves them a moment later, leaving XInput mode for about two seconds."""
-    service = _controller_settings(request.serial)
-    setter = getattr(service, "set_settings", None) or service.set_controller_settings
     return _device_call(
         "controller settings",
-        setter,
+        engine.set_controller_settings,
         request.serial,
         request.report_rate,
         request.rumble,
@@ -663,19 +546,19 @@ def set_controller_settings(request: ControllerSettingsRequest):
 @app.post("/api/controller/settings/read")
 def read_controller_settings(request: DeviceRequest):
     """Read a controller's settings from it (the GameSir leaves XInput mode for two seconds)."""
-    service = _controller_settings(request.serial)
-    reader = getattr(service, "read_settings", None) or service.read_controller_settings
-    return _device_call("reading controller settings", reader, request.serial)
+    return _device_call(
+        "reading controller settings", engine.read_controller_settings, request.serial
+    )
 
 
 # ---- Battery rules: save power when a wireless mouse runs low -------------------------------
 
 battery_rules = BatteryRules(
-    lambda: _all_devices(),
-    lambda serial: _device_state(serial),
-    set_poll_rate=lambda serial, hz: razer_service.set_performance(serial, None, None, hz),
-    set_brightness=lambda serial, pct: _lighting_for(serial).set_brightness(serial, pct),
-    set_idle_time=lambda serial, seconds: razer_service.set_power(serial, idle_time=seconds),
+    engine.get_devices,
+    engine.get_device_state,
+    set_poll_rate=lambda serial, hz: engine.set_performance(serial, None, None, hz),
+    set_brightness=engine.set_brightness,
+    set_idle_time=lambda serial, seconds: engine.set_power(serial, idle_time=seconds),
     apply_profile=lambda name: profile_manager.apply(name),
     # Mock mode keeps them in memory, like the mock devices' own settings.
     persist=not FORCE_MOCK,
@@ -694,7 +577,7 @@ def _keyboards():
     if not REMAP_ENABLED:
         return []
     try:
-        devices = _all_devices()
+        devices = engine.get_devices()
     except RuntimeError:
         return []
     return [
@@ -871,7 +754,7 @@ def put_battery_rule(serial: str, rule: Dict[str, Any]):
 async def set_power(request: PowerRequest):
     return _device_call(
         "power",
-        razer_service.set_power,
+        engine.set_power,
         request.serial,
         request.idle_time,
         request.low_battery_threshold,
@@ -882,7 +765,7 @@ async def set_power(request: PowerRequest):
 async def set_performance(request: PerformanceRequest):
     return _device_call(
         "performance",
-        razer_service.set_performance,
+        engine.set_performance,
         request.serial,
         request.dpi_x,
         request.dpi_y,
@@ -892,12 +775,12 @@ async def set_performance(request: PerformanceRequest):
     )
 
 
+REMAP_UNAVAILABLE = "Remapping is unavailable (python-evdev is not installed)"
+
+
 def _remap_key(remap_id: str) -> str:
     if not REMAP_ENABLED:
-        raise HTTPException(
-            status_code=503,
-            detail="Remapping is unavailable (python-evdev is not installed)",
-        )
+        raise HTTPException(status_code=503, detail=REMAP_UNAVAILABLE)
     remap_id = remap_id.lower()
     try:
         input_devices.check_key(remap_id)
@@ -908,6 +791,27 @@ def _remap_key(remap_id: str) -> str:
 
 # Plain (non-async) handlers: FastAPI runs them in a worker thread, so starting a
 # remap (which waits for held keys to be released) never blocks other requests.
+@app.get("/api/remap")
+def get_remapping():
+    return remap_manager.overview()
+
+
+@app.put("/api/remap")
+def put_remapping(request: RemapSwitch):
+    """The switch for all remapping. Off, every device is let go; its bindings are kept."""
+    if not REMAP_ENABLED:
+        raise HTTPException(status_code=503, detail=REMAP_UNAVAILABLE)
+    try:
+        return remap_manager.set_on(request.on)
+    except OSError as e:
+        logger.error(f"Saving the remapping switch failed: {e}")
+        now = "on" if request.on else "off"
+        raise HTTPException(
+            status_code=500,
+            detail=f"Remapping is {now}, but that couldn't be saved for the next start: {e}",
+        )
+
+
 @app.get("/api/remap/{remap_id}")
 def get_remap(remap_id: str):
     return remap_manager.state(_remap_key(remap_id))
